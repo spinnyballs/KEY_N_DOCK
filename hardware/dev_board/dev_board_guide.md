@@ -1,0 +1,39 @@
+# Key_N_Dock Rev A — Unified `100 × 100 mm` Snap-Apart Dev Board Guide
+
+This single **`100.0 × 100.0 mm` 4-layer PCB** (`JLC04161H-3313`, `1.6 mm` FR4) puts **both** the Pocket Key Dev Half (`100 × 53 mm`) and the Optical Dock Dev Half (`100 × 45 mm`) onto one **JLCPCB Economic Single-Sided (`F.Cu`) PCBA** order — paying bare-PCB, setup, stencil, and shared Extended feeder fees (`RV-3028-C7`, `TLV3201`, `TYPE-C-31-M-12`) **only once**.
+
+---
+
+## 1. JLCPCB Ordering Settings
+- **Size:** `100.0 × 100.0 mm` (4-layer base price tier, ~\$7 for 5 bare PCBs)
+- **Stackup:** `JLC04161H-3313` (`1.6 mm` total, 1 oz outer / 0.5 oz inner)
+- **Surface Finish:** `Lead-Free HASL` (budget) or `ENIG` (recommended if testing `OLED_FPC` bare pads)
+- **PCBA Tier:** **Economic Single-Sided (Top `F.Cu` only)** — assemble **2 boards** (or 5); request **5 mm breakaway tooling rails** on left/right edges so edge `USB-C` and `microSD` clear the conveyor.
+- **Files to Upload:** `dev_bom_jlc.csv` + `dev_cpl_jlc.csv` + Gerber/Drill ZIP (exported from KiCad after final ERC/DRC routing pass).
+
+### Hand-Mounted Parts (`DNP` — Excluded from JLCPCB SMT)
+1. **`U2` (`MDBT50Q-1MV2`):** Hand-reflow on `F.Cu` using **`138 °C Sn42/Bi58` low-temp solder paste** at `170 °C` hot-plate / hot-air (zero risk to JLCPCB's `217 °C` SAC305 joints; empty flat `B.Cu` sits cleanly on the hot plate!).
+2. **`2.54 mm` Pin Headers (`J_AAA`, `J_SWD_V`, `J_SWD_C`, `J_SWD_D`, `J_KOLED`, `J_DOLED`, `J_LA_K`, `J_LA_C`, `J_LA_D`, `JP_VAULT`, `JP_COMMS`):** Standard thru-hole headers soldered with a basic iron.
+3. **`2×` `0.96"` `128×64` I2C SSD1306 OLED modules:** Plug straight into `J_KOLED` and `J_DOLED` (plus optional bare `OLED_FPC` direct-solder pad strip at `(62.5, 5.5)`).
+4. **`1× AAA` Holder + Eneloop Cell** (plugs into `J_AAA`) & **`1× CR2032` coin cell** (snaps into `BT101`).
+
+---
+
+## 2. Bench Probing & Rework Features Built Into the Board
+
+| Feature | Designators | How to Use on the Bench |
+| :--- | :--- | :--- |
+| **µA Current-Measure Jumpers** | `JP_VAULT` + `R_JMP_V` (`0 Ω`)<br>`JP_COMMS` + `R_JMP_C` (`0 Ω`) | Ships shorted via `0 Ω` Basic `0603` resistors so boards boot immediately. Swipe off `R_JMP_V` or `R_JMP_C` with an iron and clip a multimeter across the `2.54 mm` jumper pins to measure exact `< 5 µA` STOP2 sleep and `0.00 µA` Comms idle leakage. |
+| **Logic Analyzer Headers (`2.54 mm`)** | `J_LA_K` (8-pin), `J_LA_C` (4-pin), `J_LA_D` (8-pin) | Clip a \$15 8-ch USB logic analyzer directly onto `VAULT_TX`, `COMMS_EN`, `USB_EN`, `I2C`, `IR_TX`, `IR_CMP`, `COMMS_RX`, and Dock `SPI` with adjacent `GND`. |
+| **Analog Scope Test Points** | `TP_V33`, `TP_C33`, `TP_CVB`, `TP_KIRA`, `TP_DIRA`, `TP_KGND`, `TP_CGND` | Probe `VAULT_3V3` hold-up droop during AAA pull, `COMMS_3V3`/`COMMS_VBUS` `24 Ω` QOD `0.00 V` discharge, and **raw phototransistor analog voltage** (`TP_KIRA` / `TP_DIRA`) *before* the `TLV3201` comparator. |
+| **IR Comparator Threshold Tuning** | `R_KTH1` / `R_KTH2` / `R_KLD` (Key)<br>`R_DTH1` / `R_DTH2` / `R_DLD` (Dock) | All `0603` Basic resistors with generous clearance. Measure dark/ambient/pulse voltages on `TP_KIRA` / `TP_DIRA`, then swap one `0603` resistor to center the `TLV3201` threshold for your smoked SLA resin tint. |
+| **Snap-Apart Optical Alignment Seam** | `Y = 53.0..55.0 mm` (3× mouse-bite bridges) | Test firmware flat on the bench first, then snap the two halves apart with pliers and stand the Key Dev bottom edge (`D1`/`Q1` at `X = 42.5 / 57.5 mm`) upright over the Dock Dev top-view baffles (`Q101`/`D101` at `X = 42.5 / 57.5 mm`) with an N52 magnet to validate real vertical 940 nm docking and Hall interlock. |
+
+---
+
+## 3. Recommended Bench Bring-Up Order
+1. **Power-Only Smoke Test:** Apply `1.2 V` current-limited (`100 mA`) to `J_AAA` → verify `TP_V33 = 3.28 V`, `TP_C33 = 0.00 V`, `TP_CVB = 0.00 V`. Repeat at `0.90 V` to confirm `TPS61099` cold-start into `88 µF`.
+2. **USB-C Fallback Test:** Remove AAA, plug USB-C into `J1` → verify `TP_V33 = 3.30 V` (via `XC6206` + `LM66100 #2`), `TP_C33 = 0.00 V`, `TP_CVB = 0.00 V` (zero USB bypass).
+3. **SWD Flash & Sleep Check:** Flash `STM32L431` via `J_SWD_V`, `nRF52840` via `J_SWD_C`, and `RP2040` via `SW_BOOT` USB UF2 (or `J_SWD_D`). Verify `< 5 µA` Vault STOP2 sleep across `JP_VAULT`.
+4. **1-Way UART & BLE/USB HID:** Toggle `COMMS_EN`, capture `115200` framed packets on `J_LA_K` + `J_LA_C`, confirm BLE LESC Level 4 pairing with Vault-generated 6-digit passkey and USB HID enumeration with `USB_EN`.
+5. **Snap Seam & 940 nm Optical Docking:** Snap along `Y = 54 mm`, verify `DRV5032` Hall trigger with `Ø5 × 2 mm` N52 magnet, tune `R_KTH`/`R_DTH` via `TP_KIRA`/`TP_DIRA`, and run full 8 KB `vault.enc` 1-way Backup + 2-way Restore + Check-In under ambient light.

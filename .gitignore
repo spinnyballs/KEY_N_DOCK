@@ -1,0 +1,34 @@
+# Build outputs & CMake
+build/
+cmake-build-*/
+*.o
+*.obj
+*.elf
+*.bin
+*.hex
+*.map
+
+# KiCad temporary, lock, and backup files
+*-backups/
+*.kicad_pcb-bak
+*.kicad_sch-bak
+*.bak
+*.lck
+~*.lck
+fp-info-cache
+
+# Generated intermediate HTML previews (keep rendered PNG/PDF previews tracked)
+hardware/scripts/pcb_preview.html
+hardware/dev_board/dev_preview.html
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# OS & Editor clutter
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
