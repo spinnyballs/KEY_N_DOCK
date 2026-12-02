@@ -109,6 +109,11 @@ def make_pads(c: Comp) -> list[Pad]:
             pads.append(Pad(str(idx), px, py, 1.2, 1.0))
     elif c.kind == "sot23_3":
         pads = [Pad("1", -0.95, -0.95, 0.65, 0.75), Pad("2", 0.95, -0.95, 0.65, 0.75), Pad("3", 0.0, 0.95, 0.65, 0.75)]
+    elif c.kind == "sot23_6":
+        for i in range(3):
+            xx = -0.95 + i * 0.95
+            pads.append(Pad(str(i + 1), xx, -1.25, 0.55, 0.95))
+            pads.append(Pad(str(6 - i), xx, 1.25, 0.55, 0.95))
     elif c.kind == "sc70_6":
         for i in range(3):
             xx = -0.65 + i * 0.65
@@ -189,11 +194,12 @@ def build_components() -> list[Comp]:
         # TOP HALF (Y = 0..53 mm): POCKET KEY DEV BOARD (100% F.Cu SMT)
         # =====================================================================
         # --- Power & Current-Measure Bay (X = 4..34 mm) ---
-        Comp("J_AAA", "1xAAA_OR_PSU", "DNP", "DNP", "PinHeader_1x2_2.54", 12.0, 7.0, 5.1, 2.54, dnp=True, kind="hdr_h", pins=2, section="KEY", note="1xAAA clip or 0.9V PSU"),
+        Comp("J_AAA", "JST_PH2_AAA", "DNP", "DNP", "PinHeader_1x2_2.54", 12.0, 7.0, 5.1, 2.54, dnp=True, kind="hdr_h", pins=2, section="KEY", note="Polarized 1xAAA / PSU"),
         Comp("U3", "TPS61099DRVR", "C2842395", "Extended", "WSON-6_2x2", 16.0, 15.0, 2.2, 2.2, kind="wson6", section="KEY", note="1xAAA 3.28V 400nA boost"),
         Comp("L1", "2.2uH", "C42455341", "Extended", "L_1008", 11.0, 15.0, 2.5, 2.0, kind="ind", section="KEY", note="Boost inductor"),
         Comp("C_BIN", "10uF", "C19702", "Basic", "C_0603", 11.0, 11.5, 1.6, 0.8, kind="cap", section="KEY"),
         Comp("C_BOUT", "10uF", "C19702", "Basic", "C_0603", 20.5, 15.0, 1.6, 0.8, kind="cap", section="KEY"),
+        Comp("R_ADC", "10k", "C25804", "Basic", "R_0603", 21.0, 11.5, 1.6, 0.8, kind="res", section="KEY", note="PA6 AAA_VIN fault R"),
         # TPS61099 3.28V FB divider (3x100k + 10k / 100k = 3.28V using 0603 Basic)
         Comp("R_FB1", "100k", "C25803", "Basic", "R_0603", 16.0, 19.0, 1.6, 0.8, kind="res", section="KEY"),
         Comp("R_FB2", "100k", "C25803", "Basic", "R_0603", 19.0, 19.0, 1.6, 0.8, kind="res", section="KEY"),
@@ -201,8 +207,14 @@ def build_components() -> list[Comp]:
         Comp("R_FB4", "10k", "C25804", "Basic", "R_0603", 25.0, 19.0, 1.6, 0.8, kind="res", section="KEY"),
         Comp("R_FB5", "100k", "C25803", "Basic", "R_0603", 28.0, 19.0, 1.6, 0.8, kind="res", section="KEY"),
 
-        # USB-C Left Edge + Fallback LDO + Dual Ideal-Diode OR + Current Jumpers
+        # USB-C Left Edge + 36V OVP Cutoff (ETA7014) + ESD Array (SRV05-4) + Fallback LDO + Dual Ideal-Diode OR
         Comp("J1", "TYPE-C-31-M-12", "C165948", "Extended", "USB_C_16P", 3.7, 36.0, 7.35, 8.94, rot=90, kind="usbc", section="KEY", note="Key USB-C"),
+        Comp("U15", "ETA7014S2G", "C7465500", "Extended", "SOT-23-6", 10.5, 28.0, 2.9, 2.8, kind="sot23_6", section="KEY", note="Key USB 36V OVP (5.73V)"),
+        Comp("C_OVP1", "100nF", "C14663", "Basic", "C_0603", 6.2, 28.0, 1.6, 0.8, kind="cap", section="KEY", note="50V VBUS ESD/OVP cap"),
+        Comp("R_OVP1A", "5.1k", "C23186", "Basic", "R_0603", 10.5, 24.0, 1.6, 0.8, kind="res", section="KEY"),
+        Comp("R_OVP1B", "2k", "C22975", "Basic", "R_0603", 13.5, 24.0, 1.6, 0.8, kind="res", section="KEY"),
+        Comp("R_OVP1C", "2k", "C22975", "Basic", "R_0603", 16.5, 24.0, 1.6, 0.8, kind="res", section="KEY"),
+        Comp("D2", "SRV05-4-P-T7", "C85364", "Preferred", "SOT-23-6", 10.5, 40.0, 2.9, 2.8, kind="sot23_6", section="KEY", note="Key USB +/-15kV ESD"),
         Comp("R_CC1", "5.1k", "C23186", "Basic", "R_0603", 10.5, 34.0, 1.6, 0.8, kind="res", section="KEY"),
         Comp("R_CC2", "5.1k", "C23186", "Basic", "R_0603", 10.5, 36.5, 1.6, 0.8, kind="res", section="KEY"),
         Comp("U4", "XC6206P332MR", "C5446", "Basic", "SOT-23-3", 16.0, 35.0, 2.9, 2.4, kind="sot23_3", section="KEY", note="USB 3.3V Basic LDO"),
@@ -243,10 +255,13 @@ def build_components() -> list[Comp]:
         Comp("C_VB3", "22uF", "C45783", "Basic", "C_0805", 45.0, 35.5, 2.0, 1.25, kind="cap", section="KEY"),
         Comp("C_VB4", "22uF", "C45783", "Basic", "C_0805", 48.5, 35.5, 2.0, 1.25, kind="cap", section="KEY"),
 
-        # 3x Key UI Buttons (UP / SEL / DN) + Reset Button (ALL Basic $0 TS-1187A!) + Vault LED
+        # 3x Key UI Buttons (UP / SEL / DN) + 1k ESD Series Resistors (ALL Basic $0!) + Vault LED
         Comp("SW_UP", "UP", "C318884", "Basic", "SW_TS1187A", 39.5, 42.0, 5.1, 5.1, kind="tact", section="KEY"),
         Comp("SW_SEL", "SELECT", "C318884", "Basic", "SW_TS1187A", 47.0, 42.0, 5.1, 5.1, kind="tact", section="KEY"),
         Comp("SW_DN", "DOWN", "C318884", "Basic", "SW_TS1187A", 54.5, 42.0, 5.1, 5.1, kind="tact", section="KEY"),
+        Comp("R_B1", "1k", "C21190", "Basic", "R_0603", 39.5, 38.0, 1.6, 0.8, kind="res", section="KEY", note="SW_UP ESD R"),
+        Comp("R_B2", "1k", "C21190", "Basic", "R_0603", 47.0, 38.0, 1.6, 0.8, kind="res", section="KEY", note="SW_SEL ESD R"),
+        Comp("R_B3", "1k", "C21190", "Basic", "R_0603", 54.5, 38.0, 1.6, 0.8, kind="res", section="KEY", note="SW_DN ESD R"),
         Comp("LED_V", "KT-0603R", "C2286", "Basic", "LED_0603", 60.5, 22.0, 1.6, 0.8, kind="led", section="KEY"),
         Comp("R_LV", "1k", "C21190", "Basic", "R_0603", 60.5, 25.0, 1.6, 0.8, kind="res", section="KEY"),
 
@@ -290,8 +305,14 @@ def build_components() -> list[Comp]:
         # =====================================================================
         # BOTTOM HALF (Y = 55..100 mm): STANDALONE OPTICAL DOCK DEV BOARD
         # =====================================================================
-        # --- Left RP2040 + USB-C + QSPI Flash + Crystal (X = 0..35 mm) ---
+        # --- Left RP2040 + USB-C (36V OVP + ESD) + QSPI Flash + Crystal (X = 0..35 mm) ---
         Comp("J101", "TYPE-C-31-M-12", "C165948", "Extended", "USB_C_16P", 3.7, 73.0, 7.35, 8.94, rot=90, kind="usbc", section="DOCK", note="Dock USB-C"),
+        Comp("U106", "ETA7014S2G", "C7465500", "Extended", "SOT-23-6", 5.2, 65.5, 2.9, 2.8, kind="sot23_6", section="DOCK", note="Dock USB 36V OVP (5.73V)"),
+        Comp("C_OVP2", "100nF", "C14663", "Basic", "C_0603", 10.5, 67.2, 1.6, 0.8, kind="cap", section="DOCK", note="50V VBUS ESD/OVP cap"),
+        Comp("R_OVP2A", "5.1k", "C23186", "Basic", "R_0603", 10.5, 58.2, 1.6, 0.8, kind="res", section="DOCK"),
+        Comp("R_OVP2B", "2k", "C22975", "Basic", "R_0603", 13.5, 58.2, 1.6, 0.8, kind="res", section="DOCK"),
+        Comp("R_OVP2C", "2k", "C22975", "Basic", "R_0603", 16.5, 58.2, 1.6, 0.8, kind="res", section="DOCK"),
+        Comp("D102", "SRV05-4-P-T7", "C85364", "Preferred", "SOT-23-6", 5.2, 80.5, 2.9, 2.8, kind="sot23_6", section="DOCK", note="Dock USB +/-15kV ESD"),
         Comp("R101A", "5.1k", "C23186", "Basic", "R_0603", 10.5, 69.5, 1.6, 0.8, kind="res", section="DOCK"),
         Comp("R101B", "5.1k", "C23186", "Basic", "R_0603", 10.5, 72.0, 1.6, 0.8, kind="res", section="DOCK"),
         Comp("R104A", "27R", "C25190", "Preferred", "R_0603", 10.5, 74.5, 1.6, 0.8, kind="res", section="DOCK"),
@@ -328,12 +349,17 @@ def build_components() -> list[Comp]:
 
         # --- Right Storage, RTC, CR2032, OLED & Buttons (X = 66..100 mm) ---
         Comp("J102", "Molex_503398", "C428492", "Extended", "microSD_PushPush", 94.0, 68.2, 11.0, 11.5, rot=90, kind="sd", section="DOCK", note="Right-edge push-push SD"),
+        Comp("C_SD1", "10uF", "C19702", "Basic", "C_0603", 85.0, 66.5, 1.6, 0.8, kind="cap", section="DOCK", note="SD hot-plug bulk cap"),
+        Comp("C_SD2", "100nF", "C14663", "Basic", "C_0603", 85.0, 69.0, 1.6, 0.8, kind="cap", section="DOCK", note="SD VDD decoupling"),
         Comp("U104", "RV-3028-C7", "C3019759", "Extended", "SMD3215-8P", 73.0, 63.0, 3.2, 1.6, kind="rtc", section="DOCK", note="Dock 1ppm UTC RTC"),
         Comp("R_DI2C1", "4.7k", "C23162", "Basic", "R_0603", 73.0, 66.5, 1.6, 0.8, kind="res", section="DOCK"),
         Comp("R_DI2C2", "4.7k", "C23162", "Basic", "R_0603", 73.0, 69.0, 1.6, 0.8, kind="res", section="DOCK"),
+        Comp("R_BT1", "1k", "C21190", "Basic", "R_0603", 77.5, 69.0, 1.6, 0.8, kind="res", section="DOCK", note="CR2032 fault-limit R"),
         Comp("BT101", "CR2032-BS-6", "C22363833", "Extended", "CR2032_SMD", 84.5, 84.5, 20.0, 20.0, kind="batt", section="DOCK", note="10yr RTC coin cell"),
         Comp("SW_RST", "RESTORE", "C318884", "Basic", "SW_TS1187A", 67.5, 83.0, 5.1, 5.1, kind="tact", section="DOCK"),
         Comp("SW_MSC", "USB_MSC", "C318884", "Basic", "SW_TS1187A", 67.5, 91.5, 5.1, 5.1, kind="tact", section="DOCK"),
+        Comp("R_B101", "1k", "C21190", "Basic", "R_0603", 62.5, 83.0, 1.6, 0.8, kind="res", section="DOCK", note="SW_RST ESD R"),
+        Comp("R_B102", "1k", "C21190", "Basic", "R_0603", 62.5, 91.5, 1.6, 0.8, kind="res", section="DOCK", note="SW_MSC ESD R"),
         Comp("J_DOLED", "DOCK_OLED_I2C", "DNP", "DNP", "PinHeader_1x4_2.54", 54.5, 94.5, 10.2, 2.54, dnp=True, kind="hdr_h", pins=4, section="DOCK", note="Dock 0.96in I2C OLED"),
     ]
     return comps
