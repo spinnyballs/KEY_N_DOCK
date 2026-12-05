@@ -537,80 +537,34 @@
         "wire_width": 6
       },
       {
-        "bus_width": 12,
-        "clearance": 0.2,
-        "diff_pair_gap": 0.25,
-        "diff_pair_via_gap": 0.25,
-        "diff_pair_width": 0.2,
-        "line_style": 0,
+        "clearance": 0.15,
+        "diff_pair_gap": 0.15,
+        "diff_pair_width": 0.15,
         "microvia_diameter": 0.3,
         "microvia_drill": 0.1,
-        "name": "BOOST_SW",
-        "pcb_color": "rgb(255, 128, 0)",
+        "name": "Boost",
+        "pcb_color": "rgba(0, 0, 0, 0.000)",
+        "priority": 0,
+        "schematic_color": "rgba(0, 0, 0, 0.000)",
+        "track_width": 0.6,
+        "tuning_profile": "",
+        "via_diameter": 0.6,
+        "via_drill": 0.3
+      },
+      {
+        "clearance": 0.15,
+        "diff_pair_gap": 0.15,
+        "diff_pair_width": 0.15,
+        "microvia_diameter": 0.3,
+        "microvia_drill": 0.1,
+        "name": "Power",
+        "pcb_color": "rgba(0, 0, 0, 0.000)",
         "priority": 1,
         "schematic_color": "rgba(0, 0, 0, 0.000)",
         "track_width": 0.5,
         "tuning_profile": "",
         "via_diameter": 0.6,
-        "via_drill": 0.3,
-        "wire_width": 6
-      },
-      {
-        "bus_width": 12,
-        "clearance": 0.2,
-        "diff_pair_gap": 0.25,
-        "diff_pair_via_gap": 0.25,
-        "diff_pair_width": 0.2,
-        "line_style": 0,
-        "microvia_diameter": 0.3,
-        "microvia_drill": 0.1,
-        "name": "POWER",
-        "pcb_color": "rgb(220, 40, 40)",
-        "priority": 3,
-        "schematic_color": "rgba(0, 0, 0, 0.000)",
-        "track_width": 0.4,
-        "tuning_profile": "",
-        "via_diameter": 0.6,
-        "via_drill": 0.3,
-        "wire_width": 6
-      },
-      {
-        "bus_width": 12,
-        "clearance": 0.15,
-        "diff_pair_gap": 0.15,
-        "diff_pair_via_gap": 0.25,
-        "diff_pair_width": 0.127,
-        "line_style": 0,
-        "microvia_diameter": 0.3,
-        "microvia_drill": 0.1,
-        "name": "USB_DIFF_90",
-        "pcb_color": "rgb(0, 180, 0)",
-        "priority": 0,
-        "schematic_color": "rgba(0, 0, 0, 0.000)",
-        "track_width": 0.127,
-        "tuning_profile": "",
-        "via_diameter": 0.6,
-        "via_drill": 0.3,
-        "wire_width": 6
-      },
-      {
-        "bus_width": 12,
-        "clearance": 0.2,
-        "diff_pair_gap": 0.25,
-        "diff_pair_via_gap": 0.25,
-        "diff_pair_width": 0.2,
-        "line_style": 0,
-        "microvia_diameter": 0.3,
-        "microvia_drill": 0.1,
-        "name": "XTAL_12M",
-        "pcb_color": "rgb(180, 0, 220)",
-        "priority": 2,
-        "schematic_color": "rgba(0, 0, 0, 0.000)",
-        "track_width": 0.2,
-        "tuning_profile": "",
-        "via_diameter": 0.6,
-        "via_drill": 0.3,
-        "wire_width": 6
+        "via_drill": 0.3
       }
     ],
     "meta": {
@@ -627,135 +581,135 @@
     "netclass_assignments": {},
     "netclass_patterns": [
       {
-        "netclass": "POWER",
+        "netclass": "Boost",
         "pattern": "AAA_VIN"
       },
       {
-        "netclass": "POWER",
+        "netclass": "Boost",
         "pattern": "BOOST_3V3"
       },
       {
-        "netclass": "BOOST_SW",
+        "netclass": "Boost",
         "pattern": "BOOST_SW"
       },
       {
-        "netclass": "POWER",
+        "netclass": "Default",
         "pattern": "COMMS_3V3"
       },
       {
-        "netclass": "POWER",
+        "netclass": "Default",
         "pattern": "COMMS_3V3_PRE"
       },
       {
-        "netclass": "USB_DIFF_90",
+        "netclass": "Default",
         "pattern": "COMMS_USB_DM"
       },
       {
-        "netclass": "USB_DIFF_90",
+        "netclass": "Default",
         "pattern": "COMMS_USB_DP"
       },
       {
-        "netclass": "POWER",
+        "netclass": "Power",
         "pattern": "COMMS_VBUS"
       },
       {
-        "netclass": "POWER",
+        "netclass": "Default",
         "pattern": "CR2032_POS"
       },
       {
-        "netclass": "POWER",
+        "netclass": "Default",
         "pattern": "DOCK_1V1"
       },
       {
-        "netclass": "POWER",
+        "netclass": "Power",
         "pattern": "DOCK_3V3"
       },
       {
-        "netclass": "POWER",
+        "netclass": "Power",
         "pattern": "DOCK_5V"
       },
       {
-        "netclass": "POWER",
+        "netclass": "Default",
         "pattern": "DOCK_GND"
       },
       {
-        "netclass": "USB_DIFF_90",
+        "netclass": "Default",
         "pattern": "DOCK_USB_DM"
       },
       {
-        "netclass": "USB_DIFF_90",
+        "netclass": "Default",
         "pattern": "DOCK_USB_DP"
       },
       {
-        "netclass": "POWER",
+        "netclass": "Power",
         "pattern": "DOCK_VBACKUP"
       },
       {
-        "netclass": "POWER",
+        "netclass": "Power",
         "pattern": "DOCK_VBUS_RAW"
       },
       {
-        "netclass": "POWER",
+        "netclass": "Default",
         "pattern": "GND"
       },
       {
-        "netclass": "POWER",
+        "netclass": "Power",
         "pattern": "IR_PWR"
       },
       {
-        "netclass": "POWER",
+        "netclass": "Default",
         "pattern": "IR_RX_PWR"
       },
       {
-        "netclass": "USB_DIFF_90",
+        "netclass": "Default",
         "pattern": "RP_USB_DM"
       },
       {
-        "netclass": "USB_DIFF_90",
+        "netclass": "Default",
         "pattern": "RP_USB_DP"
       },
       {
-        "netclass": "XTAL_12M",
+        "netclass": "Default",
         "pattern": "RP_XOUT"
       },
       {
-        "netclass": "POWER",
+        "netclass": "Default",
         "pattern": "USB_5V"
       },
       {
-        "netclass": "USB_DIFF_90",
+        "netclass": "Default",
         "pattern": "USB_CONN_DM"
       },
       {
-        "netclass": "USB_DIFF_90",
+        "netclass": "Default",
         "pattern": "USB_CONN_DP"
       },
       {
-        "netclass": "POWER",
+        "netclass": "Power",
         "pattern": "USB_LDO_3V3"
       },
       {
-        "netclass": "POWER",
+        "netclass": "Power",
         "pattern": "USB_VBUS_RAW"
       },
       {
-        "netclass": "POWER",
+        "netclass": "Power",
         "pattern": "VAULT_3V3"
       },
       {
-        "netclass": "POWER",
+        "netclass": "Power",
         "pattern": "VAULT_3V3_PRE"
       },
       {
-        "netclass": "POWER",
+        "netclass": "Default",
         "pattern": "VBACKUP_RTC"
       },
       {
-        "netclass": "XTAL_12M",
+        "netclass": "Default",
         "pattern": "XTAL_XIN"
       },
       {
-        "netclass": "XTAL_12M",
+        "netclass": "Default",
         "pattern": "XTAL_XOUT"
       }
     ]

@@ -1,0 +1,2666 @@
+{
+    "$schema": "https://schemas.kicad.org/drc.v1.json",
+    "coordinate_units": "mm",
+    "date": "2026-12-06T10:14:06",
+    "ignored_checks": [
+        {
+            "description": "Footprint has no courtyard defined",
+            "key": "missing_courtyard"
+        },
+        {
+            "description": "Track endpoint not centered on via",
+            "key": "track_not_centered_on_via"
+        },
+        {
+            "description": "Tuning profile track geometries",
+            "key": "tuning_profile_track_geometries"
+        },
+        {
+            "description": "Footprint doesn't match symbol's footprint filters",
+            "key": "footprint_filters_mismatch"
+        },
+        {
+            "description": "PTH inside courtyard",
+            "key": "pth_inside_courtyard"
+        },
+        {
+            "description": "NPTH inside courtyard",
+            "key": "npth_inside_courtyard"
+        },
+        {
+            "description": "Footprint component type doesn't match footprint pads",
+            "key": "footprint_type_mismatch"
+        }
+    ],
+    "included_severities": [
+        "warning"
+    ],
+    "kicad_version": "10.0.7",
+    "schematic_parity": [],
+    "source": "key_n_dock_dev.kicad_pcb",
+    "unconnected_items": [],
+    "violations": [
+        {
+            "description": "Via is not connected or connected on only one layer",
+            "items": [
+                {
+                    "description": "Via [GND] on F.Cu - B.Cu",
+                    "pos": {
+                        "x": 112.4,
+                        "y": 34.9
+                    },
+                    "uuid": "1598d748-c77d-40ec-84fd-09874d844aa2"
+                }
+            ],
+            "severity": "warning",
+            "type": "via_dangling"
+        },
+        {
+            "description": "Via is not connected or connected on only one layer",
+            "items": [
+                {
+                    "description": "Via [GND] on F.Cu - B.Cu",
+                    "pos": {
+                        "x": 98.4,
+                        "y": 26.9
+                    },
+                    "uuid": "2139238b-1cab-49d3-9e35-dc930978dacf"
+                }
+            ],
+            "severity": "warning",
+            "type": "via_dangling"
+        },
+        {
+            "description": "Via is not connected or connected on only one layer",
+            "items": [
+                {
+                    "description": "Via [GND] on F.Cu - B.Cu",
+                    "pos": {
+                        "x": 26.9,
+                        "y": 36.9
+                    },
+                    "uuid": "2faaff5f-66f9-4e90-8b34-c2a4baaea58c"
+                }
+            ],
+            "severity": "warning",
+            "type": "via_dangling"
+        },
+        {
+            "description": "Via is not connected or connected on only one layer",
+            "items": [
+                {
+                    "description": "Via [GND] on F.Cu - B.Cu",
+                    "pos": {
+                        "x": 91.9,
+                        "y": 64.9
+                    },
+                    "uuid": "35b13baa-e92c-462d-961a-288538061f3c"
+                }
+            ],
+            "severity": "warning",
+            "type": "via_dangling"
+        },
+        {
+            "description": "Via is not connected or connected on only one layer",
+            "items": [
+                {
+                    "description": "Via [GND] on F.Cu - B.Cu",
+                    "pos": {
+                        "x": 112.4,
+                        "y": 22.9
+                    },
+                    "uuid": "3bb90ff4-af81-4daa-9977-8e4d1fb812ef"
+                }
+            ],
+            "severity": "warning",
+            "type": "via_dangling"
+        },
+        {
+            "description": "Via is not connected or connected on only one layer",
+            "items": [
+                {
+                    "description": "Via [GND] on F.Cu - B.Cu",
+                    "pos": {
+                        "x": 84.9,
+                        "y": 64.9
+                    },
+                    "uuid": "40aa4ebb-9980-4748-bb0a-d2192a3cfae4"
+                }
+            ],
+            "severity": "warning",
+            "type": "via_dangling"
+        },
+        {
+            "description": "Via is not connected or connected on only one layer",
+            "items": [
+                {
+                    "description": "Via [GND] on F.Cu - B.Cu",
+                    "pos": {
+                        "x": 98.4,
+                        "y": 22.9
+                    },
+                    "uuid": "412fc6b6-ea84-48d3-b7d4-f1e993455a98"
+                }
+            ],
+            "severity": "warning",
+            "type": "via_dangling"
+        },
+        {
+            "description": "Via is not connected or connected on only one layer",
+            "items": [
+                {
+                    "description": "Via [GND] on F.Cu - B.Cu",
+                    "pos": {
+                        "x": 40.9,
+                        "y": 24.9
+                    },
+                    "uuid": "46766709-25b2-4e16-b338-340bfc0b55be"
+                }
+            ],
+            "severity": "warning",
+            "type": "via_dangling"
+        },
+        {
+            "description": "Via is not connected or connected on only one layer",
+            "items": [
+                {
+                    "description": "Via [GND] on F.Cu - B.Cu",
+                    "pos": {
+                        "x": 54.9,
+                        "y": 36.9
+                    },
+                    "uuid": "4bd121c6-c445-417c-a7ab-43b9ca3de288"
+                }
+            ],
+            "severity": "warning",
+            "type": "via_dangling"
+        },
+        {
+            "description": "Via is not connected or connected on only one layer",
+            "items": [
+                {
+                    "description": "Via [GND] on F.Cu - B.Cu",
+                    "pos": {
+                        "x": 54.9,
+                        "y": 48.9
+                    },
+                    "uuid": "6389e806-d5d3-4f65-bfd2-802ef7642ee3"
+                }
+            ],
+            "severity": "warning",
+            "type": "via_dangling"
+        },
+        {
+            "description": "Via is not connected or connected on only one layer",
+            "items": [
+                {
+                    "description": "Via [GND] on F.Cu - B.Cu",
+                    "pos": {
+                        "x": 98.4,
+                        "y": 30.9
+                    },
+                    "uuid": "7096b736-75e3-4d06-88a5-39654a98d5c0"
+                }
+            ],
+            "severity": "warning",
+            "type": "via_dangling"
+        },
+        {
+            "description": "Via is not connected or connected on only one layer",
+            "items": [
+                {
+                    "description": "Via [GND] on F.Cu - B.Cu",
+                    "pos": {
+                        "x": 26.9,
+                        "y": 24.9
+                    },
+                    "uuid": "74f5845f-e14a-44c2-9f75-43224464bad2"
+                }
+            ],
+            "severity": "warning",
+            "type": "via_dangling"
+        },
+        {
+            "description": "Via is not connected or connected on only one layer",
+            "items": [
+                {
+                    "description": "Via [GND] on F.Cu - B.Cu",
+                    "pos": {
+                        "x": 82.9,
+                        "y": 36.9
+                    },
+                    "uuid": "81669500-bdb9-440a-b1cf-8b41be26dee3"
+                }
+            ],
+            "severity": "warning",
+            "type": "via_dangling"
+        },
+        {
+            "description": "Via is not connected or connected on only one layer",
+            "items": [
+                {
+                    "description": "Via [GND] on F.Cu - B.Cu",
+                    "pos": {
+                        "x": 26.9,
+                        "y": 60.9
+                    },
+                    "uuid": "9c3ab4a0-f953-4369-94b8-2af49790b569"
+                }
+            ],
+            "severity": "warning",
+            "type": "via_dangling"
+        },
+        {
+            "description": "Via is not connected or connected on only one layer",
+            "items": [
+                {
+                    "description": "Via [GND] on F.Cu - B.Cu",
+                    "pos": {
+                        "x": 82.9,
+                        "y": 24.9
+                    },
+                    "uuid": "a3053590-fa04-4eb1-9b98-f113fdbc6a84"
+                }
+            ],
+            "severity": "warning",
+            "type": "via_dangling"
+        },
+        {
+            "description": "Via is not connected or connected on only one layer",
+            "items": [
+                {
+                    "description": "Via [GND] on F.Cu - B.Cu",
+                    "pos": {
+                        "x": 54.9,
+                        "y": 24.9
+                    },
+                    "uuid": "af688b37-4990-47ae-9c55-7f9333af92ec"
+                }
+            ],
+            "severity": "warning",
+            "type": "via_dangling"
+        },
+        {
+            "description": "Via is not connected or connected on only one layer",
+            "items": [
+                {
+                    "description": "Via [GND] on F.Cu - B.Cu",
+                    "pos": {
+                        "x": 91.9,
+                        "y": 22.9
+                    },
+                    "uuid": "b0c8cfd1-e406-411d-94c5-7f825b95144f"
+                }
+            ],
+            "severity": "warning",
+            "type": "via_dangling"
+        },
+        {
+            "description": "Via is not connected or connected on only one layer",
+            "items": [
+                {
+                    "description": "Via [GND] on F.Cu - B.Cu",
+                    "pos": {
+                        "x": 91.9,
+                        "y": 28.9
+                    },
+                    "uuid": "bc52fd1c-9bda-4fd5-8936-9bfc8ce2aaac"
+                }
+            ],
+            "severity": "warning",
+            "type": "via_dangling"
+        },
+        {
+            "description": "Via is not connected or connected on only one layer",
+            "items": [
+                {
+                    "description": "Via [GND] on F.Cu - B.Cu",
+                    "pos": {
+                        "x": 91.9,
+                        "y": 46.9
+                    },
+                    "uuid": "d0ade727-6391-46da-8f11-5d051ab2832a"
+                }
+            ],
+            "severity": "warning",
+            "type": "via_dangling"
+        },
+        {
+            "description": "Via is not connected or connected on only one layer",
+            "items": [
+                {
+                    "description": "Via [GND] on F.Cu - B.Cu",
+                    "pos": {
+                        "x": 68.9,
+                        "y": 24.9
+                    },
+                    "uuid": "d515b23a-4f6f-4673-8a4a-692357a10f48"
+                }
+            ],
+            "severity": "warning",
+            "type": "via_dangling"
+        },
+        {
+            "description": "Via is not connected or connected on only one layer",
+            "items": [
+                {
+                    "description": "Via [GND] on F.Cu - B.Cu",
+                    "pos": {
+                        "x": 91.9,
+                        "y": 58.9
+                    },
+                    "uuid": "e7c7378c-8518-41a3-926a-8cb40363dc0f"
+                }
+            ],
+            "severity": "warning",
+            "type": "via_dangling"
+        },
+        {
+            "description": "Via is not connected or connected on only one layer",
+            "items": [
+                {
+                    "description": "Via [GND] on F.Cu - B.Cu",
+                    "pos": {
+                        "x": 84.9,
+                        "y": 58.9
+                    },
+                    "uuid": "f49063ef-73ef-4cab-85a5-5ecc0e411cb4"
+                }
+            ],
+            "severity": "warning",
+            "type": "via_dangling"
+        },
+        {
+            "description": "Via is not connected or connected on only one layer",
+            "items": [
+                {
+                    "description": "Via [DOCK_GND] on F.Cu - B.Cu",
+                    "pos": {
+                        "x": 54.9,
+                        "y": 84.9
+                    },
+                    "uuid": "2315dd58-460d-479c-aa0b-648dec69901b"
+                }
+            ],
+            "severity": "warning",
+            "type": "via_dangling"
+        },
+        {
+            "description": "Via is not connected or connected on only one layer",
+            "items": [
+                {
+                    "description": "Via [DOCK_GND] on F.Cu - B.Cu",
+                    "pos": {
+                        "x": 110.9,
+                        "y": 104.9
+                    },
+                    "uuid": "49190aaa-922c-48ce-bb1e-934b6c9f49b2"
+                }
+            ],
+            "severity": "warning",
+            "type": "via_dangling"
+        },
+        {
+            "description": "Via is not connected or connected on only one layer",
+            "items": [
+                {
+                    "description": "Via [DOCK_GND] on F.Cu - B.Cu",
+                    "pos": {
+                        "x": 68.9,
+                        "y": 84.9
+                    },
+                    "uuid": "58b9063b-acf0-4b52-bbeb-af210fc46fa5"
+                }
+            ],
+            "severity": "warning",
+            "type": "via_dangling"
+        },
+        {
+            "description": "Via is not connected or connected on only one layer",
+            "items": [
+                {
+                    "description": "Via [DOCK_GND] on F.Cu - B.Cu",
+                    "pos": {
+                        "x": 82.9,
+                        "y": 84.9
+                    },
+                    "uuid": "5f25d185-79e5-411d-be0b-e7c45203247b"
+                }
+            ],
+            "severity": "warning",
+            "type": "via_dangling"
+        },
+        {
+            "description": "Via is not connected or connected on only one layer",
+            "items": [
+                {
+                    "description": "Via [DOCK_GND] on F.Cu - B.Cu",
+                    "pos": {
+                        "x": 26.9,
+                        "y": 74.9
+                    },
+                    "uuid": "63a4b2df-7dde-4e58-9b01-88cc5f1be12f"
+                }
+            ],
+            "severity": "warning",
+            "type": "via_dangling"
+        },
+        {
+            "description": "Via is not connected or connected on only one layer",
+            "items": [
+                {
+                    "description": "Via [DOCK_GND] on F.Cu - B.Cu",
+                    "pos": {
+                        "x": 68.9,
+                        "y": 94.9
+                    },
+                    "uuid": "6621d998-db41-400a-b24a-e5cfb52336ea"
+                }
+            ],
+            "severity": "warning",
+            "type": "via_dangling"
+        },
+        {
+            "description": "Via is not connected or connected on only one layer",
+            "items": [
+                {
+                    "description": "Via [DOCK_GND] on F.Cu - B.Cu",
+                    "pos": {
+                        "x": 96.9,
+                        "y": 104.9
+                    },
+                    "uuid": "6a05a7b1-2ff6-4846-a1f7-5660d8a7469f"
+                }
+            ],
+            "severity": "warning",
+            "type": "via_dangling"
+        },
+        {
+            "description": "Via is not connected or connected on only one layer",
+            "items": [
+                {
+                    "description": "Via [DOCK_GND] on F.Cu - B.Cu",
+                    "pos": {
+                        "x": 110.9,
+                        "y": 74.9
+                    },
+                    "uuid": "79d9492a-55f6-4919-81b1-d1a5c74b1050"
+                }
+            ],
+            "severity": "warning",
+            "type": "via_dangling"
+        },
+        {
+            "description": "Via is not connected or connected on only one layer",
+            "items": [
+                {
+                    "description": "Via [DOCK_GND] on F.Cu - B.Cu",
+                    "pos": {
+                        "x": 82.9,
+                        "y": 74.9
+                    },
+                    "uuid": "a37730fc-cd8a-40ff-9d37-98f7008cb090"
+                }
+            ],
+            "severity": "warning",
+            "type": "via_dangling"
+        },
+        {
+            "description": "Via is not connected or connected on only one layer",
+            "items": [
+                {
+                    "description": "Via [DOCK_GND] on F.Cu - B.Cu",
+                    "pos": {
+                        "x": 54.9,
+                        "y": 94.9
+                    },
+                    "uuid": "b2b299cf-a369-43ab-88a8-9415473fba0e"
+                }
+            ],
+            "severity": "warning",
+            "type": "via_dangling"
+        },
+        {
+            "description": "Via is not connected or connected on only one layer",
+            "items": [
+                {
+                    "description": "Via [DOCK_GND] on F.Cu - B.Cu",
+                    "pos": {
+                        "x": 54.9,
+                        "y": 74.9
+                    },
+                    "uuid": "ba7a6d4c-3297-4dd6-91fd-64ebec304e6e"
+                }
+            ],
+            "severity": "warning",
+            "type": "via_dangling"
+        },
+        {
+            "description": "Via is not connected or connected on only one layer",
+            "items": [
+                {
+                    "description": "Via [DOCK_GND] on F.Cu - B.Cu",
+                    "pos": {
+                        "x": 40.9,
+                        "y": 104.9
+                    },
+                    "uuid": "e0aaf33c-d587-480d-89c8-e32a72e93196"
+                }
+            ],
+            "severity": "warning",
+            "type": "via_dangling"
+        },
+        {
+            "description": "Via is not connected or connected on only one layer",
+            "items": [
+                {
+                    "description": "Via [DOCK_GND] on F.Cu - B.Cu",
+                    "pos": {
+                        "x": 110.9,
+                        "y": 84.9
+                    },
+                    "uuid": "f8d35031-5539-40e1-b236-d060ac3abfea"
+                }
+            ],
+            "severity": "warning",
+            "type": "via_dangling"
+        },
+        {
+            "description": "Via is not connected or connected on only one layer",
+            "items": [
+                {
+                    "description": "Via [DOCK_GND] on F.Cu - B.Cu",
+                    "pos": {
+                        "x": 68.9,
+                        "y": 74.9
+                    },
+                    "uuid": "fc02a3a1-3f96-4e77-b36e-0519c5989fb9"
+                }
+            ],
+            "severity": "warning",
+            "type": "via_dangling"
+        },
+        {
+            "description": "Silkscreen clipped by board edge",
+            "items": [
+                {
+                    "description": "Segment on Edge.Cuts",
+                    "pos": {
+                        "x": 18.9,
+                        "y": 116.9
+                    },
+                    "uuid": "15f5e84a-2574-4ad9-9ad1-1bec63b8e9c2"
+                },
+                {
+                    "description": "Segment of J101 on F.Silkscreen",
+                    "pos": {
+                        "x": 18.11,
+                        "y": 85.43
+                    },
+                    "uuid": "f77fe4aa-c639-46b2-9871-29b422d94c45"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_edge_clearance"
+        },
+        {
+            "description": "Silkscreen clipped by board edge",
+            "items": [
+                {
+                    "description": "Segment on Edge.Cuts",
+                    "pos": {
+                        "x": 18.9,
+                        "y": 116.9
+                    },
+                    "uuid": "15f5e84a-2574-4ad9-9ad1-1bec63b8e9c2"
+                },
+                {
+                    "description": "Segment of J101 on F.Silkscreen",
+                    "pos": {
+                        "x": 18.11,
+                        "y": 94.37
+                    },
+                    "uuid": "af8fa236-eb98-4e19-b897-f06e367b7ed6"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_edge_clearance"
+        },
+        {
+            "description": "Silkscreen clipped by board edge",
+            "items": [
+                {
+                    "description": "Segment on Edge.Cuts",
+                    "pos": {
+                        "x": 18.9,
+                        "y": 69.9
+                    },
+                    "uuid": "ac3bc3ad-7337-47fe-9a4a-46d3516f7f63"
+                },
+                {
+                    "description": "Segment of J1 on F.Silkscreen",
+                    "pos": {
+                        "x": 18.11,
+                        "y": 48.43
+                    },
+                    "uuid": "1ccc8c53-c25f-4591-9f34-c3480f41755a"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_edge_clearance"
+        },
+        {
+            "description": "Silkscreen clipped by board edge",
+            "items": [
+                {
+                    "description": "Segment on Edge.Cuts",
+                    "pos": {
+                        "x": 18.9,
+                        "y": 69.9
+                    },
+                    "uuid": "ac3bc3ad-7337-47fe-9a4a-46d3516f7f63"
+                },
+                {
+                    "description": "Segment of J1 on F.Silkscreen",
+                    "pos": {
+                        "x": 18.11,
+                        "y": 57.37
+                    },
+                    "uuid": "cafe8a06-a2f5-4656-bfab-e20d048e600b"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_edge_clearance"
+        },
+        {
+            "description": "Silkscreen clipped by board edge",
+            "items": [
+                {
+                    "description": "Segment on Edge.Cuts",
+                    "pos": {
+                        "x": 71.9,
+                        "y": 69.9
+                    },
+                    "uuid": "f882d879-dff8-413c-884a-5d46a3e3e49a"
+                },
+                {
+                    "description": "Arc of Q1 on F.Silkscreen",
+                    "pos": {
+                        "x": 76.43,
+                        "y": 68.99
+                    },
+                    "uuid": "5b0bca00-5b7c-49ce-bd81-623c49888db2"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_edge_clearance"
+        },
+        {
+            "description": "Footprint 'USB-C_SMD-TYPE-C-31-M-12_1' does not match copy in library 'knd_lcsc'",
+            "items": [
+                {
+                    "description": "Footprint J101",
+                    "pos": {
+                        "x": 23.2,
+                        "y": 89.9
+                    },
+                    "uuid": "02686349-707c-40a8-a4c9-df778fea6394"
+                }
+            ],
+            "severity": "warning",
+            "type": "lib_footprint_mismatch"
+        },
+        {
+            "description": "Footprint 'USB-C_SMD-TYPE-C-31-M-12_1' does not match copy in library 'knd_lcsc'",
+            "items": [
+                {
+                    "description": "Footprint J1",
+                    "pos": {
+                        "x": 23.2,
+                        "y": 52.9
+                    },
+                    "uuid": "793ad3ae-efe3-4287-9136-b7ea14cb4449"
+                }
+            ],
+            "severity": "warning",
+            "type": "lib_footprint_mismatch"
+        },
+        {
+            "description": "Footprint 'LQFN-56_L7.0-W7.0-P0.4-EP' does not match copy in library 'knd_lcsc'",
+            "items": [
+                {
+                    "description": "Footprint U101",
+                    "pos": {
+                        "x": 41.9,
+                        "y": 91.9
+                    },
+                    "uuid": "ac9fcff5-7f05-47b5-b872-f50d3b8ccde0"
+                }
+            ],
+            "severity": "warning",
+            "type": "lib_footprint_mismatch"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of R_KTH2 on F.Silkscreen",
+                    "pos": {
+                        "x": 80.6,
+                        "y": 65.7
+                    },
+                    "uuid": "d24f7535-9807-449a-b07f-69c667891dcd"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of R_PD1 on F.Silkscreen",
+                    "pos": {
+                        "x": 87.6,
+                        "y": 62.8
+                    },
+                    "uuid": "795af882-0b3a-469e-b917-eda231733910"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of LED_C on F.Silkscreen",
+                    "pos": {
+                        "x": 101.7,
+                        "y": 37.5
+                    },
+                    "uuid": "23027e22-ac11-4f1e-97c7-547d5bc849a9"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of J101 on F.Silkscreen",
+                    "pos": {
+                        "x": 25.96,
+                        "y": 94.37
+                    },
+                    "uuid": "cbfdaf91-59f1-42ff-b736-cd082b5038f1"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of D1 on F.Silkscreen",
+                    "pos": {
+                        "x": 63.0,
+                        "y": 67.7
+                    },
+                    "uuid": "1967eeed-df5a-44dd-8c3f-1e612c367915"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of R_CC1 on F.Silkscreen",
+                    "pos": {
+                        "x": 29.1,
+                        "y": 51.3
+                    },
+                    "uuid": "94afd36b-9fc5-4452-bc65-f89b7379604e"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of R_OVP1B on F.Silkscreen",
+                    "pos": {
+                        "x": 31.9,
+                        "y": 41.3
+                    },
+                    "uuid": "ed6f6f72-4ac8-4aef-828e-a6ddc8245db0"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of C_U9 on F.Silkscreen",
+                    "pos": {
+                        "x": 92.3,
+                        "y": 51.8
+                    },
+                    "uuid": "6451a387-9d98-4896-8cba-2a430017789d"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of C_H1 on F.Silkscreen",
+                    "pos": {
+                        "x": 39.53,
+                        "y": 61.9
+                    },
+                    "uuid": "baadf7ef-b15a-4e25-9cc4-6aa61da164eb"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of R_FB5 on F.Silkscreen",
+                    "pos": {
+                        "x": 46.3,
+                        "y": 36.3
+                    },
+                    "uuid": "94419d3e-3b81-4f2b-bc03-d82aa44ebc1b"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of C_U102 on F.Silkscreen",
+                    "pos": {
+                        "x": 46.6,
+                        "y": 79.8
+                    },
+                    "uuid": "46b7c520-5788-403c-8232-a2f246276dbc"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of R_MUX_PU on F.Silkscreen",
+                    "pos": {
+                        "x": 83.1,
+                        "y": 48.3
+                    },
+                    "uuid": "1a87ca55-e736-4d0a-a9bf-74559d712438"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of C_ADC on F.Silkscreen",
+                    "pos": {
+                        "x": 42.6,
+                        "y": 28.8
+                    },
+                    "uuid": "9c6428b7-a6e6-45a9-b06b-05673d5fec9c"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of R_B3 on F.Silkscreen",
+                    "pos": {
+                        "x": 71.3,
+                        "y": 56.1
+                    },
+                    "uuid": "da453d50-1ed3-4a74-8f5c-00605200b6cf"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of R_B102 on F.Silkscreen",
+                    "pos": {
+                        "x": 86.1,
+                        "y": 112.8
+                    },
+                    "uuid": "1342dc41-c137-46de-a57d-dc59b2b55cb3"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of C_VB4 on F.Silkscreen",
+                    "pos": {
+                        "x": 66.53,
+                        "y": 52.9
+                    },
+                    "uuid": "c07c55b9-9b86-45ad-bd2b-6f83a392a26e"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of C_H4 on F.Silkscreen",
+                    "pos": {
+                        "x": 48.53,
+                        "y": 61.9
+                    },
+                    "uuid": "92649981-f60f-406c-a9ef-1d26461354e6"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of C_BIN on F.Silkscreen",
+                    "pos": {
+                        "x": 29.1,
+                        "y": 28.8
+                    },
+                    "uuid": "5d6a6020-92bd-4760-9d18-5b14d37e5aad"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of R_BOOTSEL on F.Silkscreen",
+                    "pos": {
+                        "x": 29.6,
+                        "y": 108.1
+                    },
+                    "uuid": "a931d436-4dc2-43ee-9d4b-afdd5396fc84"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of R_ADC on F.Silkscreen",
+                    "pos": {
+                        "x": 39.1,
+                        "y": 28.8
+                    },
+                    "uuid": "1116f972-9aea-408f-bf14-528a2203adcf"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of R_I2C2 on F.Silkscreen",
+                    "pos": {
+                        "x": 73.6,
+                        "y": 49.5
+                    },
+                    "uuid": "f0754db1-6255-4caf-b537-b7d260d784f3"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of C_X2 on F.Silkscreen",
+                    "pos": {
+                        "x": 45.6,
+                        "y": 102.3
+                    },
+                    "uuid": "4d6a95c5-e068-4944-988e-425145ef572f"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of R_I2C1 on F.Silkscreen",
+                    "pos": {
+                        "x": 73.6,
+                        "y": 47.1
+                    },
+                    "uuid": "2118ae73-1b05-4068-af10-35844007f0f7"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of R_DTH2 on F.Silkscreen",
+                    "pos": {
+                        "x": 64.6,
+                        "y": 100.3
+                    },
+                    "uuid": "8de5ddee-1735-44ae-8e6c-b5ea1ca7fe22"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of C_DVDD2 on F.Silkscreen",
+                    "pos": {
+                        "x": 41.1,
+                        "y": 98.5
+                    },
+                    "uuid": "9df64387-8aff-4a80-a3ec-588df8e304c0"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of C_C2 on F.Silkscreen",
+                    "pos": {
+                        "x": 95.1,
+                        "y": 41.3
+                    },
+                    "uuid": "f1bff52b-c024-4ed9-8f4b-029b4bba0981"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of C_M3 on F.Silkscreen",
+                    "pos": {
+                        "x": 60.6,
+                        "y": 42.3
+                    },
+                    "uuid": "1eccc59b-e551-40fe-8d1d-db74bd6edff2"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of C102D on F.Silkscreen",
+                    "pos": {
+                        "x": 48.6,
+                        "y": 93.3
+                    },
+                    "uuid": "7c95352f-76f8-4120-b19e-333ad84a3613"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of Y101 on F.Silkscreen",
+                    "pos": {
+                        "x": 40.3,
+                        "y": 103.15
+                    },
+                    "uuid": "6e2af438-0372-4c53-95aa-8ce3380c3753"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of C_X1 on F.Silkscreen",
+                    "pos": {
+                        "x": 36.6,
+                        "y": 102.3
+                    },
+                    "uuid": "f592acf4-80b6-4475-bc44-107dea929a87"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of R_LC on F.Silkscreen",
+                    "pos": {
+                        "x": 100.1,
+                        "y": 41.3
+                    },
+                    "uuid": "76ed5baa-d2e6-49b4-a2ff-05ff680c44b4"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of C_SW_DN on F.Silkscreen",
+                    "pos": {
+                        "x": 74.6,
+                        "y": 56.1
+                    },
+                    "uuid": "419b6f83-2664-4895-b7d1-1c50e2bc63f5"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of R_B2 on F.Silkscreen",
+                    "pos": {
+                        "x": 63.3,
+                        "y": 56.1
+                    },
+                    "uuid": "af73076f-5754-41d8-904e-b56c869b5841"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of C_H2 on F.Silkscreen",
+                    "pos": {
+                        "x": 42.53,
+                        "y": 61.9
+                    },
+                    "uuid": "686f3bb7-1476-4701-9419-a330a59bf9ee"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of R101B on F.Silkscreen",
+                    "pos": {
+                        "x": 28.9,
+                        "y": 89.3
+                    },
+                    "uuid": "dbcdccce-6801-4904-9148-ebe5ed715b6a"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of L1 on F.Silkscreen",
+                    "pos": {
+                        "x": 31.15,
+                        "y": 30.9
+                    },
+                    "uuid": "b712f30d-586f-40d1-b9cc-3799cf64f06e"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of C102B on F.Silkscreen",
+                    "pos": {
+                        "x": 33.6,
+                        "y": 93.3
+                    },
+                    "uuid": "53a1b11e-da5d-419e-9f69-983cdd90e236"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of LED_D on F.Silkscreen",
+                    "pos": {
+                        "x": 71.2,
+                        "y": 97.0
+                    },
+                    "uuid": "648ed5a0-bd7d-4ae0-9f24-d5f5a3b698d2"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of C101A on F.Silkscreen",
+                    "pos": {
+                        "x": 33.6,
+                        "y": 78.8
+                    },
+                    "uuid": "2644a042-1958-497d-9dd3-677ab37a69cf"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of R_PD2 on F.Silkscreen",
+                    "pos": {
+                        "x": 87.6,
+                        "y": 65.3
+                    },
+                    "uuid": "187b904c-aa67-4876-befd-f68b7e32781d"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of R101A on F.Silkscreen",
+                    "pos": {
+                        "x": 28.9,
+                        "y": 86.8
+                    },
+                    "uuid": "a326b97e-2410-4491-a516-3adf23334846"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of C_H3 on F.Silkscreen",
+                    "pos": {
+                        "x": 45.53,
+                        "y": 61.9
+                    },
+                    "uuid": "80fefd0d-fe4f-468f-8569-1420c96c7229"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of R_FB4 on F.Silkscreen",
+                    "pos": {
+                        "x": 43.0,
+                        "y": 36.3
+                    },
+                    "uuid": "c878bfeb-e9c6-4f83-b714-4e5bef189387"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of C_U12 on F.Silkscreen",
+                    "pos": {
+                        "x": 64.3,
+                        "y": 48.3
+                    },
+                    "uuid": "3be72f98-23e4-49bf-bbf1-d6fc6c9a8ec2"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of R_JMP_V on F.Silkscreen",
+                    "pos": {
+                        "x": 47.3,
+                        "y": 45.7
+                    },
+                    "uuid": "5ce2edd5-5ea4-4929-8993-a7b93647c91a"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of R_BT1 on F.Silkscreen",
+                    "pos": {
+                        "x": 95.6,
+                        "y": 86.3
+                    },
+                    "uuid": "2bb37663-1a19-43c3-b737-3419d389946a"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of C_SD2 on F.Silkscreen",
+                    "pos": {
+                        "x": 100.6,
+                        "y": 86.3
+                    },
+                    "uuid": "f63d7a71-5cae-46fe-827c-e467dc3253f0"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of C_SW_SEL on F.Silkscreen",
+                    "pos": {
+                        "x": 66.6,
+                        "y": 56.1
+                    },
+                    "uuid": "906c80f3-1498-4eb4-80ad-389f3792ae26"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of R_KIR on F.Silkscreen",
+                    "pos": {
+                        "x": 52.1,
+                        "y": 63.8
+                    },
+                    "uuid": "dff8a44a-231f-4930-a5a3-3d28639b4405"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of R_CC2 on F.Silkscreen",
+                    "pos": {
+                        "x": 29.1,
+                        "y": 53.8
+                    },
+                    "uuid": "9279c2fe-4426-4ef5-b0e3-1286ccaced24"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of LED_V on F.Silkscreen",
+                    "pos": {
+                        "x": 80.2,
+                        "y": 38.5
+                    },
+                    "uuid": "8f6f1fb7-8757-4b56-af04-9ba3d76721e0"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of C_LDO_IN on F.Silkscreen",
+                    "pos": {
+                        "x": 34.1,
+                        "y": 48.8
+                    },
+                    "uuid": "74790137-fbe5-48a7-b760-d642d39e2032"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of C102A on F.Silkscreen",
+                    "pos": {
+                        "x": 33.6,
+                        "y": 90.3
+                    },
+                    "uuid": "31b199cb-1725-4d2d-a9e2-58d3f8fcc0a9"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of C_VB2 on F.Silkscreen",
+                    "pos": {
+                        "x": 60.53,
+                        "y": 52.9
+                    },
+                    "uuid": "14fffa29-98f6-4506-bedf-d634537fe7d6"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of R_IRRX_PU on F.Silkscreen",
+                    "pos": {
+                        "x": 82.9,
+                        "y": 55.1
+                    },
+                    "uuid": "2eec2049-e68c-402c-a070-55800d7b6b7b"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of C_C1 on F.Silkscreen",
+                    "pos": {
+                        "x": 95.1,
+                        "y": 38.3
+                    },
+                    "uuid": "805d7c84-4c19-4d36-8f00-34f435fbc65e"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of U11 on F.Silkscreen",
+                    "pos": {
+                        "x": 59.3,
+                        "y": 48.65
+                    },
+                    "uuid": "da6d6b43-b852-4902-bb80-69ca2ce61ad9"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of J1 on F.Silkscreen",
+                    "pos": {
+                        "x": 25.96,
+                        "y": 57.37
+                    },
+                    "uuid": "8a147e92-12e5-4baa-9a35-7c73b871844e"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of R_DIR on F.Silkscreen",
+                    "pos": {
+                        "x": 75.6,
+                        "y": 101.8
+                    },
+                    "uuid": "74207d37-f0b8-4302-ac81-59844e448a89"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of C_SD1 on F.Silkscreen",
+                    "pos": {
+                        "x": 100.6,
+                        "y": 83.8
+                    },
+                    "uuid": "3fdab0e0-569d-4ade-836f-60b091efdd09"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of U12 on F.Silkscreen",
+                    "pos": {
+                        "x": 67.9,
+                        "y": 49.4
+                    },
+                    "uuid": "3a6cfbc9-2467-4493-be31-7726a408fb33"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Footprint text of Q101 (C)",
+                    "pos": {
+                        "x": 58.25,
+                        "y": 88.19
+                    },
+                    "uuid": "feff7fff-bb22-4bae-bd46-f9b9a5cced24"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of C_VB3 on F.Silkscreen",
+                    "pos": {
+                        "x": 63.53,
+                        "y": 52.9
+                    },
+                    "uuid": "9c23feb4-38c5-4318-88b4-35966b7ba6ad"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of C_OVP1 on F.Silkscreen",
+                    "pos": {
+                        "x": 24.3,
+                        "y": 45.3
+                    },
+                    "uuid": "8768a5e1-34ff-4043-9195-a247bbe6547a"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of U105 on F.Silkscreen",
+                    "pos": {
+                        "x": 60.3,
+                        "y": 96.4
+                    },
+                    "uuid": "bef23b51-021a-4d39-af12-b1c4726543a9"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of R_OVP2B on F.Silkscreen",
+                    "pos": {
+                        "x": 31.9,
+                        "y": 75.5
+                    },
+                    "uuid": "7c8e78ca-7023-4b6d-988c-c99128b7a2e0"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of R_LV on F.Silkscreen",
+                    "pos": {
+                        "x": 78.6,
+                        "y": 42.3
+                    },
+                    "uuid": "6b9140bd-9dba-4fe3-99cc-9ef3182a1a99"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of R_B1 on F.Silkscreen",
+                    "pos": {
+                        "x": 55.3,
+                        "y": 56.1
+                    },
+                    "uuid": "2dbd7b49-5a43-48e0-aebb-07f6b767bd29"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of R_DLD on F.Silkscreen",
+                    "pos": {
+                        "x": 56.6,
+                        "y": 97.8
+                    },
+                    "uuid": "c9911596-ac9e-4924-83c7-4f9f20fdad3c"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of C101B on F.Silkscreen",
+                    "pos": {
+                        "x": 33.6,
+                        "y": 81.8
+                    },
+                    "uuid": "90344d6f-c548-4a82-8906-c2826bac1b96"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of R_OVP1A on F.Silkscreen",
+                    "pos": {
+                        "x": 28.6,
+                        "y": 41.3
+                    },
+                    "uuid": "1795de3b-2781-4b4c-813f-e9fae883bedb"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of R_KTH1 on F.Silkscreen",
+                    "pos": {
+                        "x": 80.6,
+                        "y": 63.5
+                    },
+                    "uuid": "953c5b86-08c8-4547-8e27-f537ac961dd7"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of C_SW_UP on F.Silkscreen",
+                    "pos": {
+                        "x": 58.6,
+                        "y": 56.1
+                    },
+                    "uuid": "54f4145c-b409-47f4-9b70-229e2f9abac8"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of R_KLD on F.Silkscreen",
+                    "pos": {
+                        "x": 80.6,
+                        "y": 67.9
+                    },
+                    "uuid": "7aeaefad-734e-42a5-ace5-ccf086269cf3"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of R_FB3 on F.Silkscreen",
+                    "pos": {
+                        "x": 39.7,
+                        "y": 36.3
+                    },
+                    "uuid": "95e14f10-3aec-439c-9dcf-ef046519a0e9"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of R_JMP_C on F.Silkscreen",
+                    "pos": {
+                        "x": 93.5,
+                        "y": 31.7
+                    },
+                    "uuid": "5a4a81ad-51f4-4337-b317-5fa2385e585c"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of C_U10 on F.Silkscreen",
+                    "pos": {
+                        "x": 83.1,
+                        "y": 45.3
+                    },
+                    "uuid": "0aada1de-60a7-4f07-974e-0596b5d4ff62"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of R104A on F.Silkscreen",
+                    "pos": {
+                        "x": 28.9,
+                        "y": 91.8
+                    },
+                    "uuid": "ed11fb6c-2d8d-43c5-90a7-9f2330a6d66e"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of R_BOOT0 on F.Silkscreen",
+                    "pos": {
+                        "x": 74.6,
+                        "y": 36.3
+                    },
+                    "uuid": "6e6dc910-70de-4280-9995-58d2027932d3"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of C_NRST on F.Silkscreen",
+                    "pos": {
+                        "x": 60.6,
+                        "y": 33.3
+                    },
+                    "uuid": "f433abef-b346-4bec-ae57-1444bcc75b5c"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of R_CRX_PD on F.Silkscreen",
+                    "pos": {
+                        "x": 92.3,
+                        "y": 54.3
+                    },
+                    "uuid": "d9a011a1-f90e-4fe8-917a-3df23d9239f3"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of C_U14 on F.Silkscreen",
+                    "pos": {
+                        "x": 80.6,
+                        "y": 56.8
+                    },
+                    "uuid": "2d22dcff-99cd-4f68-8a3d-a05e08624f7f"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of R_DTH1 on F.Silkscreen",
+                    "pos": {
+                        "x": 64.6,
+                        "y": 97.8
+                    },
+                    "uuid": "614dfd19-4a76-437c-8099-09e74e15d493"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of R_XOUT on F.Silkscreen",
+                    "pos": {
+                        "x": 45.6,
+                        "y": 99.5
+                    },
+                    "uuid": "fe5f07ba-b9ae-46de-8967-ae12f8fb4c5b"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of R_VS1 on F.Silkscreen",
+                    "pos": {
+                        "x": 38.6,
+                        "y": 52.3
+                    },
+                    "uuid": "b2ac11ca-e505-4740-9fdc-228a2c413b15"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of R_FB1 on F.Silkscreen",
+                    "pos": {
+                        "x": 33.1,
+                        "y": 36.3
+                    },
+                    "uuid": "135c9be3-0f26-41c2-8621-9f9fc9073c25"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of R_DI2C1 on F.Silkscreen",
+                    "pos": {
+                        "x": 91.1,
+                        "y": 83.8
+                    },
+                    "uuid": "0e6cd598-8bad-43f7-99f0-a9341067f3f7"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of U14 on F.Silkscreen",
+                    "pos": {
+                        "x": 80.3,
+                        "y": 58.4
+                    },
+                    "uuid": "7bc01815-8e9f-4821-9968-0b3887fbad38"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of U104 on F.Silkscreen",
+                    "pos": {
+                        "x": 90.3,
+                        "y": 80.65
+                    },
+                    "uuid": "d0e36e3f-d131-4e66-968c-e51d5c94afe2"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of R_HALL_PU on F.Silkscreen",
+                    "pos": {
+                        "x": 72.3,
+                        "y": 65.5
+                    },
+                    "uuid": "6b92cabe-9305-4e75-b9f8-c7e22d06a172"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of C_M1 on F.Silkscreen",
+                    "pos": {
+                        "x": 60.6,
+                        "y": 36.3
+                    },
+                    "uuid": "b1921f4c-7ee5-4b7f-b3a0-7067a5dd19a2"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of C_U104 on F.Silkscreen",
+                    "pos": {
+                        "x": 95.6,
+                        "y": 80.3
+                    },
+                    "uuid": "21615a61-2c87-46d1-b503-31d2288dbcb8"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of R_DI2C2 on F.Silkscreen",
+                    "pos": {
+                        "x": 91.1,
+                        "y": 86.3
+                    },
+                    "uuid": "6fc4aa2e-7a2c-48d6-91f0-c5a8dab8515b"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of U10 on F.Silkscreen",
+                    "pos": {
+                        "x": 87.4,
+                        "y": 45.65
+                    },
+                    "uuid": "5442a878-c2ea-4d0a-86e6-a060a65cf9d0"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of C_VB1 on F.Silkscreen",
+                    "pos": {
+                        "x": 57.53,
+                        "y": 52.9
+                    },
+                    "uuid": "bbd9fdaf-8d65-4ead-a195-0faae878e9ff"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of R_QSPI_PU on F.Silkscreen",
+                    "pos": {
+                        "x": 46.6,
+                        "y": 82.3
+                    },
+                    "uuid": "54f75366-6449-4cf2-9542-c04ddb7cb28e"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Footprint text of Q1 (C)",
+                    "pos": {
+                        "x": 74.54,
+                        "y": 68.95
+                    },
+                    "uuid": "d5d2321c-b40a-4a02-90be-f06fa8d9a06f"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Footprint text of Q1 (E)",
+                    "pos": {
+                        "x": 77.81,
+                        "y": 68.95
+                    },
+                    "uuid": "bbdbfc69-a4b2-44d8-bb7e-d2f855fccc17"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of R_LD on F.Silkscreen",
+                    "pos": {
+                        "x": 69.6,
+                        "y": 100.3
+                    },
+                    "uuid": "aa9f92d7-539f-4066-936d-f4136b53d880"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of C_U105 on F.Silkscreen",
+                    "pos": {
+                        "x": 60.6,
+                        "y": 101.8
+                    },
+                    "uuid": "2f6c746f-9e0b-44d6-a73e-5340b85ee170"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of C_SW_RST on F.Silkscreen",
+                    "pos": {
+                        "x": 62.3,
+                        "y": 107.7
+                    },
+                    "uuid": "9d44cad5-9c57-4046-8d10-1fd0565e3ec9"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of C_BOUT on F.Silkscreen",
+                    "pos": {
+                        "x": 38.6,
+                        "y": 32.3
+                    },
+                    "uuid": "26df926e-dc43-4eb5-bf3a-cfaad2c69ae0"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of R_VTX on F.Silkscreen",
+                    "pos": {
+                        "x": 83.1,
+                        "y": 51.8
+                    },
+                    "uuid": "40b58370-7edd-4bed-8cb3-0b9f148b4b9b"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of R_VS2 on F.Silkscreen",
+                    "pos": {
+                        "x": 38.6,
+                        "y": 54.8
+                    },
+                    "uuid": "2344f73e-f436-46de-beda-c4d2097332cb"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of C_OVP2 on F.Silkscreen",
+                    "pos": {
+                        "x": 28.6,
+                        "y": 84.5
+                    },
+                    "uuid": "e570d53e-36ec-4b94-87a7-d982ba641129"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of C_M2 on F.Silkscreen",
+                    "pos": {
+                        "x": 60.6,
+                        "y": 39.3
+                    },
+                    "uuid": "84efacc2-5e36-4b9a-9b6a-dfa0bcfa1f56"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of C_SW_MSC on F.Silkscreen",
+                    "pos": {
+                        "x": 90.1,
+                        "y": 112.8
+                    },
+                    "uuid": "b8c32eb3-c868-4481-8399-3d5300a8e82a"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of R_B101 on F.Silkscreen",
+                    "pos": {
+                        "x": 62.3,
+                        "y": 105.3
+                    },
+                    "uuid": "5666b3d4-e086-471d-b06c-32f05972822e"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of R_FB2 on F.Silkscreen",
+                    "pos": {
+                        "x": 36.4,
+                        "y": 36.3
+                    },
+                    "uuid": "9e2912a8-54da-4fcb-a402-8cbe966a79e4"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of C_LDO1 on F.Silkscreen",
+                    "pos": {
+                        "x": 34.1,
+                        "y": 56.3
+                    },
+                    "uuid": "a1cad3fa-d358-438f-b86d-3733b741e029"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of R_OVP1C on F.Silkscreen",
+                    "pos": {
+                        "x": 35.2,
+                        "y": 41.3
+                    },
+                    "uuid": "c91e07ea-8620-44bf-ba63-7eef641e1c7e"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of C_U11 on F.Silkscreen",
+                    "pos": {
+                        "x": 55.6,
+                        "y": 48.3
+                    },
+                    "uuid": "37ed7897-d649-470d-ad41-3218c858c877"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of R104B on F.Silkscreen",
+                    "pos": {
+                        "x": 28.9,
+                        "y": 94.3
+                    },
+                    "uuid": "1810fe8b-3c29-4567-bd2e-a57d6ffc3a8d"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of C_1V1 on F.Silkscreen",
+                    "pos": {
+                        "x": 33.6,
+                        "y": 96.3
+                    },
+                    "uuid": "27185f57-3038-490f-bf23-d287eaa3e4b1"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of R_SDMISO_PU on F.Silkscreen",
+                    "pos": {
+                        "x": 100.6,
+                        "y": 91.1
+                    },
+                    "uuid": "7a0b91f6-71bc-483a-aa99-0523f9526f8f"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of R_OVP2C on F.Silkscreen",
+                    "pos": {
+                        "x": 35.2,
+                        "y": 75.5
+                    },
+                    "uuid": "9342918c-982e-41ee-b78b-8a42beac9a1c"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of R_OVP2A on F.Silkscreen",
+                    "pos": {
+                        "x": 28.6,
+                        "y": 75.5
+                    },
+                    "uuid": "74b23dad-f278-448b-942c-25f4c8f198c7"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of U9 on F.Silkscreen",
+                    "pos": {
+                        "x": 87.65,
+                        "y": 51.9
+                    },
+                    "uuid": "756f8a47-8a87-4bf9-804b-5e3cd27d0015"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of C_DVDD1 on F.Silkscreen",
+                    "pos": {
+                        "x": 48.6,
+                        "y": 96.3
+                    },
+                    "uuid": "0af1012a-aacf-4d5c-9b9d-c0d46f485bde"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of R_SDCS_PU on F.Silkscreen",
+                    "pos": {
+                        "x": 100.6,
+                        "y": 88.8
+                    },
+                    "uuid": "2115844b-6d38-479a-b439-2bcde662c627"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of C_M4 on F.Silkscreen",
+                    "pos": {
+                        "x": 74.6,
+                        "y": 39.3
+                    },
+                    "uuid": "20cd7325-4a22-4cb3-9761-a8c07af1b8a1"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
+                    "description": "Circle of C102C on F.Silkscreen",
+                    "pos": {
+                        "x": 48.6,
+                        "y": 90.3
+                    },
+                    "uuid": "5531bcca-5733-4b6e-a016-a065ce481416"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Front solder mask aperture bridges items with different nets",
+            "items": [
+                {
+                    "description": "Pad 4 [unconnected-(U10-2D--Pad4)] of U10 on F.Cu",
+                    "pos": {
+                        "x": 89.15,
+                        "y": 45.54
+                    },
+                    "uuid": "ef93d82b-96a8-450c-8f3f-1962d5a4147d"
+                },
+                {
+                    "description": "Pad 5 [GND] of U10 on F.Cu",
+                    "pos": {
+                        "x": 89.26,
+                        "y": 44.9
+                    },
+                    "uuid": "0b700b1a-4a26-45b7-b085-a9a2cdef2c27"
+                }
+            ],
+            "severity": "warning",
+            "type": "solder_mask_bridge"
+        },
+        {
+            "description": "Front solder mask aperture bridges items with different nets",
+            "items": [
+                {
+                    "description": "Pad 5 [GND] of U10 on F.Cu",
+                    "pos": {
+                        "x": 89.26,
+                        "y": 44.9
+                    },
+                    "uuid": "0b700b1a-4a26-45b7-b085-a9a2cdef2c27"
+                },
+                {
+                    "description": "Pad 6 [USB_MUX_OE_N] of U10 on F.Cu",
+                    "pos": {
+                        "x": 89.15,
+                        "y": 44.26
+                    },
+                    "uuid": "f70790fb-9589-4a3c-9cf3-c617824988b9"
+                }
+            ],
+            "severity": "warning",
+            "type": "solder_mask_bridge"
+        },
+        {
+            "description": "Front solder mask aperture bridges items with different nets",
+            "items": [
+                {
+                    "description": "Pad 9 [GND] of U10 on F.Cu",
+                    "pos": {
+                        "x": 87.65,
+                        "y": 44.26
+                    },
+                    "uuid": "0d2053bc-ad4f-4505-9171-f3840a9ce367"
+                },
+                {
+                    "description": "Pad 10 [VAULT_3V3] of U10 on F.Cu",
+                    "pos": {
+                        "x": 87.54,
+                        "y": 44.9
+                    },
+                    "uuid": "7128de0f-0562-4fa5-b174-0dc9c4764468"
+                }
+            ],
+            "severity": "warning",
+            "type": "solder_mask_bridge"
+        },
+        {
+            "description": "Front solder mask aperture bridges items with different nets",
+            "items": [
+                {
+                    "description": "Pad 10 [VAULT_3V3] of U10 on F.Cu",
+                    "pos": {
+                        "x": 87.54,
+                        "y": 44.9
+                    },
+                    "uuid": "7128de0f-0562-4fa5-b174-0dc9c4764468"
+                },
+                {
+                    "description": "Pad 1 [COMMS_USB_DP] of U10 on F.Cu",
+                    "pos": {
+                        "x": 87.65,
+                        "y": 45.54
+                    },
+                    "uuid": "337940b6-f54c-40a1-a2e6-9b6a618faf74"
+                }
+            ],
+            "severity": "warning",
+            "type": "solder_mask_bridge"
+        }
+    ]
+}
