@@ -1,0 +1,4 @@
+(fp_lib_table
+  (version 7)
+  (lib (name "knd_lcsc")(type "KiCad")(uri "${KIPRJMOD}/lib/knd_lcsc.pretty")(options "")(descr "Key_N_Dock Rev A Official LCSC + DNP Footprints"))
+)

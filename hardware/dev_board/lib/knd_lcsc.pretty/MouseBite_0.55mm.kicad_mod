@@ -1,0 +1,63 @@
+(footprint "MouseBite_0.55mm"
+	(version 20260206)
+	(generator "pcbnew")
+	(generator_version "10.0")
+	(layer "F.Cu")
+	(descr "Snap-apart mouse-bite NPTH perforation hole, 0.55mm drill")
+	(property "Reference" "REF**"
+		(at 0 -1 0)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "5fe83588-598f-4fb9-b078-62e1cfaf26c1")
+		(effects
+			(font
+				(size 0.5 0.5)
+				(thickness 0.1)
+			)
+		)
+	)
+	(property "Value" "MouseBite_0.55mm"
+		(at 0 1 0)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "e0bd21cb-e32f-4baf-abc6-2b53844814a4")
+		(effects
+			(font
+				(size 0.5 0.5)
+				(thickness 0.1)
+			)
+		)
+	)
+	(property "Datasheet" ""
+		(at 0 0 0)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "4d265e15-bc90-4b5e-ae47-830dbbeae1f2")
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+		)
+	)
+	(property "Description" ""
+		(at 0 0 0)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "31422008-13a0-4626-98c8-a39547333f8d")
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+		)
+	)
+	(attr exclude_from_pos_files exclude_from_bom)
+	(duplicate_pad_numbers_are_jumpers no)
+	(pad "" np_thru_hole circle
+		(at 0 0)
+		(size 0.55 0.55)
+		(drill 0.55)
+		(layers "*.Cu" "*.Mask")
+		(uuid "0ac62ffd-0d8c-4935-aa6f-60059db4972d")
+	)
+	(embedded_fonts no)
+)

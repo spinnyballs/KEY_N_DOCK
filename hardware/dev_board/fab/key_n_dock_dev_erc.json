@@ -1,0 +1,65 @@
+{
+    "$schema": "https://schemas.kicad.org/erc.v1.json",
+    "coordinate_units": "mm",
+    "date": "2026-12-05T20:54:38",
+    "ignored_checks": [
+        {
+            "description": "Input pin not driven by any Output pins",
+            "key": "pin_not_driven"
+        },
+        {
+            "description": "Global label only appears once in the schematic",
+            "key": "single_global_label"
+        },
+        {
+            "description": "Four connection points are joined together",
+            "key": "four_way_junction"
+        },
+        {
+            "description": "SPICE model issue",
+            "key": "simulation_model_issue"
+        },
+        {
+            "description": "Labels are similar (lower/upper case difference only)",
+            "key": "similar_labels"
+        },
+        {
+            "description": "Assigned footprint doesn't match footprint filters",
+            "key": "footprint_filter"
+        }
+    ],
+    "included_severities": [
+        "error",
+        "warning",
+        "exclusion"
+    ],
+    "kicad_version": "10.0.8",
+    "sheets": [
+        {
+            "path": "/",
+            "uuid_path": "/bebec73a-392d-5871-a1c0-8e64cc88b948",
+            "violations": []
+        },
+        {
+            "path": "/Key Power & USB-C OVP/",
+            "uuid_path": "/bebec73a-392d-5871-a1c0-8e64cc88b948/3816d82b-4513-51fb-8487-b8499beefbc0",
+            "violations": []
+        },
+        {
+            "path": "/Key Vault MCU & 940nm Optics/",
+            "uuid_path": "/bebec73a-392d-5871-a1c0-8e64cc88b948/18ef01ad-dd50-55df-b1c0-5f01acb94e7d",
+            "violations": []
+        },
+        {
+            "path": "/Key 1-Way Moat & Comms Bay/",
+            "uuid_path": "/bebec73a-392d-5871-a1c0-8e64cc88b948/4f8d931f-fc3f-58ae-940c-d59e7a65f5fb",
+            "violations": []
+        },
+        {
+            "path": "/Dock RP2040, Optics & Storage/",
+            "uuid_path": "/bebec73a-392d-5871-a1c0-8e64cc88b948/9948cb38-15a1-5bf2-a3bb-c6b79375e716",
+            "violations": []
+        }
+    ],
+    "source": "key_n_dock_dev.kicad_sch"
+}

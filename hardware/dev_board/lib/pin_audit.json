@@ -1,0 +1,4614 @@
+{
+  "library_summary": {
+    "symbol_library": "hardware/dev_board/lib/knd_lcsc.kicad_sym",
+    "footprint_library": "hardware/dev_board/lib/knd_lcsc.pretty",
+    "lcsc_part_count": 43,
+    "dnp_part_count": 11,
+    "total_symbols": 54,
+    "total_footprints": 43,
+    "pin_pad_mismatches": 0,
+    "all_traps_passed": true
+  },
+  "critical_traps_verification": {
+    "trap_1_tps22919_qod_vout": {
+      "rule": "TPS22919 (U7/U8, C2149796): Tie QOD (Pin 5) directly to VOUT (Pin 6)",
+      "passed": true,
+      "checks": [
+        {
+          "ok": true,
+          "code": "C2149796",
+          "pin": "1",
+          "actual": "IN",
+          "expected": [
+            "IN",
+            "VIN"
+          ]
+        },
+        {
+          "ok": true,
+          "code": "C2149796",
+          "pin": "2",
+          "actual": "GND",
+          "expected": [
+            "GND"
+          ]
+        },
+        {
+          "ok": true,
+          "code": "C2149796",
+          "pin": "3",
+          "actual": "ON",
+          "expected": [
+            "ON"
+          ]
+        },
+        {
+          "ok": true,
+          "code": "C2149796",
+          "pin": "5",
+          "actual": "QOD",
+          "expected": [
+            "QOD"
+          ]
+        },
+        {
+          "ok": true,
+          "code": "C2149796",
+          "pin": "6",
+          "actual": "VOUT",
+          "expected": [
+            "OUT",
+            "VOUT"
+          ]
+        }
+      ]
+    },
+    "trap_2_lm66100_ce_gnd": {
+      "rule": "LM66100 (U5/U6, C2869734): Tie CE (Pin 3) to GND (Pin 2)",
+      "passed": true,
+      "checks": [
+        {
+          "ok": true,
+          "code": "C2869734",
+          "pin": "1",
+          "actual": "VIN",
+          "expected": [
+            "IN",
+            "VIN"
+          ]
+        },
+        {
+          "ok": true,
+          "code": "C2869734",
+          "pin": "2",
+          "actual": "GND",
+          "expected": [
+            "GND"
+          ]
+        },
+        {
+          "ok": true,
+          "code": "C2869734",
+          "pin": "3",
+          "actual": "~{CE}",
+          "expected": [
+            "CE"
+          ]
+        },
+        {
+          "ok": true,
+          "code": "C2869734",
+          "pin": "6",
+          "actual": "VOUT",
+          "expected": [
+            "OUT",
+            "VOUT"
+          ]
+        }
+      ]
+    },
+    "trap_3_mdbt50q_vdd_vddh_pinout": {
+      "rule": "MDBT50Q-1MV2 (U2): Tie VDD (Pin 28) & VDDH (Pin 30) to COMMS_3V3; verify key 61-pad pinout",
+      "passed": true,
+      "checks": [
+        {
+          "ok": true,
+          "code": "DNP:MDBT50Q-1MV2",
+          "pin": "24",
+          "actual": "P0.08",
+          "expected": [
+            "P0.08"
+          ]
+        },
+        {
+          "ok": true,
+          "code": "DNP:MDBT50Q-1MV2",
+          "pin": "28",
+          "actual": "VDD",
+          "expected": [
+            "VDD"
+          ]
+        },
+        {
+          "ok": true,
+          "code": "DNP:MDBT50Q-1MV2",
+          "pin": "30",
+          "actual": "VDDH",
+          "expected": [
+            "VDDH"
+          ]
+        },
+        {
+          "ok": true,
+          "code": "DNP:MDBT50Q-1MV2",
+          "pin": "32",
+          "actual": "VBUS",
+          "expected": [
+            "VBUS"
+          ]
+        },
+        {
+          "ok": true,
+          "code": "DNP:MDBT50Q-1MV2",
+          "pin": "34",
+          "actual": "D-",
+          "expected": [
+            "D-",
+            "DM"
+          ]
+        },
+        {
+          "ok": true,
+          "code": "DNP:MDBT50Q-1MV2",
+          "pin": "35",
+          "actual": "D+",
+          "expected": [
+            "D+",
+            "DP"
+          ]
+        },
+        {
+          "ok": true,
+          "code": "DNP:MDBT50Q-1MV2",
+          "pin": "37",
+          "actual": "P0.13",
+          "expected": [
+            "P0.13"
+          ]
+        },
+        {
+          "ok": true,
+          "code": "DNP:MDBT50Q-1MV2",
+          "pin": "40",
+          "actual": "P0.18",
+          "expected": [
+            "P0.18",
+            "RESET"
+          ]
+        },
+        {
+          "ok": true,
+          "code": "DNP:MDBT50Q-1MV2",
+          "pin": "51",
+          "actual": "SWDIO",
+          "expected": [
+            "SWDIO"
+          ]
+        },
+        {
+          "ok": true,
+          "code": "DNP:MDBT50Q-1MV2",
+          "pin": "53",
+          "actual": "SWDCLK",
+          "expected": [
+            "SWDCLK"
+          ]
+        },
+        {
+          "ok": true,
+          "code": "DNP:MDBT50Q-1MV2",
+          "pin": "15",
+          "actual": "GND",
+          "expected": [
+            "GND"
+          ]
+        },
+        {
+          "ok": true,
+          "code": "DNP:MDBT50Q-1MV2",
+          "pin": "33",
+          "actual": "GND",
+          "expected": [
+            "GND"
+          ]
+        },
+        {
+          "ok": true,
+          "code": "DNP:MDBT50Q-1MV2",
+          "pin": "55",
+          "actual": "GND",
+          "expected": [
+            "GND"
+          ]
+        }
+      ]
+    },
+    "trap_4_stm32_vbat_boot0_and_rv3028": {
+      "rule": "STM32L431 (C486681): VBAT (1) & VDDA (9) to VAULT_3V3, BOOT0 (44) 10k PD; RV-3028 (C3019759) exclusive VBACKUP (6)",
+      "passed": true,
+      "checks": [
+        {
+          "ok": true,
+          "code": "C486681",
+          "pin": "1",
+          "actual": "VBAT",
+          "expected": [
+            "VBAT"
+          ]
+        },
+        {
+          "ok": true,
+          "code": "C486681",
+          "pin": "7",
+          "actual": "NRST",
+          "expected": [
+            "NRST"
+          ]
+        },
+        {
+          "ok": true,
+          "code": "C486681",
+          "pin": "9",
+          "actual": "VDDA/VREF+",
+          "expected": [
+            "VDDA"
+          ]
+        },
+        {
+          "ok": true,
+          "code": "C486681",
+          "pin": "44",
+          "actual": "PH3/BOOT0",
+          "expected": [
+            "BOOT0",
+            "PH3"
+          ]
+        },
+        {
+          "ok": true,
+          "code": "C486681",
+          "pin": "30",
+          "actual": "PA9",
+          "expected": [
+            "PA9"
+          ]
+        },
+        {
+          "ok": true,
+          "code": "C3019759",
+          "pin": "1",
+          "actual": "CLKOUT",
+          "expected": [
+            "CLKOUT"
+          ]
+        },
+        {
+          "ok": true,
+          "code": "C3019759",
+          "pin": "3",
+          "actual": "SCL",
+          "expected": [
+            "SCL"
+          ]
+        },
+        {
+          "ok": true,
+          "code": "C3019759",
+          "pin": "4",
+          "actual": "SDA",
+          "expected": [
+            "SDA"
+          ]
+        },
+        {
+          "ok": true,
+          "code": "C3019759",
+          "pin": "6",
+          "actual": "VBACKUP",
+          "expected": [
+            "VBACKUP",
+            "VBK"
+          ]
+        },
+        {
+          "ok": true,
+          "code": "C3019759",
+          "pin": "7",
+          "actual": "VDD",
+          "expected": [
+            "VDD"
+          ]
+        }
+      ]
+    },
+    "trap_5_rp2040_vreg_dvdd_usb_qspi": {
+      "rule": "RP2040 (C2040): VREG_VOUT (45) -> DVDD (23, 50); USB_DM/DP (46, 47); QSPI_SS (56)",
+      "passed": true,
+      "checks": [
+        {
+          "ok": true,
+          "code": "C2040",
+          "pin": "45",
+          "actual": "VREG_VOUT",
+          "expected": [
+            "VREG_VOUT"
+          ]
+        },
+        {
+          "ok": true,
+          "code": "C2040",
+          "pin": "23",
+          "actual": "DVDD",
+          "expected": [
+            "DVDD"
+          ]
+        },
+        {
+          "ok": true,
+          "code": "C2040",
+          "pin": "50",
+          "actual": "DVDD",
+          "expected": [
+            "DVDD"
+          ]
+        },
+        {
+          "ok": true,
+          "code": "C2040",
+          "pin": "46",
+          "actual": "USB_DM",
+          "expected": [
+            "USB_DM"
+          ]
+        },
+        {
+          "ok": true,
+          "code": "C2040",
+          "pin": "47",
+          "actual": "USB_DP",
+          "expected": [
+            "USB_DP"
+          ]
+        },
+        {
+          "ok": true,
+          "code": "C2040",
+          "pin": "56",
+          "actual": "QSPI_SS",
+          "expected": [
+            "QSPI_SS"
+          ]
+        },
+        {
+          "ok": true,
+          "code": "C2040",
+          "pin": "20",
+          "actual": "XIN",
+          "expected": [
+            "XIN"
+          ]
+        },
+        {
+          "ok": true,
+          "code": "C2040",
+          "pin": "21",
+          "actual": "XOUT",
+          "expected": [
+            "XOUT"
+          ]
+        },
+        {
+          "ok": true,
+          "code": "C2040",
+          "pin": "57",
+          "actual": "GND",
+          "expected": [
+            "GND"
+          ]
+        }
+      ]
+    },
+    "trap_6_tlv3201_polarity_and_ioff_buffer": {
+      "rule": "TLV3201 (C130037): OUT(1), GND(2), IN+(3)=IR_ANA, IN-(4)=VREF, VCC(5); SN74LVC1G125 (C7598677): OE#(1), A(2), GND(3), Y(4), VCC(6)",
+      "passed": true,
+      "checks": [
+        {
+          "ok": true,
+          "code": "C130037",
+          "pin": "1",
+          "actual": "OUT",
+          "expected": [
+            "OUT"
+          ]
+        },
+        {
+          "ok": true,
+          "code": "C130037",
+          "pin": "2",
+          "actual": "GND",
+          "expected": [
+            "V-",
+            "GND",
+            "VEE"
+          ]
+        },
+        {
+          "ok": true,
+          "code": "C130037",
+          "pin": "3",
+          "actual": "+IN",
+          "expected": [
+            "IN+",
+            "+"
+          ]
+        },
+        {
+          "ok": true,
+          "code": "C130037",
+          "pin": "4",
+          "actual": "-IN",
+          "expected": [
+            "IN-",
+            "-"
+          ]
+        },
+        {
+          "ok": true,
+          "code": "C130037",
+          "pin": "5",
+          "actual": "VCC",
+          "expected": [
+            "V+",
+            "VCC",
+            "VDD"
+          ]
+        },
+        {
+          "ok": true,
+          "code": "C7598677",
+          "pin": "1",
+          "actual": "~{OE}",
+          "expected": [
+            "OE"
+          ]
+        },
+        {
+          "ok": true,
+          "code": "C7598677",
+          "pin": "2",
+          "actual": "INA",
+          "expected": [
+            "A"
+          ]
+        },
+        {
+          "ok": true,
+          "code": "C7598677",
+          "pin": "3",
+          "actual": "GND",
+          "expected": [
+            "GND"
+          ]
+        },
+        {
+          "ok": true,
+          "code": "C7598677",
+          "pin": "4",
+          "actual": "Y",
+          "expected": [
+            "Y"
+          ]
+        },
+        {
+          "ok": true,
+          "code": "C7598677",
+          "pin": "6",
+          "actual": "VCC",
+          "expected": [
+            "VCC"
+          ]
+        }
+      ]
+    },
+    "trap_7_ovp_eta7014_and_srv05_esd": {
+      "rule": "ETA7014S2G (C7465500): FB(1), EN(2), VOUT(3), IN(4), VCC(5), GND(6); SRV05-4 (C85364): IO1(1), GND(2), IO2(3), VDD(5) on post-OVP 5V",
+      "passed": true,
+      "checks": [
+        {
+          "ok": true,
+          "code": "C7465500",
+          "pin": "1",
+          "actual": "FB",
+          "expected": [
+            "FB",
+            "OVLO"
+          ]
+        },
+        {
+          "ok": true,
+          "code": "C7465500",
+          "pin": "2",
+          "actual": "EN",
+          "expected": [
+            "EN"
+          ]
+        },
+        {
+          "ok": true,
+          "code": "C7465500",
+          "pin": "3",
+          "actual": "VOUT",
+          "expected": [
+            "OUT",
+            "VOUT"
+          ]
+        },
+        {
+          "ok": true,
+          "code": "C7465500",
+          "pin": "4",
+          "actual": "IN",
+          "expected": [
+            "IN"
+          ]
+        },
+        {
+          "ok": true,
+          "code": "C7465500",
+          "pin": "5",
+          "actual": "VCC",
+          "expected": [
+            "VCC"
+          ]
+        },
+        {
+          "ok": true,
+          "code": "C7465500",
+          "pin": "6",
+          "actual": "GND",
+          "expected": [
+            "GND"
+          ]
+        },
+        {
+          "ok": true,
+          "code": "C85364",
+          "pin": "1",
+          "actual": "1",
+          "expected": [
+            "I/O",
+            "IO",
+            "1"
+          ]
+        },
+        {
+          "ok": true,
+          "code": "C85364",
+          "pin": "2",
+          "actual": "2",
+          "expected": [
+            "GND",
+            "VN",
+            "2"
+          ]
+        },
+        {
+          "ok": true,
+          "code": "C85364",
+          "pin": "3",
+          "actual": "3",
+          "expected": [
+            "I/O",
+            "IO",
+            "3"
+          ]
+        },
+        {
+          "ok": true,
+          "code": "C85364",
+          "pin": "5",
+          "actual": "5",
+          "expected": [
+            "VDD",
+            "VP",
+            "VCC",
+            "VREF",
+            "5"
+          ]
+        }
+      ],
+      "datasheet_note": "Factory EasyEDA/ETA7014S2G pinout is 4=IN, 5=VCC, 6=GND (docs/pin_connections_netlist.md text had 4/5/6 transposed; wire by pin name/factory pin number!)."
+    },
+    "bonus_sot23_boost_usbmux": {
+      "rule": "Verify XC6206 (C5446), DRV5032 (C140921), BSS138 (C7420339), AO3401A (C15127), TPS61099 (C2842395), TS3USB221 (C129313)",
+      "passed": true,
+      "checks": [
+        {
+          "ok": true,
+          "code": "C5446",
+          "pin": "1",
+          "actual": "GND",
+          "expected": [
+            "GND",
+            "VSS"
+          ]
+        },
+        {
+          "ok": true,
+          "code": "C5446",
+          "pin": "2",
+          "actual": "Vout",
+          "expected": [
+            "VOUT",
+            "OUT"
+          ]
+        },
+        {
+          "ok": true,
+          "code": "C5446",
+          "pin": "3",
+          "actual": "Vin",
+          "expected": [
+            "VIN",
+            "IN"
+          ]
+        },
+        {
+          "ok": true,
+          "code": "C140921",
+          "pin": "1",
+          "actual": "VCC",
+          "expected": [
+            "VCC",
+            "VDD"
+          ]
+        },
+        {
+          "ok": true,
+          "code": "C140921",
+          "pin": "2",
+          "actual": "OUT",
+          "expected": [
+            "OUT"
+          ]
+        },
+        {
+          "ok": true,
+          "code": "C140921",
+          "pin": "3",
+          "actual": "GND",
+          "expected": [
+            "GND"
+          ]
+        },
+        {
+          "ok": true,
+          "code": "C7420339",
+          "pin": "1",
+          "actual": "G",
+          "expected": [
+            "G"
+          ]
+        },
+        {
+          "ok": true,
+          "code": "C7420339",
+          "pin": "2",
+          "actual": "S",
+          "expected": [
+            "S"
+          ]
+        },
+        {
+          "ok": true,
+          "code": "C7420339",
+          "pin": "3",
+          "actual": "D",
+          "expected": [
+            "D"
+          ]
+        },
+        {
+          "ok": true,
+          "code": "C15127",
+          "pin": "1",
+          "actual": "G",
+          "expected": [
+            "G"
+          ]
+        },
+        {
+          "ok": true,
+          "code": "C15127",
+          "pin": "2",
+          "actual": "S",
+          "expected": [
+            "S"
+          ]
+        },
+        {
+          "ok": true,
+          "code": "C15127",
+          "pin": "3",
+          "actual": "D",
+          "expected": [
+            "D"
+          ]
+        },
+        {
+          "ok": true,
+          "code": "C2842395",
+          "pin": "1",
+          "actual": "GND",
+          "expected": [
+            "GND"
+          ]
+        },
+        {
+          "ok": true,
+          "code": "C2842395",
+          "pin": "2",
+          "actual": "VOUT",
+          "expected": [
+            "VOUT",
+            "OUT"
+          ]
+        },
+        {
+          "ok": true,
+          "code": "C2842395",
+          "pin": "3",
+          "actual": "FB",
+          "expected": [
+            "FB"
+          ]
+        },
+        {
+          "ok": true,
+          "code": "C2842395",
+          "pin": "4",
+          "actual": "EN",
+          "expected": [
+            "EN"
+          ]
+        },
+        {
+          "ok": true,
+          "code": "C2842395",
+          "pin": "5",
+          "actual": "SW",
+          "expected": [
+            "SW"
+          ]
+        },
+        {
+          "ok": true,
+          "code": "C2842395",
+          "pin": "6",
+          "actual": "VIN",
+          "expected": [
+            "VIN",
+            "IN"
+          ]
+        },
+        {
+          "ok": true,
+          "code": "C129313",
+          "pin": "1",
+          "actual": "1D+",
+          "expected": [
+            "1D+"
+          ]
+        },
+        {
+          "ok": true,
+          "code": "C129313",
+          "pin": "2",
+          "actual": "1D-",
+          "expected": [
+            "1D-"
+          ]
+        },
+        {
+          "ok": true,
+          "code": "C129313",
+          "pin": "5",
+          "actual": "GND",
+          "expected": [
+            "GND"
+          ]
+        },
+        {
+          "ok": true,
+          "code": "C129313",
+          "pin": "6",
+          "actual": "~{OE}",
+          "expected": [
+            "OE"
+          ]
+        },
+        {
+          "ok": true,
+          "code": "C129313",
+          "pin": "7",
+          "actual": "D-",
+          "expected": [
+            "D-"
+          ]
+        },
+        {
+          "ok": true,
+          "code": "C129313",
+          "pin": "8",
+          "actual": "D+",
+          "expected": [
+            "D+"
+          ]
+        },
+        {
+          "ok": true,
+          "code": "C129313",
+          "pin": "9",
+          "actual": "S",
+          "expected": [
+            "S"
+          ]
+        },
+        {
+          "ok": true,
+          "code": "C129313",
+          "pin": "10",
+          "actual": "VCC",
+          "expected": [
+            "VCC"
+          ]
+        }
+      ],
+      "datasheet_note": "Factory TPS61099DRVR WSON-6 is 1=GND,2=VOUT,3=FB,4=EN,5=SW,6=VIN,7=EP; factory TS3USB221ERSER UQFN-10 is 1=1D+,2=1D-,5=GND,6=OE#,7=D-,8=D+,9=S,10=VCC."
+    }
+  },
+  "pin_pad_mismatches": [],
+  "components": {
+    "C2842395": {
+      "lcsc": "C2842395",
+      "source": "easyeda_official",
+      "symbol_name": "TPS61099DRVR",
+      "footprint_name": "WSON-6_L2.0-W2.0-P0.65-TL-EP",
+      "bom_comments": [
+        "TPS61099DRVR"
+      ],
+      "bom_footprint_hint": "WSON-6_2x2",
+      "designators": [
+        "U3"
+      ],
+      "manufacturer": "TI(德州仪器)",
+      "mpn": "TPS61099DRVR",
+      "easyeda_package": "WSON-6_L2.0-W2.0-P0.65-TL-EP",
+      "jlcpcb_part_class": "Extended Part",
+      "kicad_symbol_ref": "knd_lcsc:TPS61099DRVR",
+      "kicad_footprint_ref": "knd_lcsc:WSON-6_L2.0-W2.0-P0.65-TL-EP",
+      "symbol_pin_count": 7,
+      "footprint_pad_count": 7,
+      "unique_footprint_pad_numbers": [
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7"
+      ],
+      "package_dimensions_mm": {
+        "width": 2.667,
+        "height": 2.16
+      },
+      "jlcpcb_cpl_rotation_offset_deg": 0,
+      "jlcpcb_cpl_rotation_note": "EasyEDA native orientation (matches JLCPCB SMT 0-deg reference; verify in JLCPCB 3D preview)",
+      "pin_num_to_name": {
+        "1": "GND",
+        "2": "VOUT",
+        "3": "FB",
+        "4": "EN",
+        "5": "SW",
+        "6": "VIN",
+        "7": "EP"
+      },
+      "pin_name_to_nums": {
+        "GND": [
+          "1"
+        ],
+        "VOUT": [
+          "2"
+        ],
+        "FB": [
+          "3"
+        ],
+        "EN": [
+          "4"
+        ],
+        "SW": [
+          "5"
+        ],
+        "VIN": [
+          "6"
+        ],
+        "EP": [
+          "7"
+        ]
+      },
+      "missing_in_fp": [],
+      "extra_in_fp": []
+    },
+    "C42455341": {
+      "lcsc": "C42455341",
+      "source": "easyeda_official",
+      "symbol_name": "APH252010C2R2MP01",
+      "footprint_name": "IND-SMD_L2.5-W2.0_74438324082",
+      "bom_comments": [
+        "2.2uH"
+      ],
+      "bom_footprint_hint": "L_1008",
+      "designators": [
+        "L1"
+      ],
+      "manufacturer": "APV(爱普微)",
+      "mpn": "APH252010C2R2MP01",
+      "easyeda_package": "IND-SMD_L2.5-W2.0_74438324082",
+      "jlcpcb_part_class": "Extended Part",
+      "kicad_symbol_ref": "knd_lcsc:APH252010C2R2MP01",
+      "kicad_footprint_ref": "knd_lcsc:IND-SMD_L2.5-W2.0_74438324082",
+      "symbol_pin_count": 2,
+      "footprint_pad_count": 2,
+      "unique_footprint_pad_numbers": [
+        "1",
+        "2"
+      ],
+      "package_dimensions_mm": {
+        "width": 2.81,
+        "height": 2.3
+      },
+      "jlcpcb_cpl_rotation_offset_deg": 0,
+      "jlcpcb_cpl_rotation_note": "EasyEDA native orientation (matches JLCPCB SMT 0-deg reference; verify in JLCPCB 3D preview)",
+      "pin_num_to_name": {
+        "1": "1",
+        "2": "2"
+      },
+      "pin_name_to_nums": {
+        "1": [
+          "1"
+        ],
+        "2": [
+          "2"
+        ]
+      },
+      "missing_in_fp": [],
+      "extra_in_fp": []
+    },
+    "C19702": {
+      "lcsc": "C19702",
+      "source": "easyeda_official",
+      "symbol_name": "CL10A106KP8NNNC",
+      "footprint_name": "C0603",
+      "bom_comments": [
+        "10uF"
+      ],
+      "bom_footprint_hint": "C_0603",
+      "designators": [
+        "C_BIN",
+        "C_BOUT",
+        "C101A",
+        "C101B",
+        "C_SD1"
+      ],
+      "manufacturer": "SAMSUNG(三星)",
+      "mpn": "CL10A106KP8NNNC",
+      "easyeda_package": "C0603",
+      "jlcpcb_part_class": "Basic Part",
+      "kicad_symbol_ref": "knd_lcsc:CL10A106KP8NNNC",
+      "kicad_footprint_ref": "knd_lcsc:C0603",
+      "symbol_pin_count": 2,
+      "footprint_pad_count": 2,
+      "unique_footprint_pad_numbers": [
+        "1",
+        "2"
+      ],
+      "package_dimensions_mm": {
+        "width": 2.78,
+        "height": 1.42
+      },
+      "jlcpcb_cpl_rotation_offset_deg": 0,
+      "jlcpcb_cpl_rotation_note": "EasyEDA native orientation (matches JLCPCB SMT 0-deg reference; verify in JLCPCB 3D preview)",
+      "pin_num_to_name": {
+        "1": "1",
+        "2": "2"
+      },
+      "pin_name_to_nums": {
+        "1": [
+          "1"
+        ],
+        "2": [
+          "2"
+        ]
+      },
+      "missing_in_fp": [],
+      "extra_in_fp": []
+    },
+    "C25804": {
+      "lcsc": "C25804",
+      "source": "easyeda_official",
+      "symbol_name": "0603WAF1002T5E",
+      "footprint_name": "R0603",
+      "bom_comments": [
+        "10k"
+      ],
+      "bom_footprint_hint": "R_0603",
+      "designators": [
+        "R_ADC",
+        "R_FB4",
+        "R_KTH1",
+        "R_KTH2",
+        "R_DTH1",
+        "R_DTH2"
+      ],
+      "manufacturer": "UNI-ROYAL(厚声)",
+      "mpn": "0603WAF1002T5E",
+      "easyeda_package": "R0603",
+      "jlcpcb_part_class": "Basic Part",
+      "kicad_symbol_ref": "knd_lcsc:0603WAF1002T5E",
+      "kicad_footprint_ref": "knd_lcsc:R0603",
+      "symbol_pin_count": 2,
+      "footprint_pad_count": 2,
+      "unique_footprint_pad_numbers": [
+        "1",
+        "2"
+      ],
+      "package_dimensions_mm": {
+        "width": 2.78,
+        "height": 1.32
+      },
+      "jlcpcb_cpl_rotation_offset_deg": 0,
+      "jlcpcb_cpl_rotation_note": "EasyEDA native orientation (matches JLCPCB SMT 0-deg reference; verify in JLCPCB 3D preview)",
+      "pin_num_to_name": {
+        "1": "1",
+        "2": "2"
+      },
+      "pin_name_to_nums": {
+        "1": [
+          "1"
+        ],
+        "2": [
+          "2"
+        ]
+      },
+      "missing_in_fp": [],
+      "extra_in_fp": []
+    },
+    "C25803": {
+      "lcsc": "C25803",
+      "source": "easyeda_official",
+      "symbol_name": "0603WAF1003T5E",
+      "footprint_name": "R0603",
+      "bom_comments": [
+        "100k"
+      ],
+      "bom_footprint_hint": "R_0603",
+      "designators": [
+        "R_FB1",
+        "R_FB2",
+        "R_FB3",
+        "R_FB5",
+        "R_PD1",
+        "R_PD2"
+      ],
+      "manufacturer": "UNI-ROYAL(厚声)",
+      "mpn": "0603WAF1003T5E",
+      "easyeda_package": "R0603",
+      "jlcpcb_part_class": "Basic Part",
+      "kicad_symbol_ref": "knd_lcsc:0603WAF1003T5E",
+      "kicad_footprint_ref": "knd_lcsc:R0603",
+      "symbol_pin_count": 2,
+      "footprint_pad_count": 2,
+      "unique_footprint_pad_numbers": [
+        "1",
+        "2"
+      ],
+      "package_dimensions_mm": {
+        "width": 2.78,
+        "height": 1.32
+      },
+      "jlcpcb_cpl_rotation_offset_deg": 0,
+      "jlcpcb_cpl_rotation_note": "EasyEDA native orientation (matches JLCPCB SMT 0-deg reference; verify in JLCPCB 3D preview)",
+      "pin_num_to_name": {
+        "1": "1",
+        "2": "2"
+      },
+      "pin_name_to_nums": {
+        "1": [
+          "1"
+        ],
+        "2": [
+          "2"
+        ]
+      },
+      "missing_in_fp": [],
+      "extra_in_fp": []
+    },
+    "C165948": {
+      "lcsc": "C165948",
+      "source": "easyeda_official",
+      "symbol_name": "TYPE-C-31-M-12",
+      "footprint_name": "USB-C_SMD-TYPE-C-31-M-12_1",
+      "bom_comments": [
+        "TYPE-C-31-M-12"
+      ],
+      "bom_footprint_hint": "USB_C_16P",
+      "designators": [
+        "J1",
+        "J101"
+      ],
+      "manufacturer": "韩国韩荣",
+      "mpn": "TYPE-C-31-M-12",
+      "easyeda_package": "USB-C_SMD-TYPE-C-31-M-12_1",
+      "jlcpcb_part_class": "Extended Part",
+      "kicad_symbol_ref": "knd_lcsc:TYPE-C-31-M-12",
+      "kicad_footprint_ref": "knd_lcsc:USB-C_SMD-TYPE-C-31-M-12_1",
+      "symbol_pin_count": 16,
+      "footprint_pad_count": 18,
+      "unique_footprint_pad_numbers": [
+        "1",
+        "2",
+        "3",
+        "4",
+        "A1B12",
+        "A4B9",
+        "A5",
+        "A6",
+        "A7",
+        "A8",
+        "B1A12",
+        "B4A9",
+        "B5",
+        "B6",
+        "B7",
+        "B8"
+      ],
+      "package_dimensions_mm": {
+        "width": 9.86,
+        "height": 8.21
+      },
+      "jlcpcb_cpl_rotation_offset_deg": 0,
+      "jlcpcb_cpl_rotation_note": "EasyEDA native orientation (matches JLCPCB SMT 0-deg reference; verify in JLCPCB 3D preview)",
+      "pin_num_to_name": {
+        "1": "EH",
+        "2": "EH",
+        "3": "EH",
+        "4": "EH",
+        "A1B12": "GND",
+        "A4B9": "VBUS",
+        "A5": "CC1",
+        "A6": "DP1",
+        "A7": "DN1",
+        "A8": "SBU1",
+        "B1A12": "GND",
+        "B4A9": "VBUS",
+        "B5": "CC2",
+        "B6": "DP2",
+        "B7": "DN2",
+        "B8": "SBU2"
+      },
+      "pin_name_to_nums": {
+        "EH": [
+          "1",
+          "2",
+          "3",
+          "4"
+        ],
+        "GND": [
+          "A1B12",
+          "B1A12"
+        ],
+        "VBUS": [
+          "A4B9",
+          "B4A9"
+        ],
+        "CC1": [
+          "A5"
+        ],
+        "DP1": [
+          "A6"
+        ],
+        "DN1": [
+          "A7"
+        ],
+        "SBU1": [
+          "A8"
+        ],
+        "CC2": [
+          "B5"
+        ],
+        "DP2": [
+          "B6"
+        ],
+        "DN2": [
+          "B7"
+        ],
+        "SBU2": [
+          "B8"
+        ]
+      },
+      "missing_in_fp": [],
+      "extra_in_fp": []
+    },
+    "C7465500": {
+      "lcsc": "C7465500",
+      "source": "easyeda_official",
+      "symbol_name": "ETA7014S2G",
+      "footprint_name": "SOT-23-6_L2.9-W1.6-P0.95-LS2.8-BL",
+      "bom_comments": [
+        "ETA7014S2G"
+      ],
+      "bom_footprint_hint": "SOT-23-6",
+      "designators": [
+        "U15",
+        "U106"
+      ],
+      "manufacturer": "ETA(钰泰)",
+      "mpn": "ETA7014S2G",
+      "easyeda_package": "SOT-23-6_L2.9-W1.6-P0.95-LS2.8-BL",
+      "jlcpcb_part_class": "Extended Part",
+      "kicad_symbol_ref": "knd_lcsc:ETA7014S2G",
+      "kicad_footprint_ref": "knd_lcsc:SOT-23-6_L2.9-W1.6-P0.95-LS2.8-BL",
+      "symbol_pin_count": 6,
+      "footprint_pad_count": 6,
+      "unique_footprint_pad_numbers": [
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6"
+      ],
+      "package_dimensions_mm": {
+        "width": 3.08,
+        "height": 3.372
+      },
+      "jlcpcb_cpl_rotation_offset_deg": 0,
+      "jlcpcb_cpl_rotation_note": "EasyEDA native orientation (matches JLCPCB SMT 0-deg reference; verify in JLCPCB 3D preview)",
+      "pin_num_to_name": {
+        "1": "FB",
+        "2": "EN",
+        "3": "VOUT",
+        "4": "IN",
+        "5": "VCC",
+        "6": "GND"
+      },
+      "pin_name_to_nums": {
+        "FB": [
+          "1"
+        ],
+        "EN": [
+          "2"
+        ],
+        "VOUT": [
+          "3"
+        ],
+        "IN": [
+          "4"
+        ],
+        "VCC": [
+          "5"
+        ],
+        "GND": [
+          "6"
+        ]
+      },
+      "missing_in_fp": [],
+      "extra_in_fp": []
+    },
+    "C14663": {
+      "lcsc": "C14663",
+      "source": "easyeda_official",
+      "symbol_name": "CC0603KRX7R9BB104",
+      "footprint_name": "C0603",
+      "bom_comments": [
+        "100nF"
+      ],
+      "bom_footprint_hint": "C_0603",
+      "designators": [
+        "C_OVP1",
+        "C_M1",
+        "C_M2",
+        "C_M3",
+        "C_C2",
+        "C_OVP2",
+        "C102A",
+        "C102B",
+        "C102C",
+        "C102D",
+        "C_SD2"
+      ],
+      "manufacturer": "YAGEO(国巨)",
+      "mpn": "CC0603KRX7R9BB104",
+      "easyeda_package": "C0603",
+      "jlcpcb_part_class": "Basic Part",
+      "kicad_symbol_ref": "knd_lcsc:CC0603KRX7R9BB104",
+      "kicad_footprint_ref": "knd_lcsc:C0603",
+      "symbol_pin_count": 2,
+      "footprint_pad_count": 2,
+      "unique_footprint_pad_numbers": [
+        "1",
+        "2"
+      ],
+      "package_dimensions_mm": {
+        "width": 2.78,
+        "height": 1.42
+      },
+      "jlcpcb_cpl_rotation_offset_deg": 0,
+      "jlcpcb_cpl_rotation_note": "EasyEDA native orientation (matches JLCPCB SMT 0-deg reference; verify in JLCPCB 3D preview)",
+      "pin_num_to_name": {
+        "1": "1",
+        "2": "2"
+      },
+      "pin_name_to_nums": {
+        "1": [
+          "1"
+        ],
+        "2": [
+          "2"
+        ]
+      },
+      "missing_in_fp": [],
+      "extra_in_fp": []
+    },
+    "C23186": {
+      "lcsc": "C23186",
+      "source": "easyeda_official",
+      "symbol_name": "0603WAF5101T5E",
+      "footprint_name": "R0603",
+      "bom_comments": [
+        "5.1k"
+      ],
+      "bom_footprint_hint": "R_0603",
+      "designators": [
+        "R_OVP1A",
+        "R_CC1",
+        "R_CC2",
+        "R_OVP2A",
+        "R101A",
+        "R101B"
+      ],
+      "manufacturer": "UNI-ROYAL(厚声)",
+      "mpn": "0603WAF5101T5E",
+      "easyeda_package": "R0603",
+      "jlcpcb_part_class": "Basic Part",
+      "kicad_symbol_ref": "knd_lcsc:0603WAF5101T5E",
+      "kicad_footprint_ref": "knd_lcsc:R0603",
+      "symbol_pin_count": 2,
+      "footprint_pad_count": 2,
+      "unique_footprint_pad_numbers": [
+        "1",
+        "2"
+      ],
+      "package_dimensions_mm": {
+        "width": 2.78,
+        "height": 1.32
+      },
+      "jlcpcb_cpl_rotation_offset_deg": 0,
+      "jlcpcb_cpl_rotation_note": "EasyEDA native orientation (matches JLCPCB SMT 0-deg reference; verify in JLCPCB 3D preview)",
+      "pin_num_to_name": {
+        "1": "1",
+        "2": "2"
+      },
+      "pin_name_to_nums": {
+        "1": [
+          "1"
+        ],
+        "2": [
+          "2"
+        ]
+      },
+      "missing_in_fp": [],
+      "extra_in_fp": []
+    },
+    "C22975": {
+      "lcsc": "C22975",
+      "source": "easyeda_official",
+      "symbol_name": "0603WAF2001T5E",
+      "footprint_name": "R0603",
+      "bom_comments": [
+        "2k"
+      ],
+      "bom_footprint_hint": "R_0603",
+      "designators": [
+        "R_OVP1B",
+        "R_OVP1C",
+        "R_KLD",
+        "R_OVP2B",
+        "R_OVP2C",
+        "R_DLD"
+      ],
+      "manufacturer": "UNI-ROYAL(厚声)",
+      "mpn": "0603WAF2001T5E",
+      "easyeda_package": "R0603",
+      "jlcpcb_part_class": "Basic Part",
+      "kicad_symbol_ref": "knd_lcsc:0603WAF2001T5E",
+      "kicad_footprint_ref": "knd_lcsc:R0603",
+      "symbol_pin_count": 2,
+      "footprint_pad_count": 2,
+      "unique_footprint_pad_numbers": [
+        "1",
+        "2"
+      ],
+      "package_dimensions_mm": {
+        "width": 2.78,
+        "height": 1.32
+      },
+      "jlcpcb_cpl_rotation_offset_deg": 0,
+      "jlcpcb_cpl_rotation_note": "EasyEDA native orientation (matches JLCPCB SMT 0-deg reference; verify in JLCPCB 3D preview)",
+      "pin_num_to_name": {
+        "1": "1",
+        "2": "2"
+      },
+      "pin_name_to_nums": {
+        "1": [
+          "1"
+        ],
+        "2": [
+          "2"
+        ]
+      },
+      "missing_in_fp": [],
+      "extra_in_fp": []
+    },
+    "C85364": {
+      "lcsc": "C85364",
+      "source": "easyeda_official",
+      "symbol_name": "SRV05-4-P-T7",
+      "footprint_name": "SOT-23-6_L2.9-W1.6-P0.95-LS2.8-BR",
+      "bom_comments": [
+        "SRV05-4-P-T7"
+      ],
+      "bom_footprint_hint": "SOT-23-6",
+      "designators": [
+        "D2",
+        "D102"
+      ],
+      "manufacturer": "PROTEK",
+      "mpn": "SRV05-4-P-T7",
+      "easyeda_package": "SOT-23-6_L2.9-W1.6-P0.95-LS2.8-BR",
+      "jlcpcb_part_class": "Extended Part",
+      "kicad_symbol_ref": "knd_lcsc:SRV05-4-P-T7",
+      "kicad_footprint_ref": "knd_lcsc:SOT-23-6_L2.9-W1.6-P0.95-LS2.8-BR",
+      "symbol_pin_count": 6,
+      "footprint_pad_count": 6,
+      "unique_footprint_pad_numbers": [
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6"
+      ],
+      "package_dimensions_mm": {
+        "width": 3.8,
+        "height": 3.1
+      },
+      "jlcpcb_cpl_rotation_offset_deg": 0,
+      "jlcpcb_cpl_rotation_note": "EasyEDA native orientation (matches JLCPCB SMT 0-deg reference; verify in JLCPCB 3D preview)",
+      "pin_num_to_name": {
+        "1": "1",
+        "2": "2",
+        "3": "3",
+        "4": "4",
+        "5": "5",
+        "6": "6"
+      },
+      "pin_name_to_nums": {
+        "1": [
+          "1"
+        ],
+        "2": [
+          "2"
+        ],
+        "3": [
+          "3"
+        ],
+        "4": [
+          "4"
+        ],
+        "5": [
+          "5"
+        ],
+        "6": [
+          "6"
+        ]
+      },
+      "missing_in_fp": [],
+      "extra_in_fp": []
+    },
+    "C5446": {
+      "lcsc": "C5446",
+      "source": "easyeda_official",
+      "symbol_name": "XC6206P332MR",
+      "footprint_name": "SOT-23-3_L2.9-W1.6-P1.90-LS2.8-BR",
+      "bom_comments": [
+        "XC6206P332MR"
+      ],
+      "bom_footprint_hint": "SOT-23-3",
+      "designators": [
+        "U4"
+      ],
+      "manufacturer": "TOREX(特瑞仕)",
+      "mpn": "XC6206P332MR-G",
+      "easyeda_package": "SOT-23-3_L2.9-W1.6-P1.90-LS2.8-BR",
+      "jlcpcb_part_class": "Basic Part",
+      "kicad_symbol_ref": "knd_lcsc:XC6206P332MR",
+      "kicad_footprint_ref": "knd_lcsc:SOT-23-3_L2.9-W1.6-P1.90-LS2.8-BR",
+      "symbol_pin_count": 3,
+      "footprint_pad_count": 3,
+      "unique_footprint_pad_numbers": [
+        "1",
+        "2",
+        "3"
+      ],
+      "package_dimensions_mm": {
+        "width": 3.55,
+        "height": 3.08
+      },
+      "jlcpcb_cpl_rotation_offset_deg": 0,
+      "jlcpcb_cpl_rotation_note": "EasyEDA native orientation (matches JLCPCB SMT 0-deg reference; verify in JLCPCB 3D preview)",
+      "pin_num_to_name": {
+        "1": "GND",
+        "2": "Vout",
+        "3": "Vin"
+      },
+      "pin_name_to_nums": {
+        "GND": [
+          "1"
+        ],
+        "Vout": [
+          "2"
+        ],
+        "Vin": [
+          "3"
+        ]
+      },
+      "missing_in_fp": [],
+      "extra_in_fp": []
+    },
+    "C15849": {
+      "lcsc": "C15849",
+      "source": "easyeda_official",
+      "symbol_name": "CL10A105KB8NNNC",
+      "footprint_name": "C0603",
+      "bom_comments": [
+        "1uF"
+      ],
+      "bom_footprint_hint": "C_0603",
+      "designators": [
+        "C_LDO1",
+        "C_M4",
+        "C_C1"
+      ],
+      "manufacturer": "SAMSUNG(三星)",
+      "mpn": "CL10A105KB8NNNC",
+      "easyeda_package": "C0603",
+      "jlcpcb_part_class": "Basic Part",
+      "kicad_symbol_ref": "knd_lcsc:CL10A105KB8NNNC",
+      "kicad_footprint_ref": "knd_lcsc:C0603",
+      "symbol_pin_count": 2,
+      "footprint_pad_count": 2,
+      "unique_footprint_pad_numbers": [
+        "1",
+        "2"
+      ],
+      "package_dimensions_mm": {
+        "width": 2.78,
+        "height": 1.42
+      },
+      "jlcpcb_cpl_rotation_offset_deg": 0,
+      "jlcpcb_cpl_rotation_note": "EasyEDA native orientation (matches JLCPCB SMT 0-deg reference; verify in JLCPCB 3D preview)",
+      "pin_num_to_name": {
+        "1": "1",
+        "2": "2"
+      },
+      "pin_name_to_nums": {
+        "1": [
+          "1"
+        ],
+        "2": [
+          "2"
+        ]
+      },
+      "missing_in_fp": [],
+      "extra_in_fp": []
+    },
+    "C2869734": {
+      "lcsc": "C2869734",
+      "source": "easyeda_official",
+      "symbol_name": "LM66100DCKR",
+      "footprint_name": "SC-70-6_L2.0-W1.3-P0.65-LS2.1-BL",
+      "bom_comments": [
+        "LM66100DCKR"
+      ],
+      "bom_footprint_hint": "SC70-6",
+      "designators": [
+        "U5",
+        "U6"
+      ],
+      "manufacturer": "TI(德州仪器)",
+      "mpn": "LM66100DCKR",
+      "easyeda_package": "SC-70-6_L2.0-W1.3-P0.65-LS2.1-BL",
+      "jlcpcb_part_class": "Extended Part",
+      "kicad_symbol_ref": "knd_lcsc:LM66100DCKR",
+      "kicad_footprint_ref": "knd_lcsc:SC-70-6_L2.0-W1.3-P0.65-LS2.1-BL",
+      "symbol_pin_count": 6,
+      "footprint_pad_count": 6,
+      "unique_footprint_pad_numbers": [
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6"
+      ],
+      "package_dimensions_mm": {
+        "width": 2.0,
+        "height": 3.05
+      },
+      "jlcpcb_cpl_rotation_offset_deg": 0,
+      "jlcpcb_cpl_rotation_note": "EasyEDA native orientation (matches JLCPCB SMT 0-deg reference; verify in JLCPCB 3D preview)",
+      "pin_num_to_name": {
+        "1": "VIN",
+        "2": "GND",
+        "3": "~{CE}",
+        "4": "NC",
+        "5": "ST",
+        "6": "VOUT"
+      },
+      "pin_name_to_nums": {
+        "VIN": [
+          "1"
+        ],
+        "GND": [
+          "2"
+        ],
+        "~{CE}": [
+          "3"
+        ],
+        "NC": [
+          "4"
+        ],
+        "ST": [
+          "5"
+        ],
+        "VOUT": [
+          "6"
+        ]
+      },
+      "missing_in_fp": [],
+      "extra_in_fp": []
+    },
+    "C21189": {
+      "lcsc": "C21189",
+      "source": "easyeda_official",
+      "symbol_name": "0603WAF0000T5E",
+      "footprint_name": "R0603",
+      "bom_comments": [
+        "0R"
+      ],
+      "bom_footprint_hint": "R_0603",
+      "designators": [
+        "R_JMP_V",
+        "R_JMP_C"
+      ],
+      "manufacturer": "UNI-ROYAL(厚声)",
+      "mpn": "0603WAF0000T5E",
+      "easyeda_package": "R0603",
+      "jlcpcb_part_class": "Basic Part",
+      "kicad_symbol_ref": "knd_lcsc:0603WAF0000T5E",
+      "kicad_footprint_ref": "knd_lcsc:R0603",
+      "symbol_pin_count": 2,
+      "footprint_pad_count": 2,
+      "unique_footprint_pad_numbers": [
+        "1",
+        "2"
+      ],
+      "package_dimensions_mm": {
+        "width": 2.78,
+        "height": 1.32
+      },
+      "jlcpcb_cpl_rotation_offset_deg": 0,
+      "jlcpcb_cpl_rotation_note": "EasyEDA native orientation (matches JLCPCB SMT 0-deg reference; verify in JLCPCB 3D preview)",
+      "pin_num_to_name": {
+        "1": "1",
+        "2": "2"
+      },
+      "pin_name_to_nums": {
+        "1": [
+          "1"
+        ],
+        "2": [
+          "2"
+        ]
+      },
+      "missing_in_fp": [],
+      "extra_in_fp": []
+    },
+    "C45783": {
+      "lcsc": "C45783",
+      "source": "easyeda_official",
+      "symbol_name": "CL21A226MAQNNNE",
+      "footprint_name": "C0805",
+      "bom_comments": [
+        "22uF"
+      ],
+      "bom_footprint_hint": "C_0805",
+      "designators": [
+        "C_H1",
+        "C_H2",
+        "C_H3",
+        "C_H4",
+        "C_VB1",
+        "C_VB2",
+        "C_VB3",
+        "C_VB4"
+      ],
+      "manufacturer": "SAMSUNG(三星)",
+      "mpn": "CL21A226MAQNNNE",
+      "easyeda_package": "C0805",
+      "jlcpcb_part_class": "Basic Part",
+      "kicad_symbol_ref": "knd_lcsc:CL21A226MAQNNNE",
+      "kicad_footprint_ref": "knd_lcsc:C0805",
+      "symbol_pin_count": 2,
+      "footprint_pad_count": 2,
+      "unique_footprint_pad_numbers": [
+        "1",
+        "2"
+      ],
+      "package_dimensions_mm": {
+        "width": 3.92,
+        "height": 1.8
+      },
+      "jlcpcb_cpl_rotation_offset_deg": 0,
+      "jlcpcb_cpl_rotation_note": "EasyEDA native orientation (matches JLCPCB SMT 0-deg reference; verify in JLCPCB 3D preview)",
+      "pin_num_to_name": {
+        "1": "1",
+        "2": "2"
+      },
+      "pin_name_to_nums": {
+        "1": [
+          "1"
+        ],
+        "2": [
+          "2"
+        ]
+      },
+      "missing_in_fp": [],
+      "extra_in_fp": []
+    },
+    "C486681": {
+      "lcsc": "C486681",
+      "source": "easyeda_official",
+      "symbol_name": "STM32L431CCT6",
+      "footprint_name": "LQFP-48_L7.0-W7.0-P0.50-LS9.0-BL",
+      "bom_comments": [
+        "STM32L431CCT6"
+      ],
+      "bom_footprint_hint": "LQFP-48_7x7",
+      "designators": [
+        "U1"
+      ],
+      "manufacturer": "ST(意法半导体)",
+      "mpn": "STM32L431CCT6",
+      "easyeda_package": "LQFP-48_L7.0-W7.0-P0.50-LS9.0-BL",
+      "jlcpcb_part_class": "Extended Part",
+      "kicad_symbol_ref": "knd_lcsc:STM32L431CCT6",
+      "kicad_footprint_ref": "knd_lcsc:LQFP-48_L7.0-W7.0-P0.50-LS9.0-BL",
+      "symbol_pin_count": 48,
+      "footprint_pad_count": 48,
+      "unique_footprint_pad_numbers": [
+        "1",
+        "10",
+        "11",
+        "12",
+        "13",
+        "14",
+        "15",
+        "16",
+        "17",
+        "18",
+        "19",
+        "2",
+        "20",
+        "21",
+        "22",
+        "23",
+        "24",
+        "25",
+        "26",
+        "27",
+        "28",
+        "29",
+        "3",
+        "30",
+        "31",
+        "32",
+        "33",
+        "34",
+        "35",
+        "36",
+        "37",
+        "38",
+        "39",
+        "4",
+        "40",
+        "41",
+        "42",
+        "43",
+        "44",
+        "45",
+        "46",
+        "47",
+        "48",
+        "5",
+        "6",
+        "7",
+        "8",
+        "9"
+      ],
+      "package_dimensions_mm": {
+        "width": 10.0,
+        "height": 10.0
+      },
+      "jlcpcb_cpl_rotation_offset_deg": 0,
+      "jlcpcb_cpl_rotation_note": "EasyEDA native orientation (matches JLCPCB SMT 0-deg reference; verify in JLCPCB 3D preview)",
+      "pin_num_to_name": {
+        "1": "VBAT",
+        "2": "PC13",
+        "3": "PC14-OSC32_IN(PC14)",
+        "4": "PC15-OSC32_OUT(PC15",
+        "5": "PH0-OSC_IN(PH0)",
+        "6": "PH1-OSC_OUT(PH1)",
+        "7": "NRST",
+        "8": "VSSA/VREF-",
+        "9": "VDDA/VREF+",
+        "10": "PA0",
+        "11": "PA1",
+        "12": "PA2",
+        "13": "PA3",
+        "14": "PA4",
+        "15": "PA5",
+        "16": "PA6",
+        "17": "PA7",
+        "18": "PB0",
+        "19": "PB1",
+        "20": "PB2",
+        "21": "PB10",
+        "22": "PB11",
+        "23": "VSS",
+        "24": "VDD",
+        "25": "PB12",
+        "26": "PB13",
+        "27": "PB14",
+        "28": "PB15",
+        "29": "PA8",
+        "30": "PA9",
+        "31": "PA10",
+        "32": "PA11",
+        "33": "PA12",
+        "34": "PA13(JTMSSWDIO",
+        "35": "VSS",
+        "36": "VDD",
+        "37": "PA14(JTCKSWCLK)",
+        "38": "PA15(JTDI)",
+        "39": "PB3(JTDOTRACESWO)",
+        "40": "PB4(NJTRST)",
+        "41": "PB5",
+        "42": "PB6",
+        "43": "PB7",
+        "44": "PH3/BOOT0",
+        "45": "PB8",
+        "46": "PB9",
+        "47": "VSS",
+        "48": "VDD"
+      },
+      "pin_name_to_nums": {
+        "VBAT": [
+          "1"
+        ],
+        "PC13": [
+          "2"
+        ],
+        "PC14-OSC32_IN(PC14)": [
+          "3"
+        ],
+        "PC15-OSC32_OUT(PC15": [
+          "4"
+        ],
+        "PH0-OSC_IN(PH0)": [
+          "5"
+        ],
+        "PH1-OSC_OUT(PH1)": [
+          "6"
+        ],
+        "NRST": [
+          "7"
+        ],
+        "VSSA/VREF-": [
+          "8"
+        ],
+        "VDDA/VREF+": [
+          "9"
+        ],
+        "PA0": [
+          "10"
+        ],
+        "PA1": [
+          "11"
+        ],
+        "PA2": [
+          "12"
+        ],
+        "PA3": [
+          "13"
+        ],
+        "PA4": [
+          "14"
+        ],
+        "PA5": [
+          "15"
+        ],
+        "PA6": [
+          "16"
+        ],
+        "PA7": [
+          "17"
+        ],
+        "PB0": [
+          "18"
+        ],
+        "PB1": [
+          "19"
+        ],
+        "PB2": [
+          "20"
+        ],
+        "PB10": [
+          "21"
+        ],
+        "PB11": [
+          "22"
+        ],
+        "VSS": [
+          "23",
+          "35",
+          "47"
+        ],
+        "VDD": [
+          "24",
+          "36",
+          "48"
+        ],
+        "PB12": [
+          "25"
+        ],
+        "PB13": [
+          "26"
+        ],
+        "PB14": [
+          "27"
+        ],
+        "PB15": [
+          "28"
+        ],
+        "PA8": [
+          "29"
+        ],
+        "PA9": [
+          "30"
+        ],
+        "PA10": [
+          "31"
+        ],
+        "PA11": [
+          "32"
+        ],
+        "PA12": [
+          "33"
+        ],
+        "PA13(JTMSSWDIO": [
+          "34"
+        ],
+        "PA14(JTCKSWCLK)": [
+          "37"
+        ],
+        "PA15(JTDI)": [
+          "38"
+        ],
+        "PB3(JTDOTRACESWO)": [
+          "39"
+        ],
+        "PB4(NJTRST)": [
+          "40"
+        ],
+        "PB5": [
+          "41"
+        ],
+        "PB6": [
+          "42"
+        ],
+        "PB7": [
+          "43"
+        ],
+        "PH3/BOOT0": [
+          "44"
+        ],
+        "PB8": [
+          "45"
+        ],
+        "PB9": [
+          "46"
+        ]
+      },
+      "missing_in_fp": [],
+      "extra_in_fp": []
+    },
+    "C3019759": {
+      "lcsc": "C3019759",
+      "source": "easyeda_official",
+      "symbol_name": "RV-3028-C7_32.768KHZ_1PPM_TA_QC",
+      "footprint_name": "OSC-SMD_8P-L3.2-W1.5-P0.90-BL",
+      "bom_comments": [
+        "RV-3028-C7"
+      ],
+      "bom_footprint_hint": "SMD3215-8P",
+      "designators": [
+        "U11",
+        "U104"
+      ],
+      "manufacturer": "Micro Crystal(瑞士微晶)",
+      "mpn": "RV-3028-C7-32.768kHz-1ppm-TA-QC",
+      "easyeda_package": "OSC-SMD_8P-L3.2-W1.5-P0.90-BL",
+      "jlcpcb_part_class": "Extended Part",
+      "kicad_symbol_ref": "knd_lcsc:RV-3028-C7_32.768KHZ_1PPM_TA_QC",
+      "kicad_footprint_ref": "knd_lcsc:OSC-SMD_8P-L3.2-W1.5-P0.90-BL",
+      "symbol_pin_count": 8,
+      "footprint_pad_count": 8,
+      "unique_footprint_pad_numbers": [
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8"
+      ],
+      "package_dimensions_mm": {
+        "width": 3.56,
+        "height": 2.12
+      },
+      "jlcpcb_cpl_rotation_offset_deg": 0,
+      "jlcpcb_cpl_rotation_note": "EasyEDA native orientation (matches JLCPCB SMT 0-deg reference; verify in JLCPCB 3D preview)",
+      "pin_num_to_name": {
+        "1": "CLKOUT",
+        "2": "~{INT}",
+        "3": "SCL",
+        "4": "SDA",
+        "5": "VSS",
+        "6": "VBACKUP",
+        "7": "VDD",
+        "8": "EVI"
+      },
+      "pin_name_to_nums": {
+        "CLKOUT": [
+          "1"
+        ],
+        "~{INT}": [
+          "2"
+        ],
+        "SCL": [
+          "3"
+        ],
+        "SDA": [
+          "4"
+        ],
+        "VSS": [
+          "5"
+        ],
+        "VBACKUP": [
+          "6"
+        ],
+        "VDD": [
+          "7"
+        ],
+        "EVI": [
+          "8"
+        ]
+      },
+      "missing_in_fp": [],
+      "extra_in_fp": []
+    },
+    "C17561150": {
+      "lcsc": "C17561150",
+      "source": "easyeda_official",
+      "symbol_name": "ATECC608B-MAHDA-T",
+      "footprint_name": "UDFN-8_L3.0-W2.0-P0.50-BL-EP-1",
+      "bom_comments": [
+        "ATECC608B"
+      ],
+      "bom_footprint_hint": "UDFN-8",
+      "designators": [
+        "U12"
+      ],
+      "manufacturer": "MICROCHIP(美国微芯)",
+      "mpn": "ATECC608B-MAHDA-T",
+      "easyeda_package": "UDFN-8_L3.0-W2.0-P0.50-BL-EP-1",
+      "jlcpcb_part_class": "Extended Part",
+      "kicad_symbol_ref": "knd_lcsc:ATECC608B-MAHDA-T",
+      "kicad_footprint_ref": "knd_lcsc:UDFN-8_L3.0-W2.0-P0.50-BL-EP-1",
+      "symbol_pin_count": 9,
+      "footprint_pad_count": 9,
+      "unique_footprint_pad_numbers": [
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "9"
+      ],
+      "package_dimensions_mm": {
+        "width": 2.28,
+        "height": 3.79
+      },
+      "jlcpcb_cpl_rotation_offset_deg": 0,
+      "jlcpcb_cpl_rotation_note": "EasyEDA native orientation (matches JLCPCB SMT 0-deg reference; verify in JLCPCB 3D preview)",
+      "pin_num_to_name": {
+        "1": "NC",
+        "2": "NC",
+        "3": "NC",
+        "4": "GND",
+        "5": "SDA",
+        "6": "SCL",
+        "7": "NC",
+        "8": "VCC",
+        "9": "EP"
+      },
+      "pin_name_to_nums": {
+        "NC": [
+          "1",
+          "2",
+          "3",
+          "7"
+        ],
+        "GND": [
+          "4"
+        ],
+        "SDA": [
+          "5"
+        ],
+        "SCL": [
+          "6"
+        ],
+        "VCC": [
+          "8"
+        ],
+        "EP": [
+          "9"
+        ]
+      },
+      "missing_in_fp": [],
+      "extra_in_fp": []
+    },
+    "C23162": {
+      "lcsc": "C23162",
+      "source": "easyeda_official",
+      "symbol_name": "0603WAF4701T5E",
+      "footprint_name": "R0603",
+      "bom_comments": [
+        "4.7k"
+      ],
+      "bom_footprint_hint": "R_0603",
+      "designators": [
+        "R_I2C1",
+        "R_I2C2",
+        "R_DI2C1",
+        "R_DI2C2"
+      ],
+      "manufacturer": "UNI-ROYAL(厚声)",
+      "mpn": "0603WAF4701T5E",
+      "easyeda_package": "R0603",
+      "jlcpcb_part_class": "Basic Part",
+      "kicad_symbol_ref": "knd_lcsc:0603WAF4701T5E",
+      "kicad_footprint_ref": "knd_lcsc:R0603",
+      "symbol_pin_count": 2,
+      "footprint_pad_count": 2,
+      "unique_footprint_pad_numbers": [
+        "1",
+        "2"
+      ],
+      "package_dimensions_mm": {
+        "width": 2.78,
+        "height": 1.32
+      },
+      "jlcpcb_cpl_rotation_offset_deg": 0,
+      "jlcpcb_cpl_rotation_note": "EasyEDA native orientation (matches JLCPCB SMT 0-deg reference; verify in JLCPCB 3D preview)",
+      "pin_num_to_name": {
+        "1": "1",
+        "2": "2"
+      },
+      "pin_name_to_nums": {
+        "1": [
+          "1"
+        ],
+        "2": [
+          "2"
+        ]
+      },
+      "missing_in_fp": [],
+      "extra_in_fp": []
+    },
+    "C318884": {
+      "lcsc": "C318884",
+      "source": "easyeda_official",
+      "symbol_name": "TS-1187A-B-A-B",
+      "footprint_name": "SW-SMD_4P-L5.1-W5.1-P3.70-LS6.5-TL_H1.5",
+      "bom_comments": [
+        "UP",
+        "SELECT",
+        "DOWN",
+        "BOOTSEL",
+        "RESTORE",
+        "USB_MSC"
+      ],
+      "bom_footprint_hint": "SW_TS1187A",
+      "designators": [
+        "SW_UP",
+        "SW_SEL",
+        "SW_DN",
+        "SW_BOOT",
+        "SW_RST",
+        "SW_MSC"
+      ],
+      "manufacturer": "XKB Connection(中国星坤)",
+      "mpn": "TS-1187A-B-A-B",
+      "easyeda_package": "SW-SMD_4P-L5.1-W5.1-P3.70-LS6.5-TL_H1.5",
+      "jlcpcb_part_class": "Basic Part",
+      "kicad_symbol_ref": "knd_lcsc:TS-1187A-B-A-B",
+      "kicad_footprint_ref": "knd_lcsc:SW-SMD_4P-L5.1-W5.1-P3.70-LS6.5-TL_H1.5",
+      "symbol_pin_count": 4,
+      "footprint_pad_count": 4,
+      "unique_footprint_pad_numbers": [
+        "1",
+        "2",
+        "3",
+        "4"
+      ],
+      "package_dimensions_mm": {
+        "width": 7.0,
+        "height": 5.1
+      },
+      "jlcpcb_cpl_rotation_offset_deg": 0,
+      "jlcpcb_cpl_rotation_note": "EasyEDA native orientation (matches JLCPCB SMT 0-deg reference; verify in JLCPCB 3D preview)",
+      "pin_num_to_name": {
+        "1": "A",
+        "2": "B",
+        "3": "C",
+        "4": "D"
+      },
+      "pin_name_to_nums": {
+        "A": [
+          "1"
+        ],
+        "B": [
+          "2"
+        ],
+        "C": [
+          "3"
+        ],
+        "D": [
+          "4"
+        ]
+      },
+      "missing_in_fp": [],
+      "extra_in_fp": []
+    },
+    "C21190": {
+      "lcsc": "C21190",
+      "source": "easyeda_official",
+      "symbol_name": "0603WAF1001T5E",
+      "footprint_name": "R0603",
+      "bom_comments": [
+        "1k"
+      ],
+      "bom_footprint_hint": "R_0603",
+      "designators": [
+        "R_B1",
+        "R_B2",
+        "R_B3",
+        "R_LV",
+        "R_LC",
+        "R_LD",
+        "R_BT1",
+        "R_B101",
+        "R_B102"
+      ],
+      "manufacturer": "UNI-ROYAL(厚声)",
+      "mpn": "0603WAF1001T5E",
+      "easyeda_package": "R0603",
+      "jlcpcb_part_class": "Basic Part",
+      "kicad_symbol_ref": "knd_lcsc:0603WAF1001T5E",
+      "kicad_footprint_ref": "knd_lcsc:R0603",
+      "symbol_pin_count": 2,
+      "footprint_pad_count": 2,
+      "unique_footprint_pad_numbers": [
+        "1",
+        "2"
+      ],
+      "package_dimensions_mm": {
+        "width": 2.78,
+        "height": 1.32
+      },
+      "jlcpcb_cpl_rotation_offset_deg": 0,
+      "jlcpcb_cpl_rotation_note": "EasyEDA native orientation (matches JLCPCB SMT 0-deg reference; verify in JLCPCB 3D preview)",
+      "pin_num_to_name": {
+        "1": "1",
+        "2": "2"
+      },
+      "pin_name_to_nums": {
+        "1": [
+          "1"
+        ],
+        "2": [
+          "2"
+        ]
+      },
+      "missing_in_fp": [],
+      "extra_in_fp": []
+    },
+    "C2286": {
+      "lcsc": "C2286",
+      "source": "easyeda_official",
+      "symbol_name": "KT-0603R",
+      "footprint_name": "LED-SMD_L1.6-W0.8-R-RD",
+      "bom_comments": [
+        "KT-0603R"
+      ],
+      "bom_footprint_hint": "LED_0603",
+      "designators": [
+        "LED_V",
+        "LED_C",
+        "LED_D"
+      ],
+      "manufacturer": "KENTO",
+      "mpn": "KT-0603R",
+      "easyeda_package": "LED-SMD_L1.6-W0.8-R-RD",
+      "jlcpcb_part_class": "Basic Part",
+      "kicad_symbol_ref": "knd_lcsc:KT-0603R",
+      "kicad_footprint_ref": "knd_lcsc:LED-SMD_L1.6-W0.8-R-RD",
+      "symbol_pin_count": 2,
+      "footprint_pad_count": 2,
+      "unique_footprint_pad_numbers": [
+        "1",
+        "2"
+      ],
+      "package_dimensions_mm": {
+        "width": 3.17,
+        "height": 1.4
+      },
+      "jlcpcb_cpl_rotation_offset_deg": 0,
+      "jlcpcb_cpl_rotation_note": "EasyEDA native orientation (matches JLCPCB SMT 0-deg reference; verify in JLCPCB 3D preview)",
+      "pin_num_to_name": {
+        "1": "A",
+        "2": "K"
+      },
+      "pin_name_to_nums": {
+        "A": [
+          "1"
+        ],
+        "K": [
+          "2"
+        ]
+      },
+      "missing_in_fp": [],
+      "extra_in_fp": []
+    },
+    "C2693592": {
+      "lcsc": "C2693592",
+      "source": "easyeda_official",
+      "symbol_name": "XYC-IR26C-LX4",
+      "footprint_name": "LED-SMD_L3.2-W1.6-R-RD-1",
+      "bom_comments": [
+        "XYC-IR26C-LX4"
+      ],
+      "bom_footprint_hint": "IR_1206_Side",
+      "designators": [
+        "D1"
+      ],
+      "manufacturer": "NEWOPTO(鑫永诚光电)",
+      "mpn": "XYC-IR26C-LX4",
+      "easyeda_package": "LED-SMD_L3.2-W1.6-R-RD-1",
+      "jlcpcb_part_class": "Extended Part",
+      "kicad_symbol_ref": "knd_lcsc:XYC-IR26C-LX4",
+      "kicad_footprint_ref": "knd_lcsc:LED-SMD_L3.2-W1.6-R-RD-1",
+      "symbol_pin_count": 2,
+      "footprint_pad_count": 2,
+      "unique_footprint_pad_numbers": [
+        "1",
+        "2"
+      ],
+      "package_dimensions_mm": {
+        "width": 4.7,
+        "height": 2.1
+      },
+      "jlcpcb_cpl_rotation_offset_deg": 0,
+      "jlcpcb_cpl_rotation_note": "EasyEDA native orientation (matches JLCPCB SMT 0-deg reference; verify in JLCPCB 3D preview)",
+      "pin_num_to_name": {
+        "1": "A",
+        "2": "K"
+      },
+      "pin_name_to_nums": {
+        "A": [
+          "1"
+        ],
+        "K": [
+          "2"
+        ]
+      },
+      "missing_in_fp": [],
+      "extra_in_fp": []
+    },
+    "C140921": {
+      "lcsc": "C140921",
+      "source": "easyeda_official",
+      "symbol_name": "DRV5032FADBZR",
+      "footprint_name": "SOT-23-3_L2.9-W1.3-P0.95-LS2.4-BR",
+      "bom_comments": [
+        "DRV5032"
+      ],
+      "bom_footprint_hint": "SOT-23-3",
+      "designators": [
+        "U13"
+      ],
+      "manufacturer": "TI(德州仪器)",
+      "mpn": "DRV5032FADBZR",
+      "easyeda_package": "SOT-23-3_L2.9-W1.3-P0.95-LS2.4-BR",
+      "jlcpcb_part_class": "Extended Part",
+      "kicad_symbol_ref": "knd_lcsc:DRV5032FADBZR",
+      "kicad_footprint_ref": "knd_lcsc:SOT-23-3_L2.9-W1.3-P0.95-LS2.4-BR",
+      "symbol_pin_count": 3,
+      "footprint_pad_count": 3,
+      "unique_footprint_pad_numbers": [
+        "1",
+        "2",
+        "3"
+      ],
+      "package_dimensions_mm": {
+        "width": 3.28,
+        "height": 3.06
+      },
+      "jlcpcb_cpl_rotation_offset_deg": 0,
+      "jlcpcb_cpl_rotation_note": "EasyEDA native orientation (matches JLCPCB SMT 0-deg reference; verify in JLCPCB 3D preview)",
+      "pin_num_to_name": {
+        "1": "VCC",
+        "2": "OUT",
+        "3": "GND"
+      },
+      "pin_name_to_nums": {
+        "VCC": [
+          "1"
+        ],
+        "OUT": [
+          "2"
+        ],
+        "GND": [
+          "3"
+        ]
+      },
+      "missing_in_fp": [],
+      "extra_in_fp": []
+    },
+    "C2843576": {
+      "lcsc": "C2843576",
+      "source": "easyeda_official",
+      "symbol_name": "VEMT2023SLX01",
+      "footprint_name": "LED-SMD_VISHAY_VEMT2023SLX01",
+      "bom_comments": [
+        "VEMT2023SLX01"
+      ],
+      "bom_footprint_hint": "VEMT_SideLook",
+      "designators": [
+        "Q1"
+      ],
+      "manufacturer": "VISHAY(威世)",
+      "mpn": "VEMT2023SLX01",
+      "easyeda_package": "LED-SMD_VISHAY_VEMT2023SLX01",
+      "jlcpcb_part_class": "Extended Part",
+      "kicad_symbol_ref": "knd_lcsc:VEMT2023SLX01",
+      "kicad_footprint_ref": "knd_lcsc:LED-SMD_VISHAY_VEMT2023SLX01",
+      "symbol_pin_count": 2,
+      "footprint_pad_count": 2,
+      "unique_footprint_pad_numbers": [
+        "1",
+        "2"
+      ],
+      "package_dimensions_mm": {
+        "width": 4.2,
+        "height": 2.54
+      },
+      "jlcpcb_cpl_rotation_offset_deg": 0,
+      "jlcpcb_cpl_rotation_note": "EasyEDA native orientation (matches JLCPCB SMT 0-deg reference; verify in JLCPCB 3D preview)",
+      "pin_num_to_name": {
+        "1": "C",
+        "2": "E"
+      },
+      "pin_name_to_nums": {
+        "C": [
+          "1"
+        ],
+        "E": [
+          "2"
+        ]
+      },
+      "missing_in_fp": [],
+      "extra_in_fp": []
+    },
+    "C7420339": {
+      "lcsc": "C7420339",
+      "source": "easyeda_official",
+      "symbol_name": "BSS138_C7420339",
+      "footprint_name": "SOT-23-3_L2.9-W1.3-P1.90-LS2.4-BR",
+      "bom_comments": [
+        "BSS138"
+      ],
+      "bom_footprint_hint": "SOT-23-3",
+      "designators": [
+        "Q2",
+        "Q3",
+        "Q102"
+      ],
+      "manufacturer": "R+O(宏嘉诚)",
+      "mpn": "BSS138",
+      "easyeda_package": "SOT-23-3_L2.9-W1.3-P1.90-LS2.4-BR",
+      "jlcpcb_part_class": "Extended Part",
+      "kicad_symbol_ref": "knd_lcsc:BSS138_C7420339",
+      "kicad_footprint_ref": "knd_lcsc:SOT-23-3_L2.9-W1.3-P1.90-LS2.4-BR",
+      "symbol_pin_count": 3,
+      "footprint_pad_count": 3,
+      "unique_footprint_pad_numbers": [
+        "1",
+        "2",
+        "3"
+      ],
+      "package_dimensions_mm": {
+        "width": 3.0,
+        "height": 3.06
+      },
+      "jlcpcb_cpl_rotation_offset_deg": 0,
+      "jlcpcb_cpl_rotation_note": "EasyEDA native orientation (matches JLCPCB SMT 0-deg reference; verify in JLCPCB 3D preview)",
+      "pin_num_to_name": {
+        "1": "G",
+        "2": "S",
+        "3": "D"
+      },
+      "pin_name_to_nums": {
+        "G": [
+          "1"
+        ],
+        "S": [
+          "2"
+        ],
+        "D": [
+          "3"
+        ]
+      },
+      "missing_in_fp": [],
+      "extra_in_fp": []
+    },
+    "C22775": {
+      "lcsc": "C22775",
+      "source": "easyeda_official",
+      "symbol_name": "0603WAF1000T5E",
+      "footprint_name": "R0603",
+      "bom_comments": [
+        "100R"
+      ],
+      "bom_footprint_hint": "R_0603",
+      "designators": [
+        "R_KIR",
+        "R_DIR"
+      ],
+      "manufacturer": "UNI-ROYAL(厚声)",
+      "mpn": "0603WAF1000T5E",
+      "easyeda_package": "R0603",
+      "jlcpcb_part_class": "Basic Part",
+      "kicad_symbol_ref": "knd_lcsc:0603WAF1000T5E",
+      "kicad_footprint_ref": "knd_lcsc:R0603",
+      "symbol_pin_count": 2,
+      "footprint_pad_count": 2,
+      "unique_footprint_pad_numbers": [
+        "1",
+        "2"
+      ],
+      "package_dimensions_mm": {
+        "width": 2.78,
+        "height": 1.32
+      },
+      "jlcpcb_cpl_rotation_offset_deg": 0,
+      "jlcpcb_cpl_rotation_note": "EasyEDA native orientation (matches JLCPCB SMT 0-deg reference; verify in JLCPCB 3D preview)",
+      "pin_num_to_name": {
+        "1": "1",
+        "2": "2"
+      },
+      "pin_name_to_nums": {
+        "1": [
+          "1"
+        ],
+        "2": [
+          "2"
+        ]
+      },
+      "missing_in_fp": [],
+      "extra_in_fp": []
+    },
+    "C15127": {
+      "lcsc": "C15127",
+      "source": "easyeda_official",
+      "symbol_name": "AO3401A",
+      "footprint_name": "SOT-23_L2.9-W1.3-P1.90-LS2.4-BR",
+      "bom_comments": [
+        "AO3401A"
+      ],
+      "bom_footprint_hint": "SOT-23-3",
+      "designators": [
+        "Q4",
+        "Q5"
+      ],
+      "manufacturer": "AOS",
+      "mpn": "AO3401A",
+      "easyeda_package": "SOT-23_L2.9-W1.3-P1.90-LS2.4-BR",
+      "jlcpcb_part_class": "Basic Part",
+      "kicad_symbol_ref": "knd_lcsc:AO3401A",
+      "kicad_footprint_ref": "knd_lcsc:SOT-23_L2.9-W1.3-P1.90-LS2.4-BR",
+      "symbol_pin_count": 3,
+      "footprint_pad_count": 3,
+      "unique_footprint_pad_numbers": [
+        "1",
+        "2",
+        "3"
+      ],
+      "package_dimensions_mm": {
+        "width": 3.3,
+        "height": 3.0
+      },
+      "jlcpcb_cpl_rotation_offset_deg": 0,
+      "jlcpcb_cpl_rotation_note": "EasyEDA native orientation (matches JLCPCB SMT 0-deg reference; verify in JLCPCB 3D preview)",
+      "pin_num_to_name": {
+        "1": "G",
+        "2": "S",
+        "3": "D"
+      },
+      "pin_name_to_nums": {
+        "G": [
+          "1"
+        ],
+        "S": [
+          "2"
+        ],
+        "D": [
+          "3"
+        ]
+      },
+      "missing_in_fp": [],
+      "extra_in_fp": []
+    },
+    "C130037": {
+      "lcsc": "C130037",
+      "source": "easyeda_official",
+      "symbol_name": "TLV3201AIDCKR",
+      "footprint_name": "SC-70-5_L2.1-W1.3-P0.65-LS2.1-TL",
+      "bom_comments": [
+        "TLV3201"
+      ],
+      "bom_footprint_hint": "SC70-5",
+      "designators": [
+        "U14",
+        "U105"
+      ],
+      "manufacturer": "TI(德州仪器)",
+      "mpn": "TLV3201AIDCKR",
+      "easyeda_package": "SC-70-5_L2.1-W1.3-P0.65-LS2.1-TL",
+      "jlcpcb_part_class": "Extended Part",
+      "kicad_symbol_ref": "knd_lcsc:TLV3201AIDCKR",
+      "kicad_footprint_ref": "knd_lcsc:SC-70-5_L2.1-W1.3-P0.65-LS2.1-TL",
+      "symbol_pin_count": 5,
+      "footprint_pad_count": 5,
+      "unique_footprint_pad_numbers": [
+        "1",
+        "2",
+        "3",
+        "4",
+        "5"
+      ],
+      "package_dimensions_mm": {
+        "width": 3.0,
+        "height": 2.3
+      },
+      "jlcpcb_cpl_rotation_offset_deg": 0,
+      "jlcpcb_cpl_rotation_note": "EasyEDA native orientation (matches JLCPCB SMT 0-deg reference; verify in JLCPCB 3D preview)",
+      "pin_num_to_name": {
+        "1": "OUT",
+        "2": "GND",
+        "3": "+IN",
+        "4": "-IN",
+        "5": "VCC"
+      },
+      "pin_name_to_nums": {
+        "OUT": [
+          "1"
+        ],
+        "GND": [
+          "2"
+        ],
+        "+IN": [
+          "3"
+        ],
+        "-IN": [
+          "4"
+        ],
+        "VCC": [
+          "5"
+        ]
+      },
+      "missing_in_fp": [],
+      "extra_in_fp": []
+    },
+    "C2149796": {
+      "lcsc": "C2149796",
+      "source": "easyeda_official",
+      "symbol_name": "TPS22919DCKR",
+      "footprint_name": "SC-70-6_L2.2-W1.3-P0.65-LS2.1-BR",
+      "bom_comments": [
+        "TPS22919DCKR"
+      ],
+      "bom_footprint_hint": "SC70-6",
+      "designators": [
+        "U7",
+        "U8"
+      ],
+      "manufacturer": "TI(德州仪器)",
+      "mpn": "TPS22919DCKR",
+      "easyeda_package": "SC-70-6_L2.2-W1.3-P0.65-LS2.1-BR",
+      "jlcpcb_part_class": "Extended Part",
+      "kicad_symbol_ref": "knd_lcsc:TPS22919DCKR",
+      "kicad_footprint_ref": "knd_lcsc:SC-70-6_L2.2-W1.3-P0.65-LS2.1-BR",
+      "symbol_pin_count": 6,
+      "footprint_pad_count": 6,
+      "unique_footprint_pad_numbers": [
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6"
+      ],
+      "package_dimensions_mm": {
+        "width": 2.5,
+        "height": 2.2
+      },
+      "jlcpcb_cpl_rotation_offset_deg": 0,
+      "jlcpcb_cpl_rotation_note": "EasyEDA native orientation (matches JLCPCB SMT 0-deg reference; verify in JLCPCB 3D preview)",
+      "pin_num_to_name": {
+        "1": "IN",
+        "2": "GND",
+        "3": "ON",
+        "4": "NC",
+        "5": "QOD",
+        "6": "VOUT"
+      },
+      "pin_name_to_nums": {
+        "IN": [
+          "1"
+        ],
+        "GND": [
+          "2"
+        ],
+        "ON": [
+          "3"
+        ],
+        "NC": [
+          "4"
+        ],
+        "QOD": [
+          "5"
+        ],
+        "VOUT": [
+          "6"
+        ]
+      },
+      "missing_in_fp": [],
+      "extra_in_fp": []
+    },
+    "C129313": {
+      "lcsc": "C129313",
+      "source": "easyeda_official",
+      "symbol_name": "TS3USB221ERSER",
+      "footprint_name": "UQFN-10_L2.0-W1.5-P0.50-BL-EP",
+      "bom_comments": [
+        "TS3USB221ERSER"
+      ],
+      "bom_footprint_hint": "UQFN-10",
+      "designators": [
+        "U10"
+      ],
+      "manufacturer": "TI(德州仪器)",
+      "mpn": "TS3USB221ERSER",
+      "easyeda_package": "UQFN-10_L2.0-W1.5-P0.50-BL-EP",
+      "jlcpcb_part_class": "Extended Part",
+      "kicad_symbol_ref": "knd_lcsc:TS3USB221ERSER",
+      "kicad_footprint_ref": "knd_lcsc:UQFN-10_L2.0-W1.5-P0.50-BL-EP",
+      "symbol_pin_count": 10,
+      "footprint_pad_count": 10,
+      "unique_footprint_pad_numbers": [
+        "1",
+        "10",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "9"
+      ],
+      "package_dimensions_mm": {
+        "width": 2.8,
+        "height": 1.86
+      },
+      "jlcpcb_cpl_rotation_offset_deg": 0,
+      "jlcpcb_cpl_rotation_note": "EasyEDA native orientation (matches JLCPCB SMT 0-deg reference; verify in JLCPCB 3D preview)",
+      "pin_num_to_name": {
+        "1": "1D+",
+        "2": "1D-",
+        "3": "2D+",
+        "4": "2D-",
+        "5": "GND",
+        "6": "~{OE}",
+        "7": "D-",
+        "8": "D+",
+        "9": "S",
+        "10": "VCC"
+      },
+      "pin_name_to_nums": {
+        "1D+": [
+          "1"
+        ],
+        "1D-": [
+          "2"
+        ],
+        "2D+": [
+          "3"
+        ],
+        "2D-": [
+          "4"
+        ],
+        "GND": [
+          "5"
+        ],
+        "~{OE}": [
+          "6"
+        ],
+        "D-": [
+          "7"
+        ],
+        "D+": [
+          "8"
+        ],
+        "S": [
+          "9"
+        ],
+        "VCC": [
+          "10"
+        ]
+      },
+      "missing_in_fp": [],
+      "extra_in_fp": []
+    },
+    "C7598677": {
+      "lcsc": "C7598677",
+      "source": "easyeda_official",
+      "symbol_name": "SN74LVC1G125DRYR",
+      "footprint_name": "DFN-6_L1.5-W1.0-P0.50-BL",
+      "bom_comments": [
+        "SN74LVC1G125"
+      ],
+      "bom_footprint_hint": "DFN-6",
+      "designators": [
+        "U9"
+      ],
+      "manufacturer": "UMW(友台半导体)",
+      "mpn": "SN74LVC1G125DRYR(UMW)",
+      "easyeda_package": "DFN-6_L1.5-W1.0-P0.50-BL",
+      "jlcpcb_part_class": "Extended Part",
+      "kicad_symbol_ref": "knd_lcsc:SN74LVC1G125DRYR",
+      "kicad_footprint_ref": "knd_lcsc:DFN-6_L1.5-W1.0-P0.50-BL",
+      "symbol_pin_count": 6,
+      "footprint_pad_count": 6,
+      "unique_footprint_pad_numbers": [
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6"
+      ],
+      "package_dimensions_mm": {
+        "width": 1.66,
+        "height": 1.425
+      },
+      "jlcpcb_cpl_rotation_offset_deg": 0,
+      "jlcpcb_cpl_rotation_note": "EasyEDA native orientation (matches JLCPCB SMT 0-deg reference; verify in JLCPCB 3D preview)",
+      "pin_num_to_name": {
+        "1": "~{OE}",
+        "2": "INA",
+        "3": "GND",
+        "4": "Y",
+        "5": "NC",
+        "6": "VCC"
+      },
+      "pin_name_to_nums": {
+        "~{OE}": [
+          "1"
+        ],
+        "INA": [
+          "2"
+        ],
+        "GND": [
+          "3"
+        ],
+        "Y": [
+          "4"
+        ],
+        "NC": [
+          "5"
+        ],
+        "VCC": [
+          "6"
+        ]
+      },
+      "missing_in_fp": [],
+      "extra_in_fp": []
+    },
+    "C25190": {
+      "lcsc": "C25190",
+      "source": "easyeda_official",
+      "symbol_name": "0603WAF270JT5E",
+      "footprint_name": "R0603",
+      "bom_comments": [
+        "27R"
+      ],
+      "bom_footprint_hint": "R_0603",
+      "designators": [
+        "R104A",
+        "R104B"
+      ],
+      "manufacturer": "UNI-ROYAL(厚声)",
+      "mpn": "0603WAF270JT5E",
+      "easyeda_package": "R0603",
+      "jlcpcb_part_class": "Extended Part",
+      "kicad_symbol_ref": "knd_lcsc:0603WAF270JT5E",
+      "kicad_footprint_ref": "knd_lcsc:R0603",
+      "symbol_pin_count": 2,
+      "footprint_pad_count": 2,
+      "unique_footprint_pad_numbers": [
+        "1",
+        "2"
+      ],
+      "package_dimensions_mm": {
+        "width": 2.78,
+        "height": 1.32
+      },
+      "jlcpcb_cpl_rotation_offset_deg": 0,
+      "jlcpcb_cpl_rotation_note": "EasyEDA native orientation (matches JLCPCB SMT 0-deg reference; verify in JLCPCB 3D preview)",
+      "pin_num_to_name": {
+        "1": "1",
+        "2": "2"
+      },
+      "pin_name_to_nums": {
+        "1": [
+          "1"
+        ],
+        "2": [
+          "2"
+        ]
+      },
+      "missing_in_fp": [],
+      "extra_in_fp": []
+    },
+    "C23380830": {
+      "lcsc": "C23380830",
+      "source": "easyeda_official",
+      "symbol_name": "AP2112K-3.3TRG1_C23380830",
+      "footprint_name": "SOT-23-5_L2.9-W1.6-P0.95-LS2.8-BR",
+      "bom_comments": [
+        "AP2112K-3.3"
+      ],
+      "bom_footprint_hint": "SOT-23-5",
+      "designators": [
+        "U103"
+      ],
+      "manufacturer": "TECH PUBLIC(台舟)",
+      "mpn": "AP2112K-3.3TRG1",
+      "easyeda_package": "SOT-23-5_L2.9-W1.6-P0.95-LS2.8-BR",
+      "jlcpcb_part_class": "Extended Part",
+      "kicad_symbol_ref": "knd_lcsc:AP2112K-3.3TRG1_C23380830",
+      "kicad_footprint_ref": "knd_lcsc:SOT-23-5_L2.9-W1.6-P0.95-LS2.8-BR",
+      "symbol_pin_count": 5,
+      "footprint_pad_count": 5,
+      "unique_footprint_pad_numbers": [
+        "1",
+        "2",
+        "3",
+        "4",
+        "5"
+      ],
+      "package_dimensions_mm": {
+        "width": 3.2,
+        "height": 2.97
+      },
+      "jlcpcb_cpl_rotation_offset_deg": 0,
+      "jlcpcb_cpl_rotation_note": "EasyEDA native orientation (matches JLCPCB SMT 0-deg reference; verify in JLCPCB 3D preview)",
+      "pin_num_to_name": {
+        "1": "VIN",
+        "2": "GND",
+        "3": "EN",
+        "4": "NC",
+        "5": "VOUT"
+      },
+      "pin_name_to_nums": {
+        "VIN": [
+          "1"
+        ],
+        "GND": [
+          "2"
+        ],
+        "EN": [
+          "3"
+        ],
+        "NC": [
+          "4"
+        ],
+        "VOUT": [
+          "5"
+        ]
+      },
+      "missing_in_fp": [],
+      "extra_in_fp": []
+    },
+    "C2040": {
+      "lcsc": "C2040",
+      "source": "easyeda_official",
+      "symbol_name": "RP2040",
+      "footprint_name": "LQFN-56_L7.0-W7.0-P0.4-EP",
+      "bom_comments": [
+        "RP2040"
+      ],
+      "bom_footprint_hint": "LQFN-56_7x7",
+      "designators": [
+        "U101"
+      ],
+      "manufacturer": "Raspberry Pi(树莓派)",
+      "mpn": "RP2040",
+      "easyeda_package": "LQFN-56_L7.0-W7.0-P0.4-EP",
+      "jlcpcb_part_class": "Extended Part",
+      "kicad_symbol_ref": "knd_lcsc:RP2040",
+      "kicad_footprint_ref": "knd_lcsc:LQFN-56_L7.0-W7.0-P0.4-EP",
+      "symbol_pin_count": 57,
+      "footprint_pad_count": 57,
+      "unique_footprint_pad_numbers": [
+        "1",
+        "10",
+        "11",
+        "12",
+        "13",
+        "14",
+        "15",
+        "16",
+        "17",
+        "18",
+        "19",
+        "2",
+        "20",
+        "21",
+        "22",
+        "23",
+        "24",
+        "25",
+        "26",
+        "27",
+        "28",
+        "29",
+        "3",
+        "30",
+        "31",
+        "32",
+        "33",
+        "34",
+        "35",
+        "36",
+        "37",
+        "38",
+        "39",
+        "4",
+        "40",
+        "41",
+        "42",
+        "43",
+        "44",
+        "45",
+        "46",
+        "47",
+        "48",
+        "49",
+        "5",
+        "50",
+        "51",
+        "52",
+        "53",
+        "54",
+        "55",
+        "56",
+        "57",
+        "6",
+        "7",
+        "8",
+        "9"
+      ],
+      "package_dimensions_mm": {
+        "width": 7.69,
+        "height": 7.7
+      },
+      "jlcpcb_cpl_rotation_offset_deg": 0,
+      "jlcpcb_cpl_rotation_note": "EasyEDA native orientation (matches JLCPCB SMT 0-deg reference; verify in JLCPCB 3D preview)",
+      "pin_num_to_name": {
+        "1": "IOVDD",
+        "2": "GPIO0",
+        "3": "GPIO1",
+        "4": "GPIO2",
+        "5": "GPIO3",
+        "6": "GPIO4",
+        "7": "GPIO5",
+        "8": "GPIO6",
+        "9": "GPIO7",
+        "10": "IOVDD",
+        "11": "GPIO8",
+        "12": "GPIO9",
+        "13": "GPIO10",
+        "14": "GPIO11",
+        "15": "GPIO12",
+        "16": "GPIO13",
+        "17": "GPIO14",
+        "18": "GPIO15",
+        "19": "TESTEN",
+        "20": "XIN",
+        "21": "XOUT",
+        "22": "IOVDD",
+        "23": "DVDD",
+        "24": "SWCLK",
+        "25": "SWD",
+        "26": "RUN",
+        "27": "GPIO16",
+        "28": "GPIO17",
+        "29": "GPIO18",
+        "30": "GPIO19",
+        "31": "GPIO20",
+        "32": "GPIO21",
+        "33": "IOVDD",
+        "34": "GPIO22",
+        "35": "GPIO23",
+        "36": "GPIO24",
+        "37": "GPIO25",
+        "38": "GPIO26_ADC0",
+        "39": "GPIO27_ADC1",
+        "40": "GPIO28_ADC2",
+        "41": "GPIO29_ADC3",
+        "42": "IOVDD",
+        "43": "ADC_AVDD",
+        "44": "VREG_IN",
+        "45": "VREG_VOUT",
+        "46": "USB_DM",
+        "47": "USB_DP",
+        "48": "USB_VDD",
+        "49": "IOVDD",
+        "50": "DVDD",
+        "51": "QSPI_SD3",
+        "52": "QSPI_SCLK",
+        "53": "QSPI_SD0",
+        "54": "QSPI_SD2",
+        "55": "QSPI_SD1",
+        "56": "QSPI_SS",
+        "57": "GND"
+      },
+      "pin_name_to_nums": {
+        "IOVDD": [
+          "1",
+          "10",
+          "22",
+          "33",
+          "42",
+          "49"
+        ],
+        "GPIO0": [
+          "2"
+        ],
+        "GPIO1": [
+          "3"
+        ],
+        "GPIO2": [
+          "4"
+        ],
+        "GPIO3": [
+          "5"
+        ],
+        "GPIO4": [
+          "6"
+        ],
+        "GPIO5": [
+          "7"
+        ],
+        "GPIO6": [
+          "8"
+        ],
+        "GPIO7": [
+          "9"
+        ],
+        "GPIO8": [
+          "11"
+        ],
+        "GPIO9": [
+          "12"
+        ],
+        "GPIO10": [
+          "13"
+        ],
+        "GPIO11": [
+          "14"
+        ],
+        "GPIO12": [
+          "15"
+        ],
+        "GPIO13": [
+          "16"
+        ],
+        "GPIO14": [
+          "17"
+        ],
+        "GPIO15": [
+          "18"
+        ],
+        "TESTEN": [
+          "19"
+        ],
+        "XIN": [
+          "20"
+        ],
+        "XOUT": [
+          "21"
+        ],
+        "DVDD": [
+          "23",
+          "50"
+        ],
+        "SWCLK": [
+          "24"
+        ],
+        "SWD": [
+          "25"
+        ],
+        "RUN": [
+          "26"
+        ],
+        "GPIO16": [
+          "27"
+        ],
+        "GPIO17": [
+          "28"
+        ],
+        "GPIO18": [
+          "29"
+        ],
+        "GPIO19": [
+          "30"
+        ],
+        "GPIO20": [
+          "31"
+        ],
+        "GPIO21": [
+          "32"
+        ],
+        "GPIO22": [
+          "34"
+        ],
+        "GPIO23": [
+          "35"
+        ],
+        "GPIO24": [
+          "36"
+        ],
+        "GPIO25": [
+          "37"
+        ],
+        "GPIO26_ADC0": [
+          "38"
+        ],
+        "GPIO27_ADC1": [
+          "39"
+        ],
+        "GPIO28_ADC2": [
+          "40"
+        ],
+        "GPIO29_ADC3": [
+          "41"
+        ],
+        "ADC_AVDD": [
+          "43"
+        ],
+        "VREG_IN": [
+          "44"
+        ],
+        "VREG_VOUT": [
+          "45"
+        ],
+        "USB_DM": [
+          "46"
+        ],
+        "USB_DP": [
+          "47"
+        ],
+        "USB_VDD": [
+          "48"
+        ],
+        "QSPI_SD3": [
+          "51"
+        ],
+        "QSPI_SCLK": [
+          "52"
+        ],
+        "QSPI_SD0": [
+          "53"
+        ],
+        "QSPI_SD2": [
+          "54"
+        ],
+        "QSPI_SD1": [
+          "55"
+        ],
+        "QSPI_SS": [
+          "56"
+        ],
+        "GND": [
+          "57"
+        ]
+      },
+      "missing_in_fp": [],
+      "extra_in_fp": []
+    },
+    "C82317": {
+      "lcsc": "C82317",
+      "source": "easyeda_official",
+      "symbol_name": "W25Q16JVSSIQ",
+      "footprint_name": "SOIC-8_L5.3-W5.3-P1.27-LS8.0-BL",
+      "bom_comments": [
+        "W25Q16JVSSIQ"
+      ],
+      "bom_footprint_hint": "SOIC-8",
+      "designators": [
+        "U102"
+      ],
+      "manufacturer": "Winbond(华邦)",
+      "mpn": "W25Q16JVSSIQ",
+      "easyeda_package": "SOIC-8_L5.3-W5.3-P1.27-LS8.0-BL",
+      "jlcpcb_part_class": "Extended Part",
+      "kicad_symbol_ref": "knd_lcsc:W25Q16JVSSIQ",
+      "kicad_footprint_ref": "knd_lcsc:SOIC-8_L5.3-W5.3-P1.27-LS8.0-BL",
+      "symbol_pin_count": 8,
+      "footprint_pad_count": 8,
+      "unique_footprint_pad_numbers": [
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8"
+      ],
+      "package_dimensions_mm": {
+        "width": 5.28,
+        "height": 9.31
+      },
+      "jlcpcb_cpl_rotation_offset_deg": 0,
+      "jlcpcb_cpl_rotation_note": "EasyEDA native orientation (matches JLCPCB SMT 0-deg reference; verify in JLCPCB 3D preview)",
+      "pin_num_to_name": {
+        "1": "/CS",
+        "2": "DO/IO1",
+        "3": "IO2",
+        "4": "GND",
+        "5": "DI/IO0",
+        "6": "CLK",
+        "7": "IO3",
+        "8": "VCC"
+      },
+      "pin_name_to_nums": {
+        "/CS": [
+          "1"
+        ],
+        "DO/IO1": [
+          "2"
+        ],
+        "IO2": [
+          "3"
+        ],
+        "GND": [
+          "4"
+        ],
+        "DI/IO0": [
+          "5"
+        ],
+        "CLK": [
+          "6"
+        ],
+        "IO3": [
+          "7"
+        ],
+        "VCC": [
+          "8"
+        ]
+      },
+      "missing_in_fp": [],
+      "extra_in_fp": []
+    },
+    "C9002": {
+      "lcsc": "C9002",
+      "source": "easyeda_official",
+      "symbol_name": "X322512MSB4SI",
+      "footprint_name": "CRYSTAL-SMD_4P-L3.2-W2.5-BL",
+      "bom_comments": [
+        "12MHz"
+      ],
+      "bom_footprint_hint": "XTAL_3225",
+      "designators": [
+        "Y101"
+      ],
+      "manufacturer": "YXC(扬兴晶振)",
+      "mpn": "X322512MSB4SI",
+      "easyeda_package": "CRYSTAL-SMD_4P-L3.2-W2.5-BL",
+      "jlcpcb_part_class": "Basic Part",
+      "kicad_symbol_ref": "knd_lcsc:X322512MSB4SI",
+      "kicad_footprint_ref": "knd_lcsc:CRYSTAL-SMD_4P-L3.2-W2.5-BL",
+      "symbol_pin_count": 4,
+      "footprint_pad_count": 4,
+      "unique_footprint_pad_numbers": [
+        "1",
+        "2",
+        "3",
+        "4"
+      ],
+      "package_dimensions_mm": {
+        "width": 4.29,
+        "height": 3.59
+      },
+      "jlcpcb_cpl_rotation_offset_deg": 0,
+      "jlcpcb_cpl_rotation_note": "EasyEDA native orientation (matches JLCPCB SMT 0-deg reference; verify in JLCPCB 3D preview)",
+      "pin_num_to_name": {
+        "1": "OSC1",
+        "2": "GND",
+        "3": "OSC2",
+        "4": "GND"
+      },
+      "pin_name_to_nums": {
+        "OSC1": [
+          "1"
+        ],
+        "GND": [
+          "2",
+          "4"
+        ],
+        "OSC2": [
+          "3"
+        ]
+      },
+      "missing_in_fp": [],
+      "extra_in_fp": []
+    },
+    "C1644": {
+      "lcsc": "C1644",
+      "source": "easyeda_official",
+      "symbol_name": "CL10C150JB8NNNC",
+      "footprint_name": "C0603",
+      "bom_comments": [
+        "15pF"
+      ],
+      "bom_footprint_hint": "C_0603",
+      "designators": [
+        "C_X1",
+        "C_X2"
+      ],
+      "manufacturer": "SAMSUNG(三星)",
+      "mpn": "CL10C150JB8NNNC",
+      "easyeda_package": "C0603",
+      "jlcpcb_part_class": "Basic Part",
+      "kicad_symbol_ref": "knd_lcsc:CL10C150JB8NNNC",
+      "kicad_footprint_ref": "knd_lcsc:C0603",
+      "symbol_pin_count": 2,
+      "footprint_pad_count": 2,
+      "unique_footprint_pad_numbers": [
+        "1",
+        "2"
+      ],
+      "package_dimensions_mm": {
+        "width": 2.78,
+        "height": 1.42
+      },
+      "jlcpcb_cpl_rotation_offset_deg": 0,
+      "jlcpcb_cpl_rotation_note": "EasyEDA native orientation (matches JLCPCB SMT 0-deg reference; verify in JLCPCB 3D preview)",
+      "pin_num_to_name": {
+        "1": "1",
+        "2": "2"
+      },
+      "pin_name_to_nums": {
+        "1": [
+          "1"
+        ],
+        "2": [
+          "2"
+        ]
+      },
+      "missing_in_fp": [],
+      "extra_in_fp": []
+    },
+    "C129153": {
+      "lcsc": "C129153",
+      "source": "easyeda_official",
+      "symbol_name": "VEMT2020X01",
+      "footprint_name": "LED-SMD_L2.3-W2.3_VEMT2520X01",
+      "bom_comments": [
+        "VEMT2020X01"
+      ],
+      "bom_footprint_hint": "VEMT_TopView",
+      "designators": [
+        "Q101"
+      ],
+      "manufacturer": "VISHAY(威世)",
+      "mpn": "VEMT2020X01",
+      "easyeda_package": "LED-SMD_L2.3-W2.3_VEMT2520X01",
+      "jlcpcb_part_class": "Extended Part",
+      "kicad_symbol_ref": "knd_lcsc:VEMT2020X01",
+      "kicad_footprint_ref": "knd_lcsc:LED-SMD_L2.3-W2.3_VEMT2520X01",
+      "symbol_pin_count": 2,
+      "footprint_pad_count": 2,
+      "unique_footprint_pad_numbers": [
+        "1",
+        "2"
+      ],
+      "package_dimensions_mm": {
+        "width": 5.15,
+        "height": 2.354
+      },
+      "jlcpcb_cpl_rotation_offset_deg": 0,
+      "jlcpcb_cpl_rotation_note": "EasyEDA native orientation (matches JLCPCB SMT 0-deg reference; verify in JLCPCB 3D preview)",
+      "pin_num_to_name": {
+        "1": "C",
+        "2": "E"
+      },
+      "pin_name_to_nums": {
+        "C": [
+          "1"
+        ],
+        "E": [
+          "2"
+        ]
+      },
+      "missing_in_fp": [],
+      "extra_in_fp": []
+    },
+    "C3202699": {
+      "lcsc": "C3202699",
+      "source": "easyeda_official",
+      "symbol_name": "VSMY2940GX01",
+      "footprint_name": "LED-SMD_L2.3-W2.3-P2.8-RD",
+      "bom_comments": [
+        "VSMY2940GX01"
+      ],
+      "bom_footprint_hint": "VSMY_TopView",
+      "designators": [
+        "D101"
+      ],
+      "manufacturer": "VISHAY(威世)",
+      "mpn": "VSMY2940GX01",
+      "easyeda_package": "LED-SMD_L2.3-W2.3-P2.8-RD",
+      "jlcpcb_part_class": "Extended Part",
+      "kicad_symbol_ref": "knd_lcsc:VSMY2940GX01",
+      "kicad_footprint_ref": "knd_lcsc:LED-SMD_L2.3-W2.3-P2.8-RD",
+      "symbol_pin_count": 2,
+      "footprint_pad_count": 2,
+      "unique_footprint_pad_numbers": [
+        "1",
+        "2"
+      ],
+      "package_dimensions_mm": {
+        "width": 4.93,
+        "height": 2.3
+      },
+      "jlcpcb_cpl_rotation_offset_deg": 0,
+      "jlcpcb_cpl_rotation_note": "EasyEDA native orientation (matches JLCPCB SMT 0-deg reference; verify in JLCPCB 3D preview)",
+      "pin_num_to_name": {
+        "1": "1",
+        "2": "2"
+      },
+      "pin_name_to_nums": {
+        "1": [
+          "1"
+        ],
+        "2": [
+          "2"
+        ]
+      },
+      "missing_in_fp": [],
+      "extra_in_fp": []
+    },
+    "C428492": {
+      "lcsc": "C428492",
+      "source": "easyeda_official",
+      "symbol_name": "503398-1892",
+      "footprint_name": "TF-SMD_503398-1892",
+      "bom_comments": [
+        "Molex_503398"
+      ],
+      "bom_footprint_hint": "microSD_PushPush",
+      "designators": [
+        "J102"
+      ],
+      "manufacturer": "MOLEX",
+      "mpn": "5033981892",
+      "easyeda_package": "TF-SMD_503398-1892",
+      "jlcpcb_part_class": "Extended Part",
+      "kicad_symbol_ref": "knd_lcsc:503398-1892",
+      "kicad_footprint_ref": "knd_lcsc:TF-SMD_503398-1892",
+      "symbol_pin_count": 11,
+      "footprint_pad_count": 14,
+      "unique_footprint_pad_numbers": [
+        "1",
+        "10",
+        "11",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "9"
+      ],
+      "package_dimensions_mm": {
+        "width": 13.66,
+        "height": 14.445
+      },
+      "jlcpcb_cpl_rotation_offset_deg": 0,
+      "jlcpcb_cpl_rotation_note": "EasyEDA native orientation (matches JLCPCB SMT 0-deg reference; verify in JLCPCB 3D preview)",
+      "pin_num_to_name": {
+        "1": "DAT2",
+        "2": "CD/DAT3",
+        "3": "CMD",
+        "4": "VDD",
+        "5": "CLK",
+        "6": "VSS",
+        "7": "DAT0",
+        "8": "DAT1",
+        "9": "9",
+        "10": "10",
+        "11": "EH"
+      },
+      "pin_name_to_nums": {
+        "DAT2": [
+          "1"
+        ],
+        "CD/DAT3": [
+          "2"
+        ],
+        "CMD": [
+          "3"
+        ],
+        "VDD": [
+          "4"
+        ],
+        "CLK": [
+          "5"
+        ],
+        "VSS": [
+          "6"
+        ],
+        "DAT0": [
+          "7"
+        ],
+        "DAT1": [
+          "8"
+        ],
+        "9": [
+          "9"
+        ],
+        "10": [
+          "10"
+        ],
+        "EH": [
+          "11"
+        ]
+      },
+      "missing_in_fp": [],
+      "extra_in_fp": []
+    },
+    "C22363833": {
+      "lcsc": "C22363833",
+      "source": "easyeda_official",
+      "symbol_name": "CR2032-BS-6",
+      "footprint_name": "BAT-TH_CR2032-BS-6-1",
+      "bom_comments": [
+        "CR2032-BS-6"
+      ],
+      "bom_footprint_hint": "CR2032_SMD",
+      "designators": [
+        "BT101"
+      ],
+      "manufacturer": "LX(连欣科技)",
+      "mpn": "CR2032-BS-6",
+      "easyeda_package": "BAT-TH_CR2032-BS-6-1",
+      "jlcpcb_part_class": "Extended Part",
+      "kicad_symbol_ref": "knd_lcsc:CR2032-BS-6",
+      "kicad_footprint_ref": "knd_lcsc:BAT-TH_CR2032-BS-6-1",
+      "symbol_pin_count": 2,
+      "footprint_pad_count": 2,
+      "unique_footprint_pad_numbers": [
+        "1",
+        "2"
+      ],
+      "package_dimensions_mm": {
+        "width": 32.98,
+        "height": 16.305
+      },
+      "jlcpcb_cpl_rotation_offset_deg": 0,
+      "jlcpcb_cpl_rotation_note": "EasyEDA native orientation (matches JLCPCB SMT 0-deg reference; verify in JLCPCB 3D preview)",
+      "pin_num_to_name": {
+        "1": "1",
+        "2": "2"
+      },
+      "pin_name_to_nums": {
+        "1": [
+          "1"
+        ],
+        "2": [
+          "2"
+        ]
+      },
+      "missing_in_fp": [],
+      "extra_in_fp": []
+    },
+    "DNP:MDBT50Q-1MV2": {
+      "lcsc": "DNP",
+      "source": "kicad_official:Raytac_MDBT50Q.kicad_mod",
+      "symbol_name": "MDBT50Q-1MV2",
+      "footprint_name": "MDBT50Q-1MV2",
+      "designators": [
+        "U2"
+      ],
+      "notes": "Hand-reflow 138C Sn42/Bi58 nRF52840 module (10.5x15.5mm, top 3.8mm ceramic antenna keepout)",
+      "kicad_symbol_ref": "knd_lcsc:MDBT50Q-1MV2",
+      "kicad_footprint_ref": "knd_lcsc:MDBT50Q-1MV2",
+      "symbol_pin_count": 61,
+      "footprint_pad_count": 61,
+      "unique_footprint_pad_numbers": [
+        "1",
+        "10",
+        "11",
+        "12",
+        "13",
+        "14",
+        "15",
+        "16",
+        "17",
+        "18",
+        "19",
+        "2",
+        "20",
+        "21",
+        "22",
+        "23",
+        "24",
+        "25",
+        "26",
+        "27",
+        "28",
+        "29",
+        "3",
+        "30",
+        "31",
+        "32",
+        "33",
+        "34",
+        "35",
+        "36",
+        "37",
+        "38",
+        "39",
+        "4",
+        "40",
+        "41",
+        "42",
+        "43",
+        "44",
+        "45",
+        "46",
+        "47",
+        "48",
+        "49",
+        "5",
+        "50",
+        "51",
+        "52",
+        "53",
+        "54",
+        "55",
+        "56",
+        "57",
+        "58",
+        "59",
+        "6",
+        "60",
+        "61",
+        "7",
+        "8",
+        "9"
+      ],
+      "package_dimensions_mm": {
+        "width": 11.5,
+        "height": 16.5
+      },
+      "jlcpcb_cpl_rotation_offset_deg": 0,
+      "jlcpcb_cpl_rotation_note": "DNP (hand-solder / not placed by JLCPCB SMT)",
+      "pin_num_to_name": {
+        "1": "GND",
+        "2": "GND",
+        "3": "P1.10",
+        "4": "P1.11",
+        "5": "P1.12",
+        "6": "P1.13",
+        "7": "P1.14",
+        "8": "P1.15",
+        "9": "P0.03",
+        "10": "P0.29",
+        "11": "P0.02",
+        "12": "P0.31",
+        "13": "P0.28",
+        "14": "P0.30",
+        "15": "GND",
+        "16": "P0.27",
+        "17": "P0.00",
+        "18": "P0.01",
+        "19": "P0.26",
+        "20": "P0.04",
+        "21": "P0.05",
+        "22": "P0.06",
+        "23": "P0.07",
+        "24": "P0.08",
+        "25": "P1.08",
+        "26": "P1.09",
+        "27": "P0.11",
+        "28": "VDD",
+        "29": "P0.12",
+        "30": "VDDH",
+        "31": "DCCH",
+        "32": "VBUS",
+        "33": "GND",
+        "34": "D-",
+        "35": "D+",
+        "36": "P0.14",
+        "37": "P0.13",
+        "38": "P0.16",
+        "39": "P0.15",
+        "40": "P0.18",
+        "41": "P0.17",
+        "42": "P0.19",
+        "43": "P0.21",
+        "44": "P0.20",
+        "45": "P0.23",
+        "46": "P0.22",
+        "47": "P1.00",
+        "48": "P0.24",
+        "49": "P0.25",
+        "50": "P1.02",
+        "51": "SWDIO",
+        "52": "P0.09",
+        "53": "SWDCLK",
+        "54": "P0.10",
+        "55": "GND",
+        "56": "P1.04",
+        "57": "P1.06",
+        "58": "P1.07",
+        "59": "P1.05",
+        "60": "P1.03",
+        "61": "P1.01"
+      },
+      "pin_name_to_nums": {
+        "GND": [
+          "1",
+          "2",
+          "15",
+          "33",
+          "55"
+        ],
+        "P1.10": [
+          "3"
+        ],
+        "P1.11": [
+          "4"
+        ],
+        "P1.12": [
+          "5"
+        ],
+        "P1.13": [
+          "6"
+        ],
+        "P1.14": [
+          "7"
+        ],
+        "P1.15": [
+          "8"
+        ],
+        "P0.03": [
+          "9"
+        ],
+        "P0.29": [
+          "10"
+        ],
+        "P0.02": [
+          "11"
+        ],
+        "P0.31": [
+          "12"
+        ],
+        "P0.28": [
+          "13"
+        ],
+        "P0.30": [
+          "14"
+        ],
+        "P0.27": [
+          "16"
+        ],
+        "P0.00": [
+          "17"
+        ],
+        "P0.01": [
+          "18"
+        ],
+        "P0.26": [
+          "19"
+        ],
+        "P0.04": [
+          "20"
+        ],
+        "P0.05": [
+          "21"
+        ],
+        "P0.06": [
+          "22"
+        ],
+        "P0.07": [
+          "23"
+        ],
+        "P0.08": [
+          "24"
+        ],
+        "P1.08": [
+          "25"
+        ],
+        "P1.09": [
+          "26"
+        ],
+        "P0.11": [
+          "27"
+        ],
+        "VDD": [
+          "28"
+        ],
+        "P0.12": [
+          "29"
+        ],
+        "VDDH": [
+          "30"
+        ],
+        "DCCH": [
+          "31"
+        ],
+        "VBUS": [
+          "32"
+        ],
+        "D-": [
+          "34"
+        ],
+        "D+": [
+          "35"
+        ],
+        "P0.14": [
+          "36"
+        ],
+        "P0.13": [
+          "37"
+        ],
+        "P0.16": [
+          "38"
+        ],
+        "P0.15": [
+          "39"
+        ],
+        "P0.18": [
+          "40"
+        ],
+        "P0.17": [
+          "41"
+        ],
+        "P0.19": [
+          "42"
+        ],
+        "P0.21": [
+          "43"
+        ],
+        "P0.20": [
+          "44"
+        ],
+        "P0.23": [
+          "45"
+        ],
+        "P0.22": [
+          "46"
+        ],
+        "P1.00": [
+          "47"
+        ],
+        "P0.24": [
+          "48"
+        ],
+        "P0.25": [
+          "49"
+        ],
+        "P1.02": [
+          "50"
+        ],
+        "SWDIO": [
+          "51"
+        ],
+        "P0.09": [
+          "52"
+        ],
+        "SWDCLK": [
+          "53"
+        ],
+        "P0.10": [
+          "54"
+        ],
+        "P1.04": [
+          "56"
+        ],
+        "P1.06": [
+          "57"
+        ],
+        "P1.07": [
+          "58"
+        ],
+        "P1.05": [
+          "59"
+        ],
+        "P1.03": [
+          "60"
+        ],
+        "P1.01": [
+          "61"
+        ]
+      },
+      "missing_in_fp": [],
+      "extra_in_fp": []
+    },
+    "DNP:JST_PH_2P": {
+      "lcsc": "DNP",
+      "source": "datasheet_jst_b2b_ph_k",
+      "symbol_name": "JST_PH_2P",
+      "footprint_name": "JST_PH_2P",
+      "designators": [
+        "J_AAA"
+      ],
+      "notes": "Polarized 2.0mm JST-PH 2P (Pin 1=+, Pin 2=-)",
+      "kicad_symbol_ref": "knd_lcsc:JST_PH_2P",
+      "kicad_footprint_ref": "knd_lcsc:JST_PH_2P",
+      "symbol_pin_count": 2,
+      "footprint_pad_count": 2,
+      "unique_footprint_pad_numbers": [
+        "1",
+        "2"
+      ],
+      "package_dimensions_mm": {
+        "width": 6.9,
+        "height": 5.5
+      },
+      "jlcpcb_cpl_rotation_offset_deg": 0,
+      "jlcpcb_cpl_rotation_note": "DNP (hand-solder / not placed by JLCPCB SMT)",
+      "pin_num_to_name": {
+        "1": "POS_+",
+        "2": "NEG_-"
+      },
+      "pin_name_to_nums": {
+        "POS_+": [
+          "1"
+        ],
+        "NEG_-": [
+          "2"
+        ]
+      },
+      "missing_in_fp": [],
+      "extra_in_fp": []
+    },
+    "DNP:PinHeader_1x2_2.54": {
+      "lcsc": "DNP",
+      "source": "generated_ipc_2.54mm",
+      "symbol_name": "PinHeader_1x2_2.54",
+      "footprint_name": "PinHeader_1x2_2.54",
+      "designators": [
+        "JP_VAULT",
+        "JP_COMMS"
+      ],
+      "kicad_symbol_ref": "knd_lcsc:PinHeader_1x2_2.54",
+      "kicad_footprint_ref": "knd_lcsc:PinHeader_1x2_2.54",
+      "symbol_pin_count": 2,
+      "footprint_pad_count": 2,
+      "unique_footprint_pad_numbers": [
+        "1",
+        "2"
+      ],
+      "package_dimensions_mm": {
+        "width": 6.08,
+        "height": 3.54
+      },
+      "jlcpcb_cpl_rotation_offset_deg": 0,
+      "jlcpcb_cpl_rotation_note": "DNP (hand-solder / not placed by JLCPCB SMT)",
+      "pin_num_to_name": {
+        "1": "Pin_1",
+        "2": "Pin_2"
+      },
+      "pin_name_to_nums": {
+        "Pin_1": [
+          "1"
+        ],
+        "Pin_2": [
+          "2"
+        ]
+      },
+      "missing_in_fp": [],
+      "extra_in_fp": []
+    },
+    "DNP:PinHeader_1x3_2.54": {
+      "lcsc": "DNP",
+      "source": "generated_ipc_2.54mm",
+      "symbol_name": "PinHeader_1x3_2.54",
+      "footprint_name": "PinHeader_1x3_2.54",
+      "designators": [
+        "J_SWD_D"
+      ],
+      "kicad_symbol_ref": "knd_lcsc:PinHeader_1x3_2.54",
+      "kicad_footprint_ref": "knd_lcsc:PinHeader_1x3_2.54",
+      "symbol_pin_count": 3,
+      "footprint_pad_count": 3,
+      "unique_footprint_pad_numbers": [
+        "1",
+        "2",
+        "3"
+      ],
+      "package_dimensions_mm": {
+        "width": 8.62,
+        "height": 3.54
+      },
+      "jlcpcb_cpl_rotation_offset_deg": 0,
+      "jlcpcb_cpl_rotation_note": "DNP (hand-solder / not placed by JLCPCB SMT)",
+      "pin_num_to_name": {
+        "1": "Pin_1",
+        "2": "Pin_2",
+        "3": "Pin_3"
+      },
+      "pin_name_to_nums": {
+        "Pin_1": [
+          "1"
+        ],
+        "Pin_2": [
+          "2"
+        ],
+        "Pin_3": [
+          "3"
+        ]
+      },
+      "missing_in_fp": [],
+      "extra_in_fp": []
+    },
+    "DNP:PinHeader_1x4_2.54": {
+      "lcsc": "DNP",
+      "source": "generated_ipc_2.54mm",
+      "symbol_name": "PinHeader_1x4_2.54",
+      "footprint_name": "PinHeader_1x4_2.54",
+      "designators": [
+        "J_KOLED",
+        "J_DOLED",
+        "J_LA_C"
+      ],
+      "kicad_symbol_ref": "knd_lcsc:PinHeader_1x4_2.54",
+      "kicad_footprint_ref": "knd_lcsc:PinHeader_1x4_2.54",
+      "symbol_pin_count": 4,
+      "footprint_pad_count": 4,
+      "unique_footprint_pad_numbers": [
+        "1",
+        "2",
+        "3",
+        "4"
+      ],
+      "package_dimensions_mm": {
+        "width": 11.16,
+        "height": 3.54
+      },
+      "jlcpcb_cpl_rotation_offset_deg": 0,
+      "jlcpcb_cpl_rotation_note": "DNP (hand-solder / not placed by JLCPCB SMT)",
+      "pin_num_to_name": {
+        "1": "Pin_1",
+        "2": "Pin_2",
+        "3": "Pin_3",
+        "4": "Pin_4"
+      },
+      "pin_name_to_nums": {
+        "Pin_1": [
+          "1"
+        ],
+        "Pin_2": [
+          "2"
+        ],
+        "Pin_3": [
+          "3"
+        ],
+        "Pin_4": [
+          "4"
+        ]
+      },
+      "missing_in_fp": [],
+      "extra_in_fp": []
+    },
+    "DNP:PinHeader_1x5_2.54": {
+      "lcsc": "DNP",
+      "source": "generated_ipc_2.54mm",
+      "symbol_name": "PinHeader_1x5_2.54",
+      "footprint_name": "PinHeader_1x5_2.54",
+      "designators": [
+        "J_SWD_V",
+        "J_SWD_C"
+      ],
+      "kicad_symbol_ref": "knd_lcsc:PinHeader_1x5_2.54",
+      "kicad_footprint_ref": "knd_lcsc:PinHeader_1x5_2.54",
+      "symbol_pin_count": 5,
+      "footprint_pad_count": 5,
+      "unique_footprint_pad_numbers": [
+        "1",
+        "2",
+        "3",
+        "4",
+        "5"
+      ],
+      "package_dimensions_mm": {
+        "width": 13.7,
+        "height": 3.54
+      },
+      "jlcpcb_cpl_rotation_offset_deg": 0,
+      "jlcpcb_cpl_rotation_note": "DNP (hand-solder / not placed by JLCPCB SMT)",
+      "pin_num_to_name": {
+        "1": "Pin_1",
+        "2": "Pin_2",
+        "3": "Pin_3",
+        "4": "Pin_4",
+        "5": "Pin_5"
+      },
+      "pin_name_to_nums": {
+        "Pin_1": [
+          "1"
+        ],
+        "Pin_2": [
+          "2"
+        ],
+        "Pin_3": [
+          "3"
+        ],
+        "Pin_4": [
+          "4"
+        ],
+        "Pin_5": [
+          "5"
+        ]
+      },
+      "missing_in_fp": [],
+      "extra_in_fp": []
+    },
+    "DNP:PinHeader_1x8_2.54": {
+      "lcsc": "DNP",
+      "source": "generated_ipc_2.54mm",
+      "symbol_name": "PinHeader_1x8_2.54",
+      "footprint_name": "PinHeader_1x8_2.54",
+      "designators": [
+        "J_LA_K",
+        "J_LA_D"
+      ],
+      "kicad_symbol_ref": "knd_lcsc:PinHeader_1x8_2.54",
+      "kicad_footprint_ref": "knd_lcsc:PinHeader_1x8_2.54",
+      "symbol_pin_count": 8,
+      "footprint_pad_count": 8,
+      "unique_footprint_pad_numbers": [
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8"
+      ],
+      "package_dimensions_mm": {
+        "width": 21.32,
+        "height": 3.54
+      },
+      "jlcpcb_cpl_rotation_offset_deg": 0,
+      "jlcpcb_cpl_rotation_note": "DNP (hand-solder / not placed by JLCPCB SMT)",
+      "pin_num_to_name": {
+        "1": "Pin_1",
+        "2": "Pin_2",
+        "3": "Pin_3",
+        "4": "Pin_4",
+        "5": "Pin_5",
+        "6": "Pin_6",
+        "7": "Pin_7",
+        "8": "Pin_8"
+      },
+      "pin_name_to_nums": {
+        "Pin_1": [
+          "1"
+        ],
+        "Pin_2": [
+          "2"
+        ],
+        "Pin_3": [
+          "3"
+        ],
+        "Pin_4": [
+          "4"
+        ],
+        "Pin_5": [
+          "5"
+        ],
+        "Pin_6": [
+          "6"
+        ],
+        "Pin_7": [
+          "7"
+        ],
+        "Pin_8": [
+          "8"
+        ]
+      },
+      "missing_in_fp": [],
+      "extra_in_fp": []
+    },
+    "DNP:TestPoint_1.8mm": {
+      "lcsc": "DNP",
+      "source": "generated_tht_tp",
+      "symbol_name": "TestPoint_1.8mm",
+      "footprint_name": "TestPoint_1.8mm",
+      "designators": [
+        "TP_V33",
+        "TP_KGND",
+        "TP_KIRA",
+        "TP_C33",
+        "TP_CVB",
+        "TP_CGND",
+        "TP_DIRA"
+      ],
+      "kicad_symbol_ref": "knd_lcsc:TestPoint_1.8mm",
+      "kicad_footprint_ref": "knd_lcsc:TestPoint_1.8mm",
+      "symbol_pin_count": 1,
+      "footprint_pad_count": 1,
+      "unique_footprint_pad_numbers": [
+        "1"
+      ],
+      "package_dimensions_mm": {
+        "width": 1.8,
+        "height": 1.8
+      },
+      "jlcpcb_cpl_rotation_offset_deg": 0,
+      "jlcpcb_cpl_rotation_note": "DNP (hand-solder / not placed by JLCPCB SMT)",
+      "pin_num_to_name": {
+        "1": "TP"
+      },
+      "pin_name_to_nums": {
+        "TP": [
+          "1"
+        ]
+      },
+      "missing_in_fp": [],
+      "extra_in_fp": []
+    },
+    "DNP:OLED_FPC_14P_0.7mm": {
+      "lcsc": "DNP",
+      "source": "generated_oled_fpc",
+      "symbol_name": "OLED_FPC_14P_0.7mm",
+      "footprint_name": "OLED_FPC_14P_0.7mm",
+      "designators": [
+        "OLED_FPC"
+      ],
+      "notes": "14 bare ENIG SMD pads on F.Cu + F.Mask only (no F.Paste)",
+      "kicad_symbol_ref": "knd_lcsc:OLED_FPC_14P_0.7mm",
+      "kicad_footprint_ref": "knd_lcsc:OLED_FPC_14P_0.7mm",
+      "symbol_pin_count": 14,
+      "footprint_pad_count": 14,
+      "unique_footprint_pad_numbers": [
+        "1",
+        "10",
+        "11",
+        "12",
+        "13",
+        "14",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "9"
+      ],
+      "package_dimensions_mm": {
+        "width": 10.6,
+        "height": 3.4
+      },
+      "jlcpcb_cpl_rotation_offset_deg": 0,
+      "jlcpcb_cpl_rotation_note": "DNP (hand-solder / not placed by JLCPCB SMT)",
+      "pin_num_to_name": {
+        "1": "FPC_1",
+        "2": "FPC_2",
+        "3": "FPC_3",
+        "4": "FPC_4",
+        "5": "FPC_5",
+        "6": "FPC_6",
+        "7": "FPC_7",
+        "8": "FPC_8",
+        "9": "FPC_9",
+        "10": "FPC_10",
+        "11": "FPC_11",
+        "12": "FPC_12",
+        "13": "FPC_13",
+        "14": "FPC_14"
+      },
+      "pin_name_to_nums": {
+        "FPC_1": [
+          "1"
+        ],
+        "FPC_2": [
+          "2"
+        ],
+        "FPC_3": [
+          "3"
+        ],
+        "FPC_4": [
+          "4"
+        ],
+        "FPC_5": [
+          "5"
+        ],
+        "FPC_6": [
+          "6"
+        ],
+        "FPC_7": [
+          "7"
+        ],
+        "FPC_8": [
+          "8"
+        ],
+        "FPC_9": [
+          "9"
+        ],
+        "FPC_10": [
+          "10"
+        ],
+        "FPC_11": [
+          "11"
+        ],
+        "FPC_12": [
+          "12"
+        ],
+        "FPC_13": [
+          "13"
+        ],
+        "FPC_14": [
+          "14"
+        ]
+      },
+      "missing_in_fp": [],
+      "extra_in_fp": []
+    },
+    "DNP:MountingHole_M3": {
+      "lcsc": "DNP",
+      "source": "generated_npth",
+      "symbol_name": "MountingHole_M3",
+      "footprint_name": "MountingHole_M3",
+      "designators": [
+        "H1",
+        "H2",
+        "H3",
+        "H4",
+        "H5",
+        "H6",
+        "H7",
+        "H8"
+      ],
+      "kicad_symbol_ref": "knd_lcsc:MountingHole_M3",
+      "kicad_footprint_ref": "knd_lcsc:MountingHole_M3",
+      "symbol_pin_count": 0,
+      "footprint_pad_count": 1,
+      "unique_footprint_pad_numbers": [],
+      "package_dimensions_mm": {
+        "width": 3.2,
+        "height": 3.2
+      },
+      "jlcpcb_cpl_rotation_offset_deg": 0,
+      "jlcpcb_cpl_rotation_note": "DNP (hand-solder / not placed by JLCPCB SMT)",
+      "pin_num_to_name": {},
+      "pin_name_to_nums": {},
+      "missing_in_fp": [],
+      "extra_in_fp": []
+    },
+    "DNP:MouseBite_0.55mm": {
+      "lcsc": "DNP",
+      "source": "generated_npth",
+      "symbol_name": "MouseBite_0.55mm",
+      "footprint_name": "MouseBite_0.55mm",
+      "designators": [
+        "MB*"
+      ],
+      "kicad_symbol_ref": "knd_lcsc:MouseBite_0.55mm",
+      "kicad_footprint_ref": "knd_lcsc:MouseBite_0.55mm",
+      "symbol_pin_count": 0,
+      "footprint_pad_count": 1,
+      "unique_footprint_pad_numbers": [],
+      "package_dimensions_mm": {
+        "width": 0.55,
+        "height": 0.55
+      },
+      "jlcpcb_cpl_rotation_offset_deg": 0,
+      "jlcpcb_cpl_rotation_note": "DNP (hand-solder / not placed by JLCPCB SMT)",
+      "pin_num_to_name": {},
+      "pin_name_to_nums": {},
+      "missing_in_fp": [],
+      "extra_in_fp": []
+    }
+  }
+}
