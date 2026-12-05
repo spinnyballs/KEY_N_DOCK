@@ -1,5 +1,8 @@
 # Project Specification: Air-Gapped Pocket Password Vault & Optical Dock
 
+> [!NOTE]
+> **Status & Supersession Note:** This document is preserved intact as the original **Phase 0 baseline specification** (product vision, security invariants, UX, and industrial design intent). Live-verified **Rev 0.3 / Rev A** hardware selections and protections — including `STM32L431CCT6` replacing `STM32U083`, `TPS61099DRVR` replacing `TPS610986`, bare `RP2040`, populated `ATECC608B`, `ETA7014S2G` (`36 V` OVP @ `5.73 V`) + post-OVP `SRV05-4-P-T7` (`±15 kV` ESD) USB-C protection, updated 940 nm IR emitters (`XYC-IR26C-LX4` Key / `VSMY2940GX01` Dock), and the unified `100.0 × 100.0 mm` snap-apart Rev A Dev Board — in [`docs/pin_connections_netlist.md`](./docs/pin_connections_netlist.md), [`docs/hardware_architecture.md`](./docs/hardware_architecture.md), and [`hardware/dev_board/`](./hardware/dev_board/dev_board_guide.md) supersede any older part numbers or preliminary dimensions below.
+
 ![Concept Render: Gloss Gunmetal Unibody Key & Magnetic IR Dock](/home/antigravity/.gemini/jetski/brain/v1/default/jetski_remote_agents_3p_devbox/e70b4317-db2c-4a0a-a617-9fa62b91a311/carkey_vault_gunmetal_1796180018152.jpg)
 
 ## 1. Project Objective

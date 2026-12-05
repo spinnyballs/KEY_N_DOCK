@@ -8,14 +8,30 @@ This document locks down the exact physical components, electrical invariants, p
 
 | Trap / Upgrade | Resolution (Locked — Rev 0.3) | Why |
 | :--- | :--- | :--- |
-| **STM32 stock, TRNG & `VBAT`** | **`STM32L431CCT6`** (`C486681`, `LQFP-48`, `7.0 × 7.0 × 1.4 mm`, 4.5k in stock; alt `UFQFPN-48` `C915967`) | `STM32U083CCU6` was Global Sourcing (qty 1). `STM32L431CCT6` is plentiful in JLCPCB Shenzhen stock (`$2.44`), delivers Cortex-M4 80 MHz, 256 KB Flash (`2 KB` pages), 64 KB SRAM, NIST HW TRNG, dedicated `VBAT`, `USART TXINV/RXINV`, BOR, and **physically has NO USB peripheral** (reinforcing Invariant #1). Constant-time ChaCha20-Poly1305 / AES-256-GCM on 128 B runs in `< 0.1 ms` at 80 MHz. |
+| **STM32 stock, TRNG & `VBAT`** | **`STM32L431CCT6`** (`C486681`, `LQFP-48`, `7.0 × 7.0 × 1.4 mm`, 4.5k in stock; alt `UFQFPN-48` `C915967`) | `STM32U083CCU6` was Global Sourcing (qty 1). `STM32L431CCT6` is plentiful in JLCPCB Shenzhen stock (`$2.44`), delivers Cortex-M4 80 MHz, 256 KB Flash (`2 KB` pages), 64 KB SRAM, NIST HW TRNG, `USART TXINV/RXINV`, BOR, and **physically has NO USB peripheral** (reinforcing Invariant #1). Tie `U1 VBAT` to `VAULT_3V3` so `U11 RV-3028-C7` owns `VBACKUP_RTC` exclusively. Constant-time ChaCha20-Poly1305 / AES-256-GCM on 128 B runs in `< 0.1 ms` at 80 MHz. |
 | **AAA Boost availability** | **`TPS61099DRVR`** (`C2842395`, `WSON-6`, `2.0 × 2.0 × 0.8 mm`) + **`XC6206P332MR-G`** (`C5446`, **Basic `$0`**) | `TPS610986DSER` is not in JLCPCB stock. `TPS61099DRVR` gives `400 nA` Iq, `0.7–5.5 V` VIN, `0.8 A` peak switch (2.3× stronger than `TPS610986`), and automatic PFM/PWM transition (removing the `MODE` GPIO completely). Configured to `3.28 V` using only Basic `0402` resistors (`3× 100 kΩ + 10 kΩ` / `100 kΩ`). |
 | **940 nm IR viewing axis & stock** | **Key (Side-Looking):** `XYC-IR26C-LX4` (`C2693592`, 3.2k) + `VEMT2023SLX01` (`C2843576`, 170)<br>**Dock (Top-View):** `VSMY2940GX01` (`C3202699`, 1.1k) + `VEMT2020X01` (`C129153`, 2.6k) | Vertical Key PCB requires side-looking optics facing down (`-Y`) into the horizontal Dock's top-view baffles. All 4 optical parts are verified in JLCPCB Shenzhen stock. |
 | **`nRF52840` USB `VBUS` vs. 0.0 V idle** | Dedicated **`TPS22919DCKR`** (`C2149796`, 51k) load switch gating USB `5 V VBUS` → `MDBT50Q VBUS` | `nRF52840` native USB PHY requires `4.35–5.5 V` on `VBUS` to enumerate and `GND` when unused. `TPS22919` (`2 nA` off, `24 Ω` Quick Output Discharge) pulls `COMMS_VBUS` and `COMMS_3V3` actively to `0.00 V` whenever idle. |
 | **True 100% Single-Sided Soldering (`B.Cu` Only)** | **All soldered Key components — including `MDBT50Q-1MV2` (`U2`, DNP/hand-reflow) — sit on `B.Cu`.** `F.Cu` has **0 SMT parts**: only the bare `0.96"` OLED glass (`DISP1`) + flat ENIG `OLED_FPC` landing pads. | Eliminates double-sided PCBA surcharges (`$30–60+`) AND leaves `F.Cu` 100% flat so the entire board can sit flush on a hot plate for single-pass reflow OR safe post-PCBA hand-reflow of `MDBT50Q-1MV2` using **low-temperature `138 °C` `Sn42/Bi58` solder paste** (peak `~165–172 °C`, a **45 °C safety margin** below JLCPCB's `217 °C` SAC305 solder — zero bottom SMT parts shift or detach). Net Z-thickness change = **`0.00 mm`** (still `19.70 mm`). |
 | **Zero-ZIF Direct-Solder OLED + Split Snap-Off SWD Tabs** | Flat bare-copper ENIG **`OLED_FPC`** pads on `F.Cu` below the glass; **Split Left-Edge Snap-Off `2.54 mm` SWD Tabs** (`J_SWD_COMMS` + routed moat slot + `J_SWD_VAULT`); explicit **`PAD_BATT+` / `PAD_BATT-`** ENIG pads on `B.Cu`. | Removes the fragile FPC ZIF connector (`0` SMT parts on `F.Cu`), replaces cramped battery-bay pogo pads with standard `2.54 mm` breadboard/ST-Link headers separated by a routed isolation slot (snaps off flush to `22.5 × 52.0 mm` before assembly), and gives stout rear solder pads for the AAA tray wires. |
 | **Hardware Secure Element & Dock MCU Locked** | **`ATECC608B-MAHDA-T`** (`U12`, `C17561150`) **populated** on Key `B.Cu`; **bare `RP2040` + `W25Q64JV` + `12 MHz` `C9002` + USB-C** locked on **`62.0 × 40.0 mm`** Dock PCB. | Populating `U12` enables hardware PIN retry limiting and device-bound secrets from Rev A. Expanding Dock PCB to `62.0 × 40.0 mm` gives clean mechanical clearance around the `CR2032` holder, `Molex` microSD slot, and `15.0 mm` optical baffles while avoiding daughterboard Z-height. |
-| **RTC Hold-Up without specialty supercap** | **`RV-3028-C7`** (`C3019759`, `45 nA` `VBACKUP`) backed by **`4× 22 µF` Basic MLCC** (`C45783`, `$0` fee) | At `45 nA` (`3.1 V → 1.1 V`), `88 µF` low-leakage ceramic delivers **`~65 minutes`** of AAA-swap grace with zero specialty supercap; `RV-3028` `CLKOUT` also eliminates the external `32.768 kHz` crystal. |
+| **RTC Hold-Up without specialty supercap** | **`RV-3028-C7`** (`C3019759`, `45 nA` `VBACKUP`) backed exclusively by **`4× 22 µF` Basic MLCC** (`C_VB1..4`, `C45783`, `$0` fee) | At `45 nA` (`3.1 V → 1.1 V`), `88 µF` low-leakage ceramic delivers **`~65+ minutes`** of AAA-swap grace with zero specialty supercap (provided `U1 VBAT` is tied to `VAULT_3V3`, **not** `VBACKUP_RTC`); `RV-3028` `CLKOUT` also eliminates the external `32.768 kHz` crystal. |
+
+### 1.1 Rev 0.3.1 / Dec 3 Circuit Protection & Schematic Addendum (Locked on Rev A Dev Board)
+
+The following protections and schematic traps were locked during the Dec 3 Rev A Dev Board review (see [`docs/pin_connections_netlist.md`](./pin_connections_netlist.md) and [`hardware/dev_board/dev_board_guide.md`](../hardware/dev_board/dev_board_guide.md)) and **must be back-annotated into the miniature Key (`22.5 × 52.0 mm`) and Dock (`62.0 × 40.0 mm`) PCBs in Phase 3**:
+
+| Area | Locked Protection / Rule (Dec 3 Rev A) | Engineering Rationale |
+| :--- | :--- | :--- |
+| **USB-C `36 V` OVP + ESD (Key `J1` & Dock `J101`)** | **`ETA7014S2G`** (`U15`, `U106`, `C7465500`, `SOT-23-6`) placed **first** on raw `VBUS` (`+ 100 nF 50 V` `C_OVP1`/`C_OVP2`), set via `5.1 kΩ + 2 kΩ` / `2 kΩ` (`R_OVP1A..C`, `R_OVP2A..C`) to **`5.73 V`** trip (`< 0.1 µs`). Wire **`SRV05-4-P-T7`** (`D2`, `D102`, `C85364`, `$0` Preferred, `±15 kV` ESD) Pin 5 (`VDD`) **only** to the protected post-OVP rail (`USB_5V` / `DOCK_5V`). | Survives rogue `9–28 V` GaN/QC chargers and hot-plug voltage ringing safely below `TPS22919` (`6.0 V`) and `nRF52840` (`5.8 V`) abs max; keeping `SRV05-4` post-OVP prevents a `12 V` charger from burning out the `5 V` ESD clamp. |
+| **Exclusive `VBACKUP_RTC` Isolation** | Tie `STM32L431CCT6` (`U1`) **`VBAT` directly to `VAULT_3V3`** — never to `VBACKUP_RTC`. Reserve `C_VB1..4` (`4× 22 µF`, `C45783`) exclusively for `U11 RV-3028-C7` `VBACKUP`. | Preserves `U11`'s `45 nA` draw for **`~65+ min`** of AAA-swap grace instead of draining the hold-up bank through STM32 `VBAT`. |
+| **Load Switch & Ideal-Diode Pin Strapping** | On **`TPS22919DCKR`** (`U7`, `U8`, `C2149796`), tie **`QOD` (Pin 5) directly to `VOUT` (Pin 6)**. On **`LM66100DCKR`** (`U5`, `U6`, `C2869734`), tie **`CE` (Pin 3) to `GND`**. | Floating `QOD` disables `24 Ω` active discharge and breaks the `0.00 V` Comms idle invariant; `CE = GND` enables automatic highest-voltage ideal-diode OR-ing with reverse blocking. |
+| **`TLV3201` Non-Inverted IR Polarity** | On both `U14` (Key) and `U105` (Dock) `TLV3201AIDCKR` (`C130037`): wire **`IN+` (Pin 3) = phototransistor collector (`KEY_IR_ANA`/`DOCK_IR_ANA`)** and **`IN-` (Pin 4) = `VREF` (`1.65 V`, `10 kΩ / 10 kΩ`)**. | IR-OFF idle keeps collector HIGH (`> VREF`) ⇒ comparator outputs **HIGH** (standard non-inverted UART idle); IR-ON pulls collector LOW ⇒ **LOW** (standard UART start bit). |
+| **Anti-Back-Powering GPIOs (`PB10`, `PA3`)** | Configure **`PB10` (`IR_RX_EN_N`) as Open-Drain** (Hi-Z when undocked; `100 kΩ` pull-up on `Q5 AO3401A` gate goes to `IR_PWR`). Configure **`PA3` (`USART2_RX`) as Analog (no internal pull-up)** whenever `IR_RX_PWR = 0 V`. | Prevents STM32 GPIOs from sourcing parasitic current into unpowered `IR_PWR` or `U14 TLV3201` when undocked or during 1-way Backup Export. |
+| **AAA ADC Fault Protection** | Insert **`10 kΩ` series resistor (`R_ADC`, `C25804`)** + `100 nF` (`C_ADC`) between `AAA_VIN` and `U1 PA6` (`ADC1_IN11`). | Limits fault/reverse-polarity current into `PA6` ESD diodes while maintaining accurate pre-flash-write AAA voltage sampling. |
+| **Button Pocket/Dock ESD Limiting** | Insert **`1 kΩ` series resistors (`R_B1..3` on Key, `R_B101/102` on Dock, `C21190`)** between each tactile switch (`+ 100 nF` to `GND`) and MCU GPIO. | Combines RC debouncing with `±15 kV` pocket/dock ESD current limiting at `$0` Basic BOM cost. |
+| **microSD Hot-Plug Decoupling** | Place **`10 µF` (`C_SD1`, `C19702`) + `100 nF` (`C_SD2`, `C14663`)** directly at `J102` (`Molex 503398-1892`) `VDD` (`+ 10 kΩ` pull-ups on `SD_CS` & `SD_MISO`). | Absorbs microSD card insertion inrush spikes so hot-plugging never browns out `DOCK_3V3` / `RP2040`. |
+| **`CR2032` Coin-Cell Fault Resistor** | Insert **`1 kΩ` series resistor (`R_BT1`, `C21190`)** between `BT101 CR2032 +` and `U104 RV-3028-C7 VBACKUP`. | Limits fault current and guards the non-rechargeable lithium coin cell against accidental trickle-charge misconfiguration. |
 
 ---
 
@@ -26,32 +42,35 @@ This document locks down the exact physical components, electrical invariants, p
 ```mermaid
 flowchart LR
   AAA["1x AAA Cell<br/>0.9–1.5 V<br/>(PAD_BATT+ / PAD_BATT-)"] --> BOOST["TPS61099DRVR (C2842395)<br/>3.28 V Auto-PFM/PWM (400 nA Iq)"]
-  BOOST --> OR1["LM66100 #1 (C2869734)<br/>Ideal Diode (150 nA)"]
-  USBC_VBUS["USB-C 5 V VBUS<br/>(CC1/CC2 5.1k Basic)"] --> LDO["XC6206P332MR-G (C5446)<br/>3.3 V Basic LDO (1 uA Iq)"]
-  LDO --> OR2["LM66100 #2 (C2869734)<br/>Ideal Diode (150 nA)"]
+  BOOST --> OR1["LM66100 #1 (C2869734)<br/>Ideal Diode (CE=GND, 150 nA)"]
+  USBC_VBUS["USB-C Raw VBUS<br/>(CC1/CC2 5.1k Basic)"] --> OVP["ETA7014S2G (C7465500)<br/>36 V OVP Cutoff @ 5.73 V"]
+  OVP --> USB5V["USB_5V (≤ 5.73 V)<br/>+ Post-OVP SRV05-4-P-T7 (C85364)"]
+  USB5V --> LDO["XC6206P332MR-G (C5446)<br/>3.3 V Basic LDO (1 uA Iq)"]
+  LDO --> OR2["LM66100 #2 (C2869734)<br/>Ideal Diode (CE=GND, 150 nA)"]
 
   OR1 --> V33["VAULT_3V3<br/>+ 4x22 uF Basic MLCC (88 uF)"]
   OR2 --> V33
 
-  V33 --> MCU["STM32L431CCT6 (C486681)<br/>+ OLED + RV-3028-C7 + ATECC608B (Populated)"]
-  V33 -->|"RV-3028 Internal Charger"| VBAT["VBACKUP 4x22 uF Basic MLCC<br/>(~65 min @ 45 nA)"] --> MCU
+  V33 --> MCU["STM32L431CCT6 (C486681, VBAT=VAULT_3V3)<br/>+ OLED + ATECC608B (Populated)"]
+  V33 --> RTC["RV-3028-C7 (C3019759)"]
+  RTC <-->|"Exclusive VBACKUP (45 nA)"| VBAT["VBACKUP_RTC: 4x22 uF Basic MLCC<br/>(C_VB1..4, ~65+ min)"]
 
-  V33 --> SW_COMMS["TPS22919 #1 (C2149796, QOD 24R)<br/>Controlled by VAULT COMMS_EN"]
-  SW_COMMS --> C33["COMMS_3V3 (0.00 V Idle)<br/>+ 10 uF / 1 uF"] --> NRF["MDBT50Q-1MV2 (B.Cu 138C Reflow)<br/>(nRF52840)"]
+  V33 --> SW_COMMS["TPS22919 #1 (C2149796, QOD=VOUT 24R)<br/>Controlled by VAULT COMMS_EN"]
+  SW_COMMS --> C33["COMMS_3V3 (0.00 V Idle)<br/>+ 1 uF / 100 nF"] --> NRF["MDBT50Q-1MV2 (B.Cu 138C Reflow)<br/>(nRF52840)"]
 
-  USBC_VBUS --> SW_VBUS["TPS22919 #2 (C2149796, QOD 24R)<br/>Controlled by VAULT USB_EN"]
+  USB5V --> SW_VBUS["TPS22919 #2 (C2149796, QOD=VOUT 24R)<br/>Controlled by VAULT USB_EN"]
   SW_VBUS --> CVBUS["COMMS_VBUS (0.00 V Idle)"] --> NRF
 
-  V33 --> HALL_SW["DRV5032 (C140921) Hall Interlock<br/>+ AO3401A P-MOSFET (C15127)"]
+  V33 --> HALL_SW["DRV5032 (C140921) Hall Interlock<br/>+ Q4 AO3401A P-MOSFET (C15127)"]
   HALL_SW --> IRTX["IR_TX: XYC-IR26C-LX4 (C2693592)"]
-  HALL_SW -->|"Vault IR_RX_EN AO3401A"| IRRX["IR_RX: VEMT2023SLX01 (C2843576)<br/>+ TLV3201 Comparator (C130037)"]
+  HALL_SW -->|"Q5 AO3401A (PB10 Open-Drain)"| IRRX["IR_RX: VEMT2023SLX01 (C2843576)<br/>+ TLV3201 (IN+=ANA, IN-=VREF)"]
 ```
 
 **Power Sequencing Rules (Firmware-Enforced):**
-1. **Sleep (Locked):** `COMMS_EN = LOW` (`COMMS_3V3` actively pulled to `0.00 V` through `24 Ω` QOD), `USB_EN = LOW` (`COMMS_VBUS = 0.00 V`, `TS3USB221 OE# = HIGH`), `VAULT_TX = LOW` (GPIO output low behind `SN74LVC1G125` powered from `COMMS_3V3`), `IR_RX_EN = OFF`. `TPS61099DRVR` automatically enters `400 nA` PFM standby (no `MODE` GPIO required).
-2. **Wake (UI Active):** `TPS61099DRVR` transitions automatically from PFM to full-power PWM (`0.8 A` switch current limit) as OLED charge pump, flash write, IR TX, or Comms loads come online. Check AAA voltage via `ADC1_IN11` (`≥ 1050 mV`) and pause OLED before A/B flash writes.
+1. **Sleep (Locked):** `COMMS_EN = LOW` (`COMMS_3V3` actively pulled to `0.00 V` through `24 Ω` QOD with `QOD` tied to `VOUT`), `USB_EN = LOW` (`COMMS_VBUS = 0.00 V`, `TS3USB221 OE# = HIGH`), `VAULT_TX = LOW` (GPIO output low behind `SN74LVC1G125` powered from `COMMS_3V3`), `PB10` (`IR_RX_EN_N`) Open-Drain Hi-Z, and `PA3` (`USART2_RX`) configured as **Analog** (no pull-up) whenever `IR_RX_PWR = 0 V`. `TPS61099DRVR` automatically enters `400 nA` PFM standby (no `MODE` GPIO required).
+2. **Wake (UI Active):** `TPS61099DRVR` transitions automatically from PFM to full-power PWM (`0.8 A` switch current limit) as OLED charge pump, flash write, IR TX, or Comms loads come online. Check AAA voltage via `ADC1_IN11` (`PA6` through `10 kΩ R_ADC`, `≥ 1050 mV`) and pause OLED before A/B flash writes.
 3. **BLE Inject:** Assert `COMMS_EN = HIGH` → wait `250 ms` deterministic boot margin → reconfigure `PA9` (`VAULT_TX`) to `USART1_TX` → transmit framed `CMD_MODE_BLE` / `CMD_TYPE_HID` (`15 ms` inter-packet pacing). On completion/timeout, drive `VAULT_TX = LOW`, wait `5 ms`, de-assert `COMMS_EN = LOW`.
-4. **USB-C Inject:** Only when `VBUS_DETECT` (high-impedance divider to Vault `PA5`) is HIGH and user selects USB mode: `COMMS_EN = HIGH` → wait `100 ms` → `USB_EN = HIGH` (connects `COMMS_VBUS` via `TPS22919 #2` and enables `TS3USB221` `D+/D-` path) → wait `200 ms` → send `CMD_MODE_USB` + `CMD_TYPE_HID`. On finish, disable `USB_EN = LOW` first, then `VAULT_TX = LOW`, then `COMMS_EN = LOW`.
+4. **USB-C Inject:** Only when `VBUS_SENSE` (`100 kΩ / 100 kΩ` divider from post-OVP `USB_5V` to Vault `PA5`) is HIGH and user selects USB mode: `COMMS_EN = HIGH` → wait `100 ms` → `USB_EN = HIGH` (connects `COMMS_VBUS` via `TPS22919 #2` and enables `TS3USB221` `D+/D-` path) → wait `200 ms` → send `CMD_MODE_USB` + `CMD_TYPE_HID`. On finish, disable `USB_EN = LOW` first, then `VAULT_TX = LOW`, then `COMMS_EN = LOW`.
 
 ### 2.2 1-Way Isolation Barrier
 - **Data Diode (`U9`):** `SN74LVC1G125DRYR` (`DFN-6`, `1.0 × 1.5 mm`, `C7598677`), powered strictly from `COMMS_3V3`, `OE#` tied to `GND`. Because `SN74LVC1G125` is `Ioff`-rated, input `A` (`VAULT_TX`) presents Hi-Z with zero clamp diode to `VCC` when `COMMS_3V3 = 0.0 V`. Add a `100 Ω` series resistor on `VAULT_TX` and `100 kΩ` pull-down on `COMMS_RX`. **Zero PCB trace returns from Comms to Vault.**
@@ -126,13 +145,13 @@ Moving `U2` (`MDBT50Q-1MV2`) to `B.Cu` and removing the OLED ZIF gives **100% si
 The Dock PCB (**`62.0 × 40.0 × 1.6 mm`**, 4-layer FR4, 100% Economic single-sided SMT on Top `F.Cu`) sits horizontally beneath the sculpted MJF PA12 cradle floor, expanded from `56 × 38 mm` to provide clean mechanical clearance around the `CR2032` holder, `Molex` push-push microSD, and `Ø7 mm` optical baffles:
 
 - **MCU (Locked Bare RP2040):** Bare **`RP2040`** (`C2040`, `LQFN-56`, `7.0 × 7.0 mm`, 87k in stock) + **`W25Q64JVZEIQ`** (`C571262`, 8 MB 3.3 V QSPI flash, 3.1k in stock) + **`12 MHz` Basic Crystal** (`X322512MSB4SI`, `C9002`, `$0` Basic) + **`2× 27 Ω` USB Series Resistors** (`C25190`, `$0` Preferred). *(Standard Raspberry Pi Pico / XIAO RP2040 is used only for Phase 1 breadboard bring-up, never on the final Dock PCB.)*
-- **RTC:** **`RV-3028-C7`** (`C3019759`, `3.2 × 1.5 × 0.8 mm`, `±1 ppm`, `45 nA`) + **`CR2032-BS-6`** SMD coin cell holder (`C22363833`, 8.8k in stock) → > 10-year UTC timekeeping for offline TOTP & Dead-Man Check-In.
-- **Storage:** **`Molex 503398-1892`** (`C428492`, 2.3k in stock) push-push microSD (`1.28 mm` tall, SPI mode) for storing encrypted `vault.enc` snapshots.
-- **Display & UI:** `0.96"` `128×64` I2C OLED (`DNP / Hand-Solder`, mounted behind slanted front bezel via 4-pin cable `J_DOLED`) + 2× recessed tactile buttons (`PTS810SJM250SMTRLFS`, `C116501`).
+- **RTC:** **`RV-3028-C7`** (`C3019759`, `3.2 × 1.5 × 0.8 mm`, `±1 ppm`, `45 nA`) + **`CR2032-BS-6`** SMD coin cell holder (`C22363833`, 8.8k in stock) through **`1 kΩ` fault-limiting resistor (`R_BT1`, `C21190`)** → > 10-year UTC timekeeping for offline TOTP & Dead-Man Check-In.
+- **Storage:** **`Molex 503398-1892`** (`C428492`, 2.3k in stock) push-push microSD (`1.28 mm` tall, SPI mode) decoupled directly at `VDD` with **`10 µF` (`C_SD1`, `C19702`) + `100 nF` (`C_SD2`, `C14663`)** hot-plug inrush caps for storing encrypted `vault.enc` snapshots.
+- **Display & UI:** `0.96"` `128×64` I2C OLED (`DNP / Hand-Solder`, mounted behind slanted front bezel via 4-pin cable `J_DOLED`) + 2× recessed tactile buttons (`PTS810SJM250SMTRLFS`, `C116501` on miniature Dock; `TS-1187A` `C318884` on Dev Board) with **`1 kΩ` ESD series resistors (`R_B101/102`)** + `100 nF` debounce.
 - **940 nm Optical Transceiver (`15.0 mm` pitch, Top-View):**
   - `IR_TX`: **`VSMY2940GX01`** (`C3202699`, Vishay `±10°` narrow beam, 1.1k in stock) driven by `BSS138` (`C7420339`, Preferred `$0`) from `RP2040 UART0_TX` (inverted in GPIO/UART so LED is OFF when idle).
-  - `IR_RX`: **`VEMT2020X01`** (`C129153`, daylight-filtered `±15°`, 2.6k in stock) + **`TLV3201AIDCKR`** (`C130037`) comparator into `RP2040 UART0_RX`.
-- **USB-C:** `TYPE-C-31-M-12` (`C165948`, `5.1 kΩ` Basic resistors on CC1/CC2) → `AP2112K-3.3TRG1` (`C23380830`) LDO; `D+/D-` through `27 Ω` series resistors to `RP2040` USB (enumerates as Read-Only USB Mass Storage **only** on explicit button press).
+  - `IR_RX`: **`VEMT2020X01`** (`C129153`, daylight-filtered `±15°`, 2.6k in stock) + **`TLV3201AIDCKR`** (`C130037`) comparator wired non-inverted (`IN+ = DOCK_IR_ANA`, `IN- = VREF`) into `RP2040 UART0_RX`.
+- **USB-C & Protection:** `TYPE-C-31-M-12` (`C165948`, `5.1 kΩ` Basic resistors on CC1/CC2) → **`ETA7014S2G`** (`U106`, `C7465500`, `36 V` OVP @ `5.73 V`) → protected `DOCK_5V` feeding **`AP2112K-3.3TRG1`** (`C23380830`) LDO and post-OVP **`SRV05-4-P-T7`** (`D102`, `C85364`, `±15 kV` ESD); `D+/D-` through `27 Ω` series resistors to `RP2040` USB (enumerates as Read-Only USB Mass Storage **only** on explicit button press).
 - **Magnetic Keying:** Two `Ø5 × 2 mm` N52 neodymium disc magnets (`DNP / Mechanical`) on opposite `N / S` polarity flanking the optical baffles inside the cradle floor.
 
 ---
@@ -145,16 +164,16 @@ The Dock PCB (**`62.0 × 40.0 × 1.6 mm`**, 4-layer FR4, 100% Economic single-si
 | :--- | :--- | :--- | :--- |
 | **Vault → Comms 1-Way TX** | `PA9` | `USART1_TX` (or GPIO LOW) | Drives `SN74LVC1G125DRYR` (`C7598677`, `Ioff` buffer). **Must be GPIO LOW whenever `COMMS_EN=0`.** |
 | **940 nm IR TX** | `PA2` | `USART2_TX` (`TXINV=1`) | Drives `BSS138` gate for `XYC-IR26C-LX4` (`C2693592`) (idle = LOW = LED OFF). |
-| **940 nm IR RX** | `PA3` | `USART2_RX` | Output of `TLV3201AIDCKR` comparator (power-gated by Hall + `IR_RX_EN`). |
+| **940 nm IR RX** | `PA3` | `USART2_RX` (**Analog when off**) | Output of `TLV3201AIDCKR` (`IN+ = KEY_IR_ANA`, `IN- = VREF`, non-inverted UART RX); power-gated by Hall + `IR_RX_EN`. **Set `PA3` to Analog (no PU) whenever `IR_RX_PWR = 0 V`.** |
 | **OLED + RTC + SE I2C** | `PB6` / `PB7` | `I2C1_SCL` / `I2C1_SDA` | Shared bus: `SSD1306` (`0x3C`), `RV-3028-C7` (`0x52`), populated `ATECC608B` (`0x60`). |
 | **OLED Reset** | `PB5` | GPIO Out | Hardware reset for bare FPC OLED (routed to `F.Cu` `OLED_FPC` pads). |
-| **Button UP / SELECT / DOWN** | `PA0` / `PA1` / `PA4` | GPIO In (`EXTI`, `WKUP`) | Active-LOW with internal pull-up + 100 nF Basic debounce; `PA0`/`PA1` wake from STOP2. |
-| **Comms Power (`COMMS_EN`)** | `PB1` | GPIO Out (100k Basic PD) | Controls `TPS22919 #1` (`COMMS_3V3`). Hardware default `0.00 V` at reset. |
-| **USB Gate (`USB_EN`)** | `PB2` | GPIO Out (100k Basic PD) | Controls `TPS22919 #2` (`COMMS_VBUS`) and `TS3USB221` (`OE#` inverted via `BSS138`). |
-| **USB VBUS Sense** | `PA5` | GPIO In (`EXTI`) | Reads resistor divider from USB-C `5 V VBUS`. |
-| **AAA Battery ADC** | `PA6` | `ADC1_IN11` | Measures AAA voltage before `TPS61099DRVR` (`0.9–1.5 V`) prior to flash writes. |
-| **Hall Dock Sense** | `PA7` | GPIO In (`EXTI`) | Reads `DRV5032FADBZR` (`C140921`) open-drain output (active-LOW when seated in Dock). |
-| **IR RX Power Gate (`IR_RX_EN`)** | `PB10` | GPIO Out (100k PU to `AO3401A`) | Secondary Vault gate keeping `IR_RX` + `TLV3201` at `0 V` during carry & 1-way Backup Export. |
+| **Button UP / SELECT / DOWN** | `PA0` / `PA1` / `PA4` | GPIO In (`EXTI`, `WKUP`) | Active-LOW with internal pull-up + `100 nF` Basic debounce + **`1 kΩ` ESD series R (`R_B1..3`)**; `PA0`/`PA1` wake from STOP2. |
+| **Comms Power (`COMMS_EN`)** | `PB1` | GPIO Out (100k Basic PD) | Controls `TPS22919 #1` (`COMMS_3V3`, `QOD` tied to `VOUT`). Hardware default `0.00 V` at reset. |
+| **USB Gate (`USB_EN`)** | `PB2` | GPIO Out (100k Basic PD) | Controls `TPS22919 #2` (`COMMS_VBUS`, `QOD` tied to `VOUT`) and `TS3USB221` (`OE#` inverted via `BSS138`). |
+| **USB VBUS Sense** | `PA5` | GPIO In (`EXTI`) | Reads `100 kΩ / 100 kΩ` divider from protected post-OVP **`USB_5V`** (`~2.5 V` when USB-C plugged). |
+| **AAA Battery ADC** | `PA6` | `ADC1_IN11` | Measures `AAA_VIN` (`0.9–1.5 V`) via **`10 kΩ` series `R_ADC` + `100 nF` `C_ADC`** prior to flash writes. |
+| **Hall Dock Sense** | `PA7` | GPIO In (`EXTI`) | Reads `DRV5032FADBZR` (`C140921`) open-drain output (active-LOW when seated in Dock; drives `Q4 AO3401A` gate). |
+| **IR RX Power Gate (`IR_RX_EN_N`)** | `PB10` | **GPIO Out (Open-Drain!)** | Drives `Q5 AO3401A` gate (`100 kΩ` PU to `IR_PWR`). **Must be Open-Drain** (Hi-Z when undocked so `PB10` never back-powers `IR_PWR = 0 V`). |
 | **Vault Status LED** | `PB12` | GPIO Out (PWM/TIM) | Drives `KT-0603R` Basic status LED (`C2286`) via `1 kΩ` Basic resistor. |
 | **32.768 kHz Clock In** | `PC14` | `OSC32_IN` (Bypass) | Optional `CLKOUT` from `RV-3028-C7` (eliminates standalone crystal; `RV-3028` is authoritative RTC). |
 | **SWD Debug (`J_SWD_VAULT`)** | `PA13` / `PA14` / `NRST` | `SWDIO` / `SWCLK` / `NRST` | Routed to lower left-edge snap-off `1×5` `2.54 mm` breakaway tab (`3V3, SWDIO, SWDCLK, NRST, GND`); lock `RDP L1/L2` and snap flush before assembly. |
@@ -174,10 +193,10 @@ The Dock PCB (**`62.0 × 40.0 × 1.6 mm`**, 4-layer FR4, 100% Economic single-si
 
 | Function | `RP2040` GPIO | Peripheral / Mode | Notes |
 | :--- | :--- | :--- | :--- |
-| **940 nm IR TX / RX** | `GPIO0` / `GPIO1` | `UART0_TX` / `UART0_RX` | `9600 8N1`; `GPIO0` inverted via `gpio_set_outover(0, GPIO_OVERRIDE_INVERT)` so LED is OFF when idle. |
-| **OLED + `RV-3028-C7` I2C** | `GPIO4` / `GPIO5` | `I2C0_SDA` / `I2C0_SCL` | `SSD1306` (`0x3C`) via `J_DOLED` + `RV-3028-C7` (`0x52`). |
-| **microSD SPI** | `GPIO10`–`GPIO13` | `SPI1` (`SCK/MOSI/MISO/CS`) | `Molex 503398-1892` + `GPIO14` Card Detect (`CD`). |
-| **Buttons (`Restore` / `USB MSC`)** | `GPIO15` / `GPIO16` | GPIO In (Internal Pull-Up) | Active-LOW recessed tactile buttons (`SW101`/`SW102`). |
-| **Status LED** | `GPIO25` | GPIO Out | Transfer / verify status LED (`LED101`). |
-| **USB Host/PC** | `USB_DM` / `USB_DP` | Native USB 1.1 | `27 Ω` Preferred series resistors (`R104`, `C25190`); Read-Only MSC mode only on explicit button press. |
-| **Clock** | `XIN` / `XOUT` | `12 MHz` Crystal | `X322512MSB4SI` (`Y101`, `C9002`, `$0` Basic) + `12 pF` load caps. |
+| **940 nm IR TX / RX** | `GPIO0` / `GPIO1` | `UART0_TX` / `UART0_RX` | `9600 8N1`; `GPIO0` inverted via `gpio_set_outover(0, GPIO_OVERRIDE_INVERT)` so LED is OFF when idle; `GPIO1` fed by non-inverted `TLV3201` (`IN+ = DOCK_IR_ANA`, `IN- = VREF`). |
+| **OLED + `RV-3028-C7` I2C** | `GPIO4` / `GPIO5` | `I2C0_SDA` / `I2C0_SCL` | `SSD1306` (`0x3C`) via `J_DOLED` + `RV-3028-C7` (`0x52`, `VBACKUP` ← `1 kΩ R_BT1` ← `CR2032 +`). |
+| **microSD SPI** | `GPIO10`–`GPIO13` | `SPI1` (`SCK/MOSI/MISO/CS`) | `Molex 503398-1892` (`VDD` decoupled with `10 µF C_SD1 + 100 nF C_SD2`; `10 kΩ` PU on `SD_CS`/`SD_MISO`) + `GPIO14` Card Detect (`CD`). |
+| **Buttons (`Restore` / `USB MSC`)** | `GPIO15` / `GPIO16` | GPIO In (Internal Pull-Up) | Active-LOW tactile buttons (`SW101`/`SW102` miniature; `SW_RST`/`SW_MSC` Dev Board) via **`1 kΩ` ESD series R (`R_B101/102`)** + `100 nF` debounce. |
+| **Status LED** | `GPIO25` | GPIO Out | Transfer / verify status LED (`LED101` / `LED_D`). |
+| **USB Host/PC** | `USB_DM` / `USB_DP` | Native USB 1.1 | `ETA7014S2G` (`5.73 V` OVP) + post-OVP `SRV05-4-P-T7` (`±15 kV` ESD) + `27 Ω` Preferred series resistors (`R104A/B`, `C25190`); Read-Only MSC mode only on explicit button press. |
+| **Clock** | `XIN` / `XOUT` | `12 MHz` Crystal | `X322512MSB4SI` (`Y101`, `C9002`, `$0` Basic) + `15 pF` (`C1644` Basic on Dev Board; `12 pF` alt) load caps + `1 kΩ` series damping R on `XOUT`. |

@@ -1,5 +1,8 @@
 # Key_N_Dock — Phase 1 Breadboard Proof-of-Concept & Bench Verification Guide
 
+> [!NOTE]
+> **Superseded / Archived Reference:** Phase 1 pivoted from this `$250` solderless breadboard build to the unified **`100.0 × 100.0 mm` snap-apart Rev A Dev Board** (see [`hardware/dev_board/dev_board_guide.md`](../hardware/dev_board/dev_board_guide.md) and [`docs/pin_connections_netlist.md`](./pin_connections_netlist.md)). This guide and [`docs/phase1_breadboard_bom.csv`](./phase1_breadboard_bom.csv) are kept for historical reference only, though the 5 bench verification procedures below remain useful bring-up checklists for the Rev A Dev Board.
+
 Before ordering custom 4-layer Rev 0.3 JLCPCB PCBs and JLC3DP metal/Nylon/SLA enclosures, **Phase 1** validates every high-risk electrical, cryptographic, RF, USB, and 940 nm optical block on two 830-tie breadboards using off-the-shelf dev boards and **exact target silicon** on SMD-to-DIP adapter PCBs.
 
 > **Source BOM:** Every line item, supplier, and cost below maps 1:1 to [phase1_breadboard_bom.csv](file:///c:/Users/spinn/Desktop/Key_N_Dock/docs/phase1_breadboard_bom.csv).

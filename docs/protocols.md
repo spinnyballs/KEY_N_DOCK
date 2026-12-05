@@ -17,7 +17,7 @@ Base address: `0x0800_0000` – `0x0803_FFFF`.
 | **Vault Bank B** | `0x0803_0000 – 0x0803_FFFF` | `96..127` | `64 KB` | Spare A/B mirror bank for atomic copy-on-write page updates + read-back verification before erasing active bank |
 
 ### 1.1 Fixed-Size Encrypted Entry (`128 bytes` per Slot)
-Each slot `S ∈ [0, 495]` is encrypted independently with **AES-256-GCM** (hardware-accelerated on `STM32U083`):
+Each slot `S ∈ [0, 495]` is encrypted independently with **AES-256-GCM** (or **ChaCha20-Poly1305**; constant-time software execution in `< 0.1 ms` at 80 MHz on `STM32L431CCT6` with its NIST HW TRNG):
 - **Nonce (`12 B`):** Generated fresh from STM32 HW TRNG on every write.
 - **AAD (`12 B`):** `[vault_generation: u32][slot_id: u16][record_version: u16][flags: u32]` (prevents slot-swapping or rollback).
 - **Ciphertext (`88 B`):** Fixed-width encrypted payload:
@@ -64,7 +64,7 @@ Physically unidirectional (`STM32 PA9` → `SN74LVC1G125` → `nRF52840 P0.08`).
 
 ## 3. 940 nm Optical IR Protocol (`9600 8N1`, `TXINV = 1`)
 
-Both Key (`VSMB2943SLX01` / `VEMT2023SLX01`) and Dock (`VSMB294008` / `VEMT2020X01`) invert `UART_TX` in hardware so UART idle = `0 V` = **IR LED OFF** (zero idle drain, zero thermal/crosstalk saturation).
+Both Key (`XYC-IR26C-LX4` / `VEMT2023SLX01`) and Dock (`VSMY2940GX01` / `VEMT2020X01`) invert `UART_TX` in hardware so UART idle = `0 V` = **IR LED OFF** (zero idle drain, zero thermal/crosstalk saturation). On the receive side, both `TLV3201` comparators are wired non-inverted (`IN+` = phototransistor collector, `IN-` = `VREF`) so IR-OFF idle outputs HIGH (standard non-inverted UART RX).
 
 ### 3.1 Optical Frame Format
 ```text
