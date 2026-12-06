@@ -874,8 +874,9 @@ def render_svgs_to_pngs() -> None:
 import sys, shutil, subprocess
 from pathlib import Path
 
-layers_dir = Path(r'c:\Users\spinn\Desktop\Key_N_Dock\hardware\dev_board\fab\layers')
-preview_png = Path(r'c:\Users\spinn\Desktop\Key_N_Dock\hardware\dev_board\dev_board_preview.png')
+dev_board_dir = Path(sys.argv[1])
+layers_dir = dev_board_dir / 'fab' / 'layers'
+preview_png = dev_board_dir / 'dev_board_preview.png'
 
 edge_candidates = [
     Path(r'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe'),
@@ -910,7 +911,7 @@ if ac.exists():
     shutil.copy2(ac, preview_png)
     print('Updated:', preview_png.name)
 """
-    res = subprocess.run(["python", "-c", helper_py], capture_output=True, text=True)
+    res = subprocess.run(["python", "-c", helper_py, str(gen.DEV_BOARD_DIR)], capture_output=True, text=True)
     print(res.stdout.strip(), flush=True)
     if res.returncode != 0:
         print("PNG render stderr:", res.stderr[:500], flush=True)

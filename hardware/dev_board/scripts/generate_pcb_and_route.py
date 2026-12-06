@@ -5,8 +5,7 @@ Disjoint-Half Single-Pass Isolation-Safe Autorouter (FreeRouting v2.6.0),
 Pre-Dropped In1.Cu GND Fanout Vias, Zone Filler & JLCPCB Fab/Preview Exporter.
 
 Run with KiCad 10 bundled Python (native pcbnew):
-    "C:\\Users\\spinn\\AppData\\Local\\Programs\\KiCad\\10.0\\bin\\python.exe" -u ^
-        hardware/dev_board/scripts/generate_pcb_and_route.py
+    "<path-to-kicad-10>/bin/python" -u hardware/dev_board/scripts/generate_pcb_and_route.py
 """
 
 from __future__ import annotations
@@ -17,6 +16,7 @@ import json
 import math
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -37,12 +37,15 @@ if str(SCRIPT_DIR) not in sys.path:
 import dev_board_netlist_spec as spec
 import verify_invariants as vi
 
-# Verified workstation tool paths
-KICAD_CLI = Path(r"C:\Users\spinn\AppData\Local\Programs\KiCad\10.0\bin\kicad-cli.exe")
-JAVA_EXE = Path(r"C:\Program Files\Eclipse Adoptium\jre-25.0.5.10002-hotspot\bin\java.exe")
-FREEROUTING_JAR = Path(
-    r"C:\Users\spinn\.gemini\antigravity\brain\283a63d5-2d49-41f3-8758-16d151250678\scratch\tools\freerouting.jar"
+# Tool paths (auto-resolved from environment, KiCad bundled bin, or PATH)
+_KICAD_BIN = Path(sys.executable).resolve().parent
+KICAD_CLI = Path(
+    os.environ.get("KICAD_CLI")
+    or shutil.which("kicad-cli")
+    or str(_KICAD_BIN / ("kicad-cli.exe" if os.name == "nt" else "kicad-cli"))
 )
+JAVA_EXE = Path(os.environ.get("JAVA_EXE") or shutil.which("java") or "java")
+FREEROUTING_JAR = Path(os.environ.get("FREEROUTING_JAR", "freerouting.jar"))
 
 FP_LIB_DIR = DEV_BOARD_DIR / "lib" / "knd_lcsc.pretty"
 PIN_AUDIT_PATH = DEV_BOARD_DIR / "lib" / "pin_audit.json"

@@ -21,7 +21,7 @@ import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
 
-OUT_DIR = Path(r"c:\Users\spinn\Desktop\Key_N_Dock\hardware\dev_board")
+OUT_DIR = Path(__file__).resolve().parent
 BOARD_W = 100.0
 BOARD_H = 100.0
 SEAM_Y0 = 53.0

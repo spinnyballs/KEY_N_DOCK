@@ -24,7 +24,7 @@ import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
 
-REPO = Path(r"c:\Users\spinn\Desktop\Key_N_Dock")
+REPO = Path(__file__).resolve().parents[2]
 HW_DIR = REPO / "hardware"
 KEY_DIR = HW_DIR / "key_pcb"
 DOCK_DIR = HW_DIR / "dock_pcb"

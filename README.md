@@ -6,6 +6,10 @@ All password generation, selection, unlocking, and injection decisions happen ex
 
 - **Repository:** [`spinnyballs/KEY_N_DOCK`](https://github.com/spinnyballs/KEY_N_DOCK)
 - **Live Roadmap & Task Board:** [GitHub Project #2](https://github.com/users/spinnyballs/projects/2) (`gh issue list --repo spinnyballs/KEY_N_DOCK --state all`)
+- **License:** [MIT](LICENSE)
+
+> [!WARNING]
+> **Hardware Status (Rev A — Pre-Fabrication):** The Rev A `100×100 mm` Dev Board schematic, 4-layer routing, ERC/DRC, and JLCPCB Gerbers are complete, but boards have **not** yet been fabricated or smoke-tested on physical silicon. Wait for Phase 1 bench bring-up (`#5`–`#7`) before cloning for personal fabrication.
 
 ---
 
@@ -14,13 +18,13 @@ All password generation, selection, unlocking, and injection decisions happen ex
 | Phase | Issues | Status | Milestone Summary |
 | :--- | :--- | :--- | :--- |
 | **Phase 0 — Architecture & Dev Board Design** | `#1`–`#3` | **Done (Closed)** | Locked Rev 0.3 dual-MCU architecture & JLCPCB BOM, froze wire protocols & C++17 shared headers, and designed the unified `100.0 × 100.0 mm` Rev A Dev Board with Dec 3 circuit protection hardening. |
-| **Phase 1 — Rev A Dev Board Bring-Up** | `#4`–`#7` | **In Progress (`#4`)** | **`#4` In Progress:** EasyEDA Pro schematic capture & 4-layer routing for the Rev A Dev Board. Next: JLCPCB Economic PCBA order + `138 °C` `MDBT50Q-1MV2` hand-reflow (`#5`), bench power/`0.00 V` Comms/OVP audit (`#6`), and snap-seam `940 nm` IR + Hall interlock calibration (`#7`). |
+| **Phase 1 — Rev A Dev Board Bring-Up** | `#4`–`#7` | **In Progress (`#4` Done)** | **`#4` Done:** Self-contained KiCad 10 LCSC schematic (`0` ERC errors), 4-layer `JLC04161H-3313` routing (`0` DRC / `0` unconnected / `0` invariant violations), and 14-file JLCPCB Gerber/BOM/CPL package complete. **Next:** JLCPCB Economic PCBA order + `138 °C` `MDBT50Q-1MV2` hand-reflow (`#5`), bench power/`0.00 V` Comms/OVP audit (`#6`), and snap-seam `940 nm` IR + Hall interlock calibration (`#7`). |
 | **Phase 2 — Core Firmware & Security Audit** | `#8`–`#11` | **Todo** | `STM32L431` Vault C/C++17 (`#8`), `nRF52840` Zephyr Comms (`#9`), `RP2040` Optical Dock C/C++17 (`#10`), and end-to-end invariant & power-loss fault-injection testing (`#11`). |
 | **Phase 3 — Miniature Production PCBs** | `#12`–`#13` | **Todo** | Back-annotate Dev Board findings & Dec 3 protections into the final `22.5 × 52.0 mm` single-sided `B.Cu` Key PCB (`#12`) and `62.0 × 40.0 mm` `F.Cu` Optical Dock PCB (`#13`). |
 | **Phase 4 — Multi-Process Enclosures & Carry Validation** | `#14`–`#16` | **Todo** | Parametric CAD for JLC3DP enclosures (`SLM` metal unibody + `MJF PA12-HP` sled/door + inside-dyed clear `SLA` `940 nm` lens `#14`, Dock cradle `#15`) and full carry/battery/drop validation (`#16`). |
 
 > [!NOTE]
-> **Prototyping Pivot:** Phase 1 pivoted away from a `$250` solderless breadboard (`docs/phase1_breadboard_*`, now archived) to a unified **`100.0 × 100.0 mm` snap-apart Rev A Dev Board** (`hardware/dev_board/`) that places both the Key Dev Half and Dock Dev Half on one **JLCPCB Economic single-sided (`F.Cu`) PCBA** order (`118` SMT parts, `48/48` BOM rows live-verified in JLCPCB Shenzhen stock, `22` unique Extended parts = `$66` combined feeder fees).
+> **Prototyping Pivot:** Phase 1 pivoted away from a `$250` solderless breadboard (`docs/phase1_breadboard_*`, now archived) to a unified **`100.0 × 100.0 mm` snap-apart Rev A Dev Board** (`hardware/dev_board/`) that places both the Key Dev Half and Dock Dev Half on one **JLCPCB Economic single-sided (`F.Cu`) PCBA** order (`150` SMT parts incl. `32` `$0` Basic auxiliary passives, `48/48` BOM rows live-verified in JLCPCB Shenzhen stock, `22` unique Extended parts = `$66` combined feeder fees).
 
 ---
 
