@@ -1224,9 +1224,12 @@ def generate_cpl_csv(board: pcbnew.BOARD, out_path: Path) -> int:
         fp = board.FindFootprintByReference(comp.ref)
         if fp is None:
             raise RuntimeError(f"CPL export: footprint {comp.ref} not found on board")
+        aux = board.GetDesignSettings().GetAuxOrigin()
+        ax, ay = pcbnew.ToMM(aux.x), pcbnew.ToMM(aux.y)
         pos = fp.GetPosition()
-        mx = pcbnew.ToMM(pos.x)
-        my = pcbnew.ToMM(pos.y)
+        mx = pcbnew.ToMM(pos.x) - ax
+        # Negate Y relative to Drill/Place aux origin (bottom-left of board) -> all-positive Y-up [0..100] matching Gerbers & JLCPCB CPL
+        my = -(pcbnew.ToMM(pos.y) - ay)
         kicad_rot = fp.GetOrientationDegrees()
         rot_offset = float(audit_comps.get(comp.audit_key, {}).get("jlcpcb_cpl_rotation_offset_deg", 0.0))
         jlc_rot = (kicad_rot + rot_offset) % 360.0
@@ -1282,6 +1285,7 @@ def export_gerbers_and_drill_zip(pcb_path: Path, zip_path: Path) -> List[str]:
                 gerber_layers,
                 "--no-x2",
                 "--subtract-soldermask",
+                "--use-drill-file-origin",
                 "-o",
                 str(tdir) + os.sep,
                 str(pcb_path),
@@ -1300,6 +1304,8 @@ def export_gerbers_and_drill_zip(pcb_path: Path, zip_path: Path) -> List[str]:
                 "drill",
                 "--format",
                 "excellon",
+                "--drill-origin",
+                "plot",
                 "--excellon-units",
                 "mm",
                 "--generate-map",

@@ -1,6 +1,6 @@
 # Key_N_Dock Rev A — Unified `100 × 100 mm` Snap-Apart Dev Board Guide
 
-This single **`100.0 × 100.0 mm` 4-layer PCB** (`JLC04161H-3313`, `1.6 mm` FR4, ENIG) puts **both** the Pocket Key Dev Half (`100 × 53 mm`) and the Optical Dock Dev Half (`100 × 45 mm`) onto one **JLCPCB Economic Single-Sided (`F.Cu`) PCBA** order — paying bare-PCB, setup, stencil, and shared Extended feeder fees (`RV-3028-C7`, `TLV3201`, `TYPE-C-31-M-12`, `ETA7014S2G`) **only once**.
+This single **`100.0 × 100.0 mm` 4-layer PCB** (`JLC04161H-7628`, `1.6 mm` FR4, **`ENIG`**, **Matte Black** soldermask) puts **both** the Pocket Key Dev Half (`100 × 53 mm`) and the Optical Dock Dev Half (`100 × 45 mm`) onto one **JLCPCB Economic Single-Sided (`F.Cu`) PCBA** order — paying bare-PCB, setup, stencil, and shared Extended feeder fees (`RV-3028-C7`, `TLV3201`, `TYPE-C-31-M-12`, `ETA7014S2G`) **only once**.
 
 ---
 
@@ -8,13 +8,13 @@ This single **`100.0 × 100.0 mm` 4-layer PCB** (`JLC04161H-3313`, `1.6 mm` FR4,
 
 | Metric | Verified Value |
 | :--- | :--- |
-| **Board Envelope & Stackup** | `100.00 × 100.00 mm`, 4-Layer `JLC04161H-3313` (`1.6 mm`, `1 oz` outer / `0.5 oz` inner, ENIG) |
+| **Board Envelope & Stackup** | `100.00 × 100.00 mm`, 4-Layer `JLC04161H-7628` (`1.6 mm`, `1 oz` outer / `0.5 oz` inner, **`ENIG`**, **Matte Black** mask, `0.00 mm` `1:1` LDI soldermask expansion / `0.13 mm` min mask dam) |
 | **Layer Assignment** | `F.Cu` (Primary Signals + 150 SMT Parts) · `In1.Cu` (Solid `GND` + `DOCK_GND` Planes) · `In2.Cu` (Partitioned `VAULT_3V3` / `COMMS_3V3` / `DOCK_3V3` Planes) · `B.Cu` (Secondary Signals, `0` SMT Parts) |
-| **Components** | **`170` total** (`150` populated `F.Cu` SMT + `20` hand-mounted `DNP`), **`43` unique LCSC parts**, **`22` unique Extended (`$66.00` feeder fees)** |
-| **Routing & Vias** | `1,553` routed copper segments (`min 0.130 mm`), `358` through-vias (`0.60 mm` pad / `0.30 mm` drill, `0.150 mm` annular ring), `109/109` nets `100%` routed |
+| **Components** | **`170` total** (`150` populated `F.Cu` SMT + `20` hand-mounted `DNP`), **`43` unique LCSC parts**, **`22` unique Extended (`$66.00` feeder fees)** (`U102` upgraded to `W25Q32JVSSIQ` `C82344`, 4 MB) |
+| **Routing & Vias** | `1,521` routed copper segments (`min 0.130 mm`), `356` through-vias (`0.60 mm` pad / `0.30 mm` drill, `0.150 mm` annular ring; `U3`/`U12` EPs tied to adjacent GND pins, `U101` EP uses `60%` 2×2 segmented `F.Paste`), `109/109` nets `100%` routed |
 | **KiCad 10 ERC / DRC** | **ERC:** `0` errors (`fab/key_n_dock_dev_erc.json`) · **DRC:** `0` errors, `0` unconnected items, `0` schematic parity errors (`fab/key_n_dock_dev_drc.json`) |
-| **Security & RF Invariants** | `0` moat violations (`X = 67..72 mm`), `0` RF antenna keep-out violations (`X = 80.5..92.5, Y = 0..3.8 mm`), `0` snap-seam crossings (`Y = 53..55 mm`), all 7 schematic traps verified |
-| **JLCPCB 4L Economic DFM** | **`FAIL = 0`** (`10 PASS`, `3 WARN`, exact `150/150` BOM ↔ CPL ↔ PCB SMT parity) |
+| **Security & RF Invariants** | `0` moat violations (`X = 67..72 mm`), `0` RF antenna keep-out violations (`X = 80.5..92.5, Y = 0..3.8 mm`), `0` snap-seam crossings (`Y = 53..55 mm`, `R1.0 mm` rounded slots + `0.80 mm` mouse-bite pitch / `0.25 mm` gap), all 7 schematic traps verified |
+| **JLCPCB 4L Economic DFM & Stock** | **`48/48` BOM rows live-verified in stock (`FAIL = 0`)**; **`150/150` BOM ↔ CPL ↔ PCB SMT parity**; `ENIG` mandatory (`U101` `0.20 mm` QFN pads); `1.00 mm` silkscreen height (`0.17 mm` stroke) |
 
 ---
 
@@ -24,10 +24,12 @@ This single **`100.0 × 100.0 mm` 4-layer PCB** (`JLC04161H-3313`, `1.6 mm` FR4,
 - **BOM CSV:** [`dev_bom_jlc.csv`](dev_bom_jlc.csv) (`48` grouped rows, `150` SMT parts, all verified in JLCPCB Shenzhen stock)
 - **CPL (Pick-and-Place) CSV:** [`dev_cpl_jlc.csv`](dev_cpl_jlc.csv) (`150` `Top`-side placements, EasyEDA factory `0°` rotation convention)
 - **PCB Settings on JLCPCB:**
-  - **Layers / Size:** `4` layers, `100.0 × 100.0 mm` (base 4L tier)
-  - **Impedance / Stackup:** `JLC04161H-3313` (`1.6 mm` thickness, `1 oz` outer / `0.5 oz` inner)
-  - **Surface Finish:** **`ENIG`** (recommended for `0.4 mm` RP2040 QFN-56, `0.5 mm` UQFN/DFN/LQFP, and optional bare `OLED_FPC` pads)
-  - **PCBA Tier:** **Economic Single-Sided (Top `F.Cu` only)** — assemble **2 boards** (or 5); request **5 mm breakaway tooling rails** on left/right edges so edge-mounted `J1`/`J101` USB-C and `J102` microSD clear the SMT conveyor.
+  - **Layers / Size:** `4` layers, `100.0 × 100.0 mm` (stays inside JLCPCB's `≤ 100 × 100 mm` promo tier)
+  - **Impedance / Stackup:** **`JLC04161H-7628`** (`1.6 mm` thickness, `1 oz` outer / `0.5 oz` inner — matches our `0.20 mm` USB `D+/D-` traces near `90 Ω`)
+  - **Soldermask Color:** **Matte Black** (absorbs stray `940 nm` IR bounce during optical bench tests; Gerber uses `0.00 mm` `1:1` LDI expansion so all fine-pitch dams exceed `0.13 mm`)
+  - **Surface Finish:** **`ENIG`** (**mandatory** — `U101` RP2040 `0.200 mm` QFN-56 pads disallow `HASL`)
+  - **Via Covering:** **Epoxy Filled & Capped** (belt-and-suspenders on `U101`'s 4 GND thermal vias in pad 57, paired with `60%` 2×2 segmented `F.Paste` windowing)
+  - **PCBA Tier & Rails:** **Economic Single-Sided (Top `F.Cu` only)** — assemble **2 boards** (or 5); enable **JLCPCB `5 mm` Edge Rails (added by JLCPCB)** so edge-mounted `J1`/`J101` USB-C (`1.00 mm`), `J102` microSD (`0.91 mm`), and `BT101` (`1.08 mm`) clear the SMT conveyor.
 
 ### Importing into EasyEDA Pro (Optional Interactive Inspection / Direct JLCPCB Order)
 1. Open **EasyEDA Pro** → `File` → `Import` → `KiCad...`
@@ -53,7 +55,7 @@ This single **`100.0 × 100.0 mm` 4-layer PCB** (`JLC04161H-3313`, `1.6 mm` FR4,
 | **IR Comparator Threshold Tuning** | `R_KTH1` / `R_KTH2` / `R_KLD` (Key)<br>`R_DTH1` / `R_DTH2` / `R_DLD` (Dock) | All `0603` Basic resistors with generous clearance. Measure dark/ambient/pulse voltages on `TP_KIRA` / `TP_DIRA`, then swap one `0603` resistor to center the `TLV3201` threshold for your smoked SLA resin tint. |
 | **USB-C `36 V` OVP & ESD Protection** | `U15`/`U106` (`ETA7014S2G`, `5.73 V` trip)<br>`D2`/`D102` (`SRV05-4-P-T7`, `±15 kV` ESD) | Placed OVP-first on raw `VBUS`, feeding post-OVP `USB_5V`/`DOCK_5V` to `SRV05-4` Pin 5 (`VDD`) — protects both USB-C ports against rogue `9–28 V` GaN/QC chargers and ESD. |
 | **AAA, Button, SD & Coin-Cell Protections** | `J_AAA` (polarized), `R_ADC`+`C_ADC`, `R_B1..3`/`R_B101..102`+`C_SW_*`, `C_SD1/2`, `R_BT1` (`1 kΩ`) | All `$0` Basic `0603` passives: protects `PA6` ADC, pocket/dock tactile switches against ESD/bounce, `RP2040` against microSD hot-plug droop, and `BT101` `CR2032` against accidental trickle charge. |
-| **Snap-Apart Optical Alignment Seam** | `Y = 53.0..55.0 mm` (4 routed slots + 3× `6 mm` mouse-bite bridges) | Test firmware flat on the bench first, then snap the two halves apart with pliers and stand the Key Dev bottom edge (`D1`/`Q1` at `X = 42.5 / 57.5 mm`) upright over the Dock Dev top-view baffles (`Q101`/`D101` at `X = 42.5 / 57.5 mm`) with an N52 magnet to validate vertical 940 nm docking and Hall interlock. |
+| **Snap-Apart Optical Alignment Seam** | `Y = 53.0..55.0 mm` (4 `R1.0 mm` rounded slots + 3× `6 mm` tabs w/ 6× `Ø0.55 mm` mouse-bites @ `0.80 mm` pitch / `0.25 mm` web) | Test firmware flat on the bench first, then snap the two halves apart cleanly and stand the Key Dev bottom edge (`D1`/`Q1` at `X = 42.5 / 57.5 mm`) upright over the Dock Dev top-view baffles (`Q101`/`D101` at `X = 42.5 / 57.5 mm`) with an N52 magnet to validate vertical 940 nm docking and Hall interlock. |
 
 ---
 

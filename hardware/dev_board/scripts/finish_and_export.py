@@ -487,12 +487,30 @@ def _pt_rect_dist(px: float, py: float, r: Tuple[float, float, float, float]) ->
     return math.hypot(px - nx, py - ny)
 
 
+def _board_origin(board: pcbnew.BOARD) -> Tuple[float, float]:
+    """Detect dynamic (ox, oy) origin from Edge.Cuts so page-centered boards work identically."""
+    xs: List[float] = []
+    ys: List[float] = []
+    for d in board.GetDrawings():
+        if board.GetLayerName(d.GetLayer()) == "Edge.Cuts":
+            b = d.GetBoundingBox()
+            # Use exact endpoints for lines/arcs to avoid line-width inflation
+            if hasattr(d, "GetStart") and hasattr(d, "GetEnd"):
+                s, e = d.GetStart(), d.GetEnd()
+                xs.extend((pcbnew.ToMM(s.x), pcbnew.ToMM(e.x)))
+                ys.extend((pcbnew.ToMM(s.y), pcbnew.ToMM(e.y)))
+            else:
+                xs.extend((pcbnew.ToMM(b.GetLeft()), pcbnew.ToMM(b.GetRight())))
+                ys.extend((pcbnew.ToMM(b.GetTop()), pcbnew.ToMM(b.GetBottom())))
+    return (round(min(xs), 3), round(min(ys), 3)) if xs and ys else (0.0, 0.0)
+
+
 def polish_silkscreen_refdes(board: pcbnew.BOARD) -> Dict[str, int]:
     """
     Silkscreen-only refdes placement pass (NEVER moves footprints, pads, tracks, vias, or zones).
-    - Keeps stroke thickness = 0.160 mm (>= 0.155 mm JLCPCB safe) and text height = 0.80 mm (0.80-1.00 mm).
+    - Keeps stroke thickness = 0.170 mm (>= 0.15 mm JLCPCB min) and text height = 1.00 mm (>= 40 mil JLCPCB min).
     - Hides any redundant Value text on F.Silkscreen (moves to F.Fab hidden).
-    - Fixes sub-0.155 mm or seam-clipping footprint silkscreen texts (e.g. Q1 'C'/'E').
+    - Fixes sub-0.17 mm or sub-1.00 mm or seam-clipping footprint silkscreen texts (e.g. Q1 'C'/'E').
     - Places every visible F.Silkscreen Reference cleanly clear of exposed pads/holes, board edges,
       the Y = 53..55 mm snap-apart seam, static silkscreen graphics, and all other refdes texts.
     """
@@ -500,11 +518,13 @@ def polish_silkscreen_refdes(board: pcbnew.BOARD) -> Dict[str, int]:
     L_FAB = pcbnew.F_Fab
     L_MASK = pcbnew.F_Mask
 
-    TEXT_H = 0.80
-    TEXT_W = 0.70
-    TEXT_THICK = 0.160
+    ox, oy = _board_origin(board)
 
-    # 1. Hide any Value text on F.SilkS and fix thin/seam-clipping non-Reference FP_TEXT (e.g. Q1 C/E)
+    TEXT_H = 1.00
+    TEXT_W = 1.00
+    TEXT_THICK = 0.170
+
+    # 1. Hide any Value text on F.SilkS and fix thin/small/seam-clipping non-Reference FP_TEXT (e.g. Q1 C/E)
     fixed_fp_texts = 0
     for fp in board.Footprints():
         val = fp.Value()
@@ -513,21 +533,21 @@ def polish_silkscreen_refdes(board: pcbnew.BOARD) -> Dict[str, int]:
         if val.IsVisible():
             val.SetVisible(False)
 
-        fp_y = pcbnew.ToMM(fp.GetPosition().y)
+        fp_y = pcbnew.ToMM(fp.GetPosition().y) - oy
         for g in fp.GraphicalItems():
             if isinstance(g, pcbnew.PCB_TEXT) and g.GetLayer() == L_SILK:
                 changed = False
-                if pcbnew.ToMM(g.GetTextThickness()) < 0.155:
+                if pcbnew.ToMM(g.GetTextThickness()) < 0.165:
                     g.SetTextThickness(mm(TEXT_THICK))
                     changed = True
-                if pcbnew.ToMM(g.GetTextHeight()) > 0.85:
+                if pcbnew.ToMM(g.GetTextHeight()) < 0.995:
                     g.SetTextHeight(mm(TEXT_H))
                     g.SetTextWidth(mm(TEXT_W))
                     changed = True
                 gp = g.GetPosition()
                 gx, gy = pcbnew.ToMM(gp.x), pcbnew.ToMM(gp.y)
-                if fp_y < 54.0 and gy > 52.10:
-                    g.SetPosition(pt(gx, 52.05))
+                if fp_y < 54.0 and (gy - oy) > 52.10:
+                    g.SetPosition(pt(gx, oy + 52.00))
                     changed = True
                 if changed:
                     fixed_fp_texts += 1
@@ -617,7 +637,7 @@ def polish_silkscreen_refdes(board: pcbnew.BOARD) -> Dict[str, int]:
             "fp": fp,
             "fx": fx,
             "fy": fy,
-            "is_dock": fy > 54.0,
+            "is_dock": (fy - oy) > 54.0,
             "body": fp_bodies[ref_str],
             "dims": {0.0: (w0, h0), 90.0: (w90, h90)},
         })
@@ -628,18 +648,19 @@ def polish_silkscreen_refdes(board: pcbnew.BOARD) -> Dict[str, int]:
     ]
 
     def in_valid_bounds(rect: Tuple[float, float, float, float], cy: float, is_dock: bool) -> bool:
-        x0, y0, x1, y1 = rect
+        x0, y0, x1, y1 = rect[0] - ox, rect[1] - oy, rect[2] - ox, rect[3] - oy
+        cy_rel = cy - oy
         if x0 < 0.9 or x1 > 99.1:
             return False
         if is_dock:
             # Keep completely south of Y = 53..55 mm snap slot (center >= 56.2, top edge >= 55.55)
-            if cy < 56.20 or y0 < 55.55 or y1 > 99.1:
+            if cy_rel < 56.20 or y0 < 55.55 or y1 > 99.1:
                 return False
         else:
             if y0 < 0.9 or y1 > 52.25:
                 return False
             # Avoid BLE antenna RF keep-out tip (X=80.5..92.5, Y=0..3.8)
-            if _rect_overlap(rect, (80.5, 0.0, 92.5, 3.8)):
+            if _rect_overlap((x0, y0, x1, y1), (80.5, 0.0, 92.5, 3.8)):
                 return False
         return True
 
@@ -746,10 +767,10 @@ def polish_silkscreen_refdes(board: pcbnew.BOARD) -> Dict[str, int]:
 
             # Dense grid around the body so tight clusters always have exact clean pockets
             step = grid_step
-            gx0 = max(1.0, bx0 - tw / 2.0 - max_radius)
-            gx1 = min(99.0, bx1 + tw / 2.0 + max_radius)
-            gy0 = max(56.2 if is_dock else 1.0, by0 - th / 2.0 - max_radius)
-            gy1 = min(99.0 if is_dock else 52.2, by1 + th / 2.0 + max_radius)
+            gx0 = max(ox + 1.0, bx0 - tw / 2.0 - max_radius)
+            gx1 = min(ox + 99.0, bx1 + tw / 2.0 + max_radius)
+            gy0 = max(oy + (56.2 if is_dock else 1.0), by0 - th / 2.0 - max_radius)
+            gy1 = min(oy + (99.0 if is_dock else 52.2), by1 + th / 2.0 + max_radius)
             nx = int((gx1 - gx0) / step) + 1
             ny = int((gy1 - gy0) / step) + 1
             for ix in range(nx):
@@ -903,7 +924,10 @@ for svg in sorted(layers_dir.glob('*.svg')):
         str(browser), '--headless=new', '--disable-gpu', '--hide-scrollbars',
         '--window-size=1600,1600', f'--screenshot={png}', html_tmp.as_uri()
     ], check=True, capture_output=True)
-    html_tmp.unlink(missing_ok=True)
+    try:
+        html_tmp.unlink(missing_ok=True)
+    except OSError:
+        pass
     print('Rendered:', png.name)
 
 ac = layers_dir / 'all_copper.png'
@@ -989,12 +1013,13 @@ def main() -> int:
 
     # Verify all copper invariants directly via pcbnew
     print("[5/5] Verifying Moat / RF Keep-Out / Snap-Seam / Single-Sided SMT invariants...", flush=True)
+    ox, oy = _board_origin(board)
     moat_e, rf_e, seam_e, side_e = 0, 0, 0, 0
     for tr in board.GetTracks():
         nn = tr.GetNetname()
         leaf = vi._norm_net_leaf(nn)
         if isinstance(tr, pcbnew.PCB_VIA):
-            vx, vy = pcbnew.ToMM(tr.GetPosition().x), pcbnew.ToMM(tr.GetPosition().y)
+            vx, vy = pcbnew.ToMM(tr.GetPosition().x) - ox, pcbnew.ToMM(tr.GetPosition().y) - oy
             sz = pcbnew.ToMM(tr.GetWidth(L_FCU))
             if vi._is_comms_net(nn) and vi.circle_intersects_rect(vx, vy, sz / 2, 0.0, 0.0, 67.0, 53.0):
                 moat_e += 1
@@ -1003,8 +1028,8 @@ def main() -> int:
             if vi.circle_intersects_rect(vx, vy, sz / 2, 0.0, 53.0, 100.0, 55.0):
                 seam_e += 1
         else:
-            x0, y0 = pcbnew.ToMM(tr.GetStart().x), pcbnew.ToMM(tr.GetStart().y)
-            x1, y1 = pcbnew.ToMM(tr.GetEnd().x), pcbnew.ToMM(tr.GetEnd().y)
+            x0, y0 = pcbnew.ToMM(tr.GetStart().x) - ox, pcbnew.ToMM(tr.GetStart().y) - oy
+            x1, y1 = pcbnew.ToMM(tr.GetEnd().x) - ox, pcbnew.ToMM(tr.GetEnd().y) - oy
             if vi._is_comms_net(nn):
                 if vi.seg_intersects_rect(x0, y0, x1, y1, 0.0, 0.0, 67.0, 53.0):
                     moat_e += 1

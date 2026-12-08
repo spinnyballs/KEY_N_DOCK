@@ -1,7 +1,7 @@
 {
     "$schema": "https://schemas.kicad.org/drc.v1.json",
     "coordinate_units": "mm",
-    "date": "2026-12-06T10:07:07",
+    "date": "2026-12-08T22:24:06",
     "ignored_checks": [
         {
             "description": "Footprint has no courtyard defined",
@@ -37,7 +37,7 @@
         "warning",
         "exclusion"
     ],
-    "kicad_version": "10.0.7",
+    "kicad_version": "10.0.8",
     "schematic_parity": [],
     "source": "key_n_dock_dev.kicad_pcb",
     "unconnected_items": [],
@@ -680,10 +680,10 @@
                 {
                     "description": "Segment on Edge.Cuts",
                     "pos": {
-                        "x": 71.9,
+                        "x": 72.9,
                         "y": 69.9
                     },
-                    "uuid": "f882d879-dff8-413c-884a-5d46a3e3e49a"
+                    "uuid": "b8f2e322-14d9-4306-b5fe-860859203fa3"
                 },
                 {
                     "description": "Arc of Q1 on F.Silkscreen",
@@ -1391,6 +1391,21 @@
             "description": "Silkscreen clipped by solder mask",
             "items": [
                 {
+                    "description": "Reference field of C_U12",
+                    "pos": {
+                        "x": 71.57,
+                        "y": 43.57
+                    },
+                    "uuid": "5a461dfd-de4a-440f-9285-7b170686b3cf"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_over_copper"
+        },
+        {
+            "description": "Silkscreen clipped by solder mask",
+            "items": [
+                {
                     "description": "Circle of C_U12 on F.Silkscreen",
                     "pos": {
                         "x": 64.3,
@@ -1697,21 +1712,6 @@
                         "y": 45.3
                     },
                     "uuid": "8768a5e1-34ff-4043-9195-a247bbe6547a"
-                }
-            ],
-            "severity": "warning",
-            "type": "silk_over_copper"
-        },
-        {
-            "description": "Silkscreen clipped by solder mask",
-            "items": [
-                {
-                    "description": "Circle of U105 on F.Silkscreen",
-                    "pos": {
-                        "x": 60.3,
-                        "y": 96.4
-                    },
-                    "uuid": "bef23b51-021a-4d39-af12-b1c4726543a9"
                 }
             ],
             "severity": "warning",
@@ -2042,21 +2042,6 @@
                         "y": 83.8
                     },
                     "uuid": "0e6cd598-8bad-43f7-99f0-a9341067f3f7"
-                }
-            ],
-            "severity": "warning",
-            "type": "silk_over_copper"
-        },
-        {
-            "description": "Silkscreen clipped by solder mask",
-            "items": [
-                {
-                    "description": "Circle of U14 on F.Silkscreen",
-                    "pos": {
-                        "x": 80.3,
-                        "y": 58.4
-                    },
-                    "uuid": "7bc01815-8e9f-4821-9968-0b3887fbad38"
                 }
             ],
             "severity": "warning",
@@ -2486,12 +2471,12 @@
             "description": "Silkscreen clipped by solder mask",
             "items": [
                 {
-                    "description": "Circle of R_OVP2A on F.Silkscreen",
+                    "description": "Reference field of R_OVP2A",
                     "pos": {
-                        "x": 28.6,
-                        "y": 75.5
+                        "x": 30.75,
+                        "y": 77.55335
                     },
-                    "uuid": "74b23dad-f278-448b-942c-25f4c8f198c7"
+                    "uuid": "d8015958-d693-4047-bb6d-715b0c820698"
                 }
             ],
             "severity": "warning",
@@ -2501,12 +2486,12 @@
             "description": "Silkscreen clipped by solder mask",
             "items": [
                 {
-                    "description": "Circle of U9 on F.Silkscreen",
+                    "description": "Circle of R_OVP2A on F.Silkscreen",
                     "pos": {
-                        "x": 87.65,
-                        "y": 51.9
+                        "x": 28.6,
+                        "y": 75.5
                     },
-                    "uuid": "756f8a47-8a87-4bf9-804b-5e3cd27d0015"
+                    "uuid": "74b23dad-f278-448b-942c-25f4c8f198c7"
                 }
             ],
             "severity": "warning",
@@ -2573,96 +2558,211 @@
             "type": "silk_over_copper"
         },
         {
-            "description": "Front solder mask aperture bridges items with different nets",
+            "description": "Silkscreen clearance",
             "items": [
                 {
-                    "description": "Pad 4 [unconnected-(U10-2D--Pad4)] of U10 on F.Cu",
+                    "description": "Arc of Q1 on F.Silkscreen",
                     "pos": {
-                        "x": 89.15,
-                        "y": 45.54
+                        "x": 76.43,
+                        "y": 68.99
                     },
-                    "uuid": "ef93d82b-96a8-450c-8f3f-1962d5a4147d"
+                    "uuid": "5b0bca00-5b7c-49ce-bd81-623c49888db2"
                 },
                 {
-                    "description": "Pad 5 [GND] of U10 on F.Cu",
+                    "description": "Footprint text of Q1 (C)",
                     "pos": {
-                        "x": 89.26,
-                        "y": 44.9
+                        "x": 74.54,
+                        "y": 68.95
                     },
-                    "uuid": "0b700b1a-4a26-45b7-b085-a9a2cdef2c27"
+                    "uuid": "d5d2321c-b40a-4a02-90be-f06fa8d9a06f"
                 }
             ],
             "severity": "warning",
-            "type": "solder_mask_bridge"
+            "type": "silk_overlap"
         },
         {
-            "description": "Front solder mask aperture bridges items with different nets",
+            "description": "Silkscreen clearance",
             "items": [
                 {
-                    "description": "Pad 5 [GND] of U10 on F.Cu",
+                    "description": "Reference field of C_U12",
                     "pos": {
-                        "x": 89.26,
-                        "y": 44.9
+                        "x": 71.57,
+                        "y": 43.57
                     },
-                    "uuid": "0b700b1a-4a26-45b7-b085-a9a2cdef2c27"
+                    "uuid": "5a461dfd-de4a-440f-9285-7b170686b3cf"
                 },
                 {
-                    "description": "Pad 6 [USB_MUX_OE_N] of U10 on F.Cu",
+                    "description": "Segment of U1 on F.Silkscreen",
                     "pos": {
-                        "x": 89.15,
-                        "y": 44.26
+                        "x": 71.7,
+                        "y": 35.56
                     },
-                    "uuid": "f70790fb-9589-4a3c-9cf3-c617824988b9"
+                    "uuid": "da2fc4b2-8a35-4049-8d75-4ca67b5a6051"
                 }
             ],
             "severity": "warning",
-            "type": "solder_mask_bridge"
+            "type": "silk_overlap"
         },
         {
-            "description": "Front solder mask aperture bridges items with different nets",
+            "description": "Silkscreen clearance",
             "items": [
                 {
-                    "description": "Pad 9 [GND] of U10 on F.Cu",
+                    "description": "Reference field of C101A",
                     "pos": {
-                        "x": 87.65,
-                        "y": 44.26
+                        "x": 38.29,
+                        "y": 81.25
                     },
-                    "uuid": "0d2053bc-ad4f-4505-9171-f3840a9ce367"
+                    "uuid": "0d518ad2-0658-457f-87f1-f3fae83aec0a"
                 },
                 {
-                    "description": "Pad 10 [VAULT_3V3] of U10 on F.Cu",
+                    "description": "Reference field of R_OVP2B",
                     "pos": {
-                        "x": 87.54,
-                        "y": 44.9
+                        "x": 37.37,
+                        "y": 79.6
                     },
-                    "uuid": "7128de0f-0562-4fa5-b174-0dc9c4764468"
+                    "uuid": "9dc2858f-b0bf-42ab-ab86-37ca8433fb3b"
                 }
             ],
             "severity": "warning",
-            "type": "solder_mask_bridge"
+            "type": "silk_overlap"
         },
         {
-            "description": "Front solder mask aperture bridges items with different nets",
+            "description": "Silkscreen clearance",
             "items": [
                 {
-                    "description": "Pad 10 [VAULT_3V3] of U10 on F.Cu",
+                    "description": "Reference field of C101A",
                     "pos": {
-                        "x": 87.54,
-                        "y": 44.9
+                        "x": 38.29,
+                        "y": 81.25
                     },
-                    "uuid": "7128de0f-0562-4fa5-b174-0dc9c4764468"
+                    "uuid": "0d518ad2-0658-457f-87f1-f3fae83aec0a"
                 },
                 {
-                    "description": "Pad 1 [COMMS_USB_DP] of U10 on F.Cu",
+                    "description": "Segment of U102 on F.Silkscreen",
                     "pos": {
-                        "x": 87.65,
-                        "y": 45.54
+                        "x": 39.26,
+                        "y": 81.58
                     },
-                    "uuid": "337940b6-f54c-40a1-a2e6-9b6a618faf74"
+                    "uuid": "e75718be-1b0d-4810-aa7e-81dd5dec64da"
                 }
             ],
             "severity": "warning",
-            "type": "solder_mask_bridge"
+            "type": "silk_overlap"
+        },
+        {
+            "description": "Silkscreen clearance",
+            "items": [
+                {
+                    "description": "Reference field of C101A",
+                    "pos": {
+                        "x": 38.29,
+                        "y": 81.25
+                    },
+                    "uuid": "0d518ad2-0658-457f-87f1-f3fae83aec0a"
+                },
+                {
+                    "description": "Segment of U102 on F.Silkscreen",
+                    "pos": {
+                        "x": 44.54,
+                        "y": 81.58
+                    },
+                    "uuid": "60a6e886-68e6-43ba-a3fb-a9222b2b0f9e"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_overlap"
+        },
+        {
+            "description": "Silkscreen clearance",
+            "items": [
+                {
+                    "description": "Reference field of C101A",
+                    "pos": {
+                        "x": 38.29,
+                        "y": 81.25
+                    },
+                    "uuid": "0d518ad2-0658-457f-87f1-f3fae83aec0a"
+                },
+                {
+                    "description": "Circle of U102 on F.Silkscreen",
+                    "pos": {
+                        "x": 40.0,
+                        "y": 80.82
+                    },
+                    "uuid": "aae31bab-3ae2-49b7-9f28-6e4dfab562bb"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_overlap"
+        },
+        {
+            "description": "Silkscreen clearance",
+            "items": [
+                {
+                    "description": "Segment of C101A on F.Silkscreen",
+                    "pos": {
+                        "x": 33.01,
+                        "y": 78.8
+                    },
+                    "uuid": "327d756c-0ccd-4d7c-af28-05f0af4559ef"
+                },
+                {
+                    "description": "Reference field of R_OVP2A",
+                    "pos": {
+                        "x": 30.75,
+                        "y": 77.55335
+                    },
+                    "uuid": "d8015958-d693-4047-bb6d-715b0c820698"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_overlap"
+        },
+        {
+            "description": "Silkscreen clearance",
+            "items": [
+                {
+                    "description": "Arc of C101A on F.Silkscreen",
+                    "pos": {
+                        "x": 33.32,
+                        "y": 78.0
+                    },
+                    "uuid": "443f7dfd-7f65-42bf-870e-76c6166d8112"
+                },
+                {
+                    "description": "Reference field of R_OVP2A",
+                    "pos": {
+                        "x": 30.75,
+                        "y": 77.55335
+                    },
+                    "uuid": "d8015958-d693-4047-bb6d-715b0c820698"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_overlap"
+        },
+        {
+            "description": "Silkscreen clearance",
+            "items": [
+                {
+                    "description": "Segment of C101A on F.Silkscreen",
+                    "pos": {
+                        "x": 34.12,
+                        "y": 77.69
+                    },
+                    "uuid": "4538cf67-557f-4131-bc61-310982acbd81"
+                },
+                {
+                    "description": "Reference field of R_OVP2A",
+                    "pos": {
+                        "x": 30.75,
+                        "y": 77.55335
+                    },
+                    "uuid": "d8015958-d693-4047-bb6d-715b0c820698"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_overlap"
         }
     ]
 }

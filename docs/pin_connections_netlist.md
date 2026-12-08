@@ -8,7 +8,7 @@ Use this guide directly when wiring the **`100 × 100 mm` Snap-Apart Dev Board**
 > 2. **`LM66100` (`U5`, `U6`):** Tie **`CE` (Pin 3) to `GND`** on both chips so they act as automatic highest-voltage ideal diodes with instant reverse-current blocking.
 > 3. **`MDBT50Q-1MV2` (`U2`):** Tie **both `VDD` (Pin 28) AND `VDDH` (Pin 30)** together to `COMMS_3V3` (Normal 3.3 V mode). Leave `nRF52840` UART TX unconnected.
 > 4. **`STM32L431CCT6` (`U1`):** Pull **`BOOT0` to `GND` via `10 kΩ`**; connect **`VDDA` and `VBAT` to `VAULT_3V3`** (`+ 100 nF` & `1 µF` decoupling). Keep `VBACKUP_RTC` (`C_VB1..4`) **exclusively** for `U11 RV-3028-C7` (`45 nA`) so your AAA-swap grace window stays `~65+ min` instead of draining through STM32 `VBAT`.
-> 5. **`RP2040` (`U101`):** Connect **`VREG_VOUT` (1.1 V) → all `DVDD` pins + `1 µF` + `2× 100 nF`**; connect `USB_DM`/`USB_DP` through **`27 Ω` series resistors (`R104A/B`)**; connect `BOOTSEL` button via **`1 kΩ` to `QSPI_SS` (`C82317` CS#)** so holding it during power-up enters USB UF2 flashing mode.
+> 5. **`RP2040` (`U101`):** Connect **`VREG_VOUT` (1.1 V) → all `DVDD` pins + `1 µF` + `2× 100 nF`**; connect `USB_DM`/`USB_DP` through **`27 Ω` series resistors (`R104A/B`)**; connect `BOOTSEL` button via **`1 kΩ` to `QSPI_SS` (`U102` `W25Q32JVSSIQ` `C82344` CS#)** so holding it during power-up enters USB UF2 flashing mode.
 > 6. **1-Way Isolation Moat (`X = 67..72 mm`) & IR Comparator Polarity:** **ZERO** traces may carry signals from Comms back to Vault. On `U14`/`U105` (`TLV3201`), wire **`IN+` (Pin 3) = phototransistor collector (`KEY_IR_ANA`/`DOCK_IR_ANA`)** and **`IN-` (Pin 4) = `VREF` (`1.65 V`)** so IR-OFF idle outputs **HIGH** (standard non-inverted UART idle) and IR-ON outputs **LOW** (standard UART start bit).
 > 7. **USB-C `36 V` OVP Wiring Order (`U15`/`U106` `ETA7014S2G` + `D2`/`D102` `SRV05-4`):** Put **`ETA7014S2G` FIRST** directly on raw USB-C `VBUS` (`+ 100 nF 50 V` cap at `IN`), and wire **`SRV05-4` Pin 5 (`VDD`) ONLY to the protected post-OVP `5 V` rail (`USB_5V` / `DOCK_5V`)** — never put a `5 V` clamp on raw `VBUS` ahead of the OVP chip or a `12 V` charger will burn it out!
 
@@ -127,7 +127,7 @@ Use this guide directly when wiring the **`100 × 100 mm` Snap-Apart Dev Board**
 | | `VREG_VOUT` (45) → `DVDD` (23, 50) | `DOCK_1V1` (`+ 1 µF` + `2× 100 nF` to `GND`) | Internal 1.1 V core regulator |
 | | `GND` (exposed pad 57) | `GND` (solid thermal vias to L2 GND) | Mandatory for QFN-56 |
 | | `XIN` (20), `XOUT` (21) | `Y101` `12 MHz` Basic (`C9002`) + `C_X1/X2` (`15 pF` → `GND`) + `1 kΩ` series R on `XOUT` | Official RP2040 crystal circuit |
-| | `QSPI_SCLK`, `QSPI_SD0..3`, `QSPI_SS` (56) | `U102` `W25Q16JVSSIQ` (`C82317`) `CLK`, `DI/DO/WP/HOLD`, `CS#` (`+ 10 kΩ` PU to `DOCK_3V3`) | `SW_BOOT` connects `QSPI_SS` via `1 kΩ` to `GND` for UF2 boot |
+| | `QSPI_SCLK`, `QSPI_SD0..3`, `QSPI_SS` (56) | `U102` `W25Q32JVSSIQ` (`C82344`, 4 MB) `CLK`, `DI/DO/WP/HOLD`, `CS#` (`+ 10 kΩ` PU to `DOCK_3V3`) | `SW_BOOT` connects `QSPI_SS` via `1 kΩ` to `GND` for UF2 boot |
 | | `SWCLK` (24), `SWD` (25) | `J_SWD_D` (`1×3`: `SWCLK, GND, SWD`) | Optional Picoprobe SWD |
 
 ### B2. Dock Peripherals, 940 nm Top-View Optics & Storage

@@ -322,7 +322,7 @@ def build_components() -> list[Comp]:
         Comp("C101B", "10uF", "C19702", "Basic", "C_0603", 15.5, 64.5, 1.6, 0.8, kind="cap", section="DOCK"),
 
         Comp("U101", "RP2040", "C2040", "Extended", "LQFN-56_7x7", 23.0, 75.0, 8.0, 8.0, kind="qfn56", section="DOCK", note="Bare RP2040 Dock MCU"),
-        Comp("U102", "W25Q16JVSSIQ", "C82317", "Extended", "SOIC-8", 23.0, 62.5, 6.2, 5.4, kind="soic8", section="DOCK", note="2MB 3.3V QSPI Flash ($0.60)"),
+        Comp("U102", "W25Q32JVSSIQ", "C82344", "Extended", "SOIC-8", 23.0, 62.5, 6.2, 5.4, kind="soic8", section="DOCK", note="4MB 3.3V QSPI Flash"),
         Comp("Y101", "12MHz", "C9002", "Basic", "XTAL_3225", 23.0, 85.0, 3.2, 2.5, kind="xtal", section="DOCK", note="Basic $0 12MHz"),
         Comp("C_X1", "15pF", "C1644", "Basic", "C_0603", 18.5, 85.0, 1.6, 0.8, kind="cap", section="DOCK"),
         Comp("C_X2", "15pF", "C1644", "Basic", "C_0603", 27.5, 85.0, 1.6, 0.8, kind="cap", section="DOCK"),

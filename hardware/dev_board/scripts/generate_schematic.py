@@ -573,7 +573,7 @@ SHEETS: Tuple[SheetSpec, ...] = (
                 pwr_flags=("DOCK_GND", "DOCK_VBUS_RAW", "DOCK_3V3"),
             ),
             BlockSpec(
-                title="4B. Bare RP2040 MCU, 1.1V Core, W25Q16 QSPI Flash, 12MHz XTAL & SWD/LA",
+                title="4B. Bare RP2040 MCU, 1.1V Core, W25Q32 QSPI Flash, 12MHz XTAL & SWD/LA",
                 subtitle="Trap #5: VREG_VOUT -> DVDD_1/2 (DOCK_1V1 + 1uF + 2x100nF) | BOOTSEL via 1k R_BOOTSEL to QSPI_SS_N",
                 refs=(
                     "U101",

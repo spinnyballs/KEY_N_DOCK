@@ -261,7 +261,7 @@ LIB_CATALOG: Dict[str, LibEntry] = {
     "C25190": LibEntry("C25190", "knd_lcsc:0603WAF270JT5E", "knd_lcsc:R0603", 2.780, 1.320),
     "C23380830": LibEntry("C23380830", "knd_lcsc:AP2112K-3.3TRG1_C23380830", "knd_lcsc:SOT-23-5_L2.9-W1.6-P0.95-LS2.8-BR", 3.200, 2.970),
     "C2040": LibEntry("C2040", "knd_lcsc:RP2040", "knd_lcsc:LQFN-56_L7.0-W7.0-P0.4-EP", 7.690, 7.700),
-    "C82317": LibEntry("C82317", "knd_lcsc:W25Q16JVSSIQ", "knd_lcsc:SOIC-8_L5.3-W5.3-P1.27-LS8.0-BL", 5.280, 9.310),
+    "C82344": LibEntry("C82344", "knd_lcsc:W25Q32JVSSIQ", "knd_lcsc:SOIC-8_L5.3-W5.3-P1.27-LS8.0-BL", 5.280, 9.310),
     "C9002": LibEntry("C9002", "knd_lcsc:X322512MSB4SI", "knd_lcsc:CRYSTAL-SMD_4P-L3.2-W2.5-BL", 4.290, 3.590),
     "C1644": LibEntry("C1644", "knd_lcsc:CL10C150JB8NNNC", "knd_lcsc:C0603", 2.780, 1.420),
     "C129153": LibEntry("C129153", "knd_lcsc:VEMT2020X01", "knd_lcsc:LED-SMD_L2.3-W2.3_VEMT2520X01", 5.150, 2.354),
@@ -519,7 +519,7 @@ PINS_AP2112K: Tuple[PinDef, ...] = (
     PinDef("5", "VOUT"),
 )
 
-# Verified LCSC C82317 / Winbond W25Q16JVSSIQ SOIC-8
+# Verified LCSC C82344 / Winbond W25Q32JVSSIQ SOIC-8 (drop-in 4MB upgrade for out-of-stock C82317)
 PINS_W25Q16: Tuple[PinDef, ...] = (
     PinDef("1", "CS#"),
     PinDef("2", "DO_IO1"),
@@ -827,7 +827,7 @@ COMPONENTS: Tuple[ComponentSpec, ...] = (
     _comp("C101A", "10uF", "C19702", "Basic", "C_0603", "cap", "DOCK", "DOCK", 15.5, 61.5, pins=PINS_2P),
     _comp("C101B", "10uF", "C19702", "Basic", "C_0603", "cap", "DOCK", "DOCK", 15.5, 64.5, pins=PINS_2P),
     _comp("U101", "RP2040", "C2040", "Extended", "LQFN-56_7x7", "qfn56", "DOCK", "DOCK", 23.0, 75.0, note="Bare RP2040 Dock MCU", pins=PINS_RP2040_QFN56),
-    _comp("U102", "W25Q16JVSSIQ", "C82317", "Extended", "SOIC-8", "soic8", "DOCK", "DOCK", 23.0, 62.5, note="2MB 3.3V QSPI Flash", pins=PINS_W25Q16),
+    _comp("U102", "W25Q32JVSSIQ", "C82344", "Extended", "SOIC-8", "soic8", "DOCK", "DOCK", 23.0, 62.5, note="4MB 3.3V QSPI Flash", pins=PINS_W25Q16),
     _comp("C_U102", "100nF", "C14663", "Basic", "C_0603", "cap", "DOCK", "DOCK", 28.5, 62.5, aux_c3=True, note="U102 Flash VCC decoupling", pins=PINS_2P),
     _comp("R_QSPI_PU", "10k", "C25804", "Basic", "R_0603", "res", "DOCK", "DOCK", 28.5, 65.0, aux_c3=True, note="QSPI_SS_N 10k PU", pins=PINS_2P),
     _comp("Y101", "12MHz", "C9002", "Basic", "XTAL_3225", "xtal", "DOCK", "DOCK", 23.0, 85.0, note="Basic $0 12MHz", pins=PINS_XTAL4),

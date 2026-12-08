@@ -385,7 +385,7 @@
 			)
 		)
 	)
-	(text "Page 5 (A1) — 63 components:\n  - 4A. Dock USB-C, 36V OVP (5.73V), Post-OVP ESD, 27R Term & 3.3V LDO\n  - 4B. Bare RP2040 MCU, 1.1V Core, W25Q16 QSPI Flash, 12MHz XTAL & SWD/LA\n  - 4C. Dock Top-View 940nm Optical Port (15.00 mm Pitch) & Status LED\n  - 4D. Push-Push microSD (SPI1), RV-3028-C7 RTC + CR2032, OLED & Dock Buttons"
+	(text "Page 5 (A1) — 63 components:\n  - 4A. Dock USB-C, 36V OVP (5.73V), Post-OVP ESD, 27R Term & 3.3V LDO\n  - 4B. Bare RP2040 MCU, 1.1V Core, W25Q32 QSPI Flash, 12MHz XTAL & SWD/LA\n  - 4C. Dock Top-View 940nm Optical Port (15.00 mm Pitch) & Status LED\n  - 4D. Push-Push microSD (SPI1), RV-3028-C7 RTC + CR2032, OLED & Dock Buttons"
 		(exclude_from_sim no)
 		(at 38.1 173.99 0)
 		(effects

@@ -498,6 +498,22 @@ def parse_pcb_geometry(pcb_path: Path) -> Dict[str, Any]:
         tok = str(n_el[1])
         return tok if not tok.isdigit() else net_id_to_name.get(int(tok), "")
 
+    # Detect dynamic board origin (ox, oy) from Edge.Cuts so page-centered KiCad boards work identically
+    ec_xs: List[float] = []
+    ec_ys: List[float] = []
+    for tag in ("gr_line", "gr_rect", "gr_arc"):
+        for g in _find_children(pcb, tag):
+            gl = _find_first(g, "layer")
+            if not gl or len(gl) < 2 or str(gl[1]) != "Edge.Cuts":
+                continue
+            for pt_tag in ("start", "mid", "end"):
+                p = _find_first(g, pt_tag)
+                if p and len(p) >= 3:
+                    ec_xs.append(float(p[1]))
+                    ec_ys.append(float(p[2]))
+    ox = min(ec_xs) if ec_xs else 0.0
+    oy = min(ec_ys) if ec_ys else 0.0
+
     segments: List[Tuple[float, float, float, float, float, str, str]] = []
     for seg in _find_children(pcb, "segment"):
         s = _find_first(seg, "start")
@@ -507,7 +523,7 @@ def parse_pcb_geometry(pcb_path: Path) -> Dict[str, Any]:
         n = _find_first(seg, "net")
         if s and e and l:
             segments.append((
-                float(s[1]), float(s[2]), float(e[1]), float(e[2]),
+                float(s[1]) - ox, float(s[2]) - oy, float(e[1]) - ox, float(e[2]) - oy,
                 float(w[1]) if w and len(w) > 1 else 0.15,
                 str(l[1]),
                 _resolve_net(n),
@@ -525,8 +541,8 @@ def parse_pcb_geometry(pcb_path: Path) -> Dict[str, Any]:
             width = float(w[1]) if w and len(w) > 1 else 0.15
             layer = str(l[1])
             nname = _resolve_net(n)
-            segments.append((float(s[1]), float(s[2]), float(m[1]), float(m[2]), width, layer, nname))
-            segments.append((float(m[1]), float(m[2]), float(e[1]), float(e[2]), width, layer, nname))
+            segments.append((float(s[1]) - ox, float(s[2]) - oy, float(m[1]) - ox, float(m[2]) - oy, width, layer, nname))
+            segments.append((float(m[1]) - ox, float(m[2]) - oy, float(e[1]) - ox, float(e[2]) - oy, width, layer, nname))
 
     vias: List[Tuple[float, float, float, str]] = []
     for via in _find_children(pcb, "via"):
@@ -535,7 +551,7 @@ def parse_pcb_geometry(pcb_path: Path) -> Dict[str, Any]:
         n = _find_first(via, "net")
         if at:
             vias.append((
-                float(at[1]), float(at[2]),
+                float(at[1]) - ox, float(at[2]) - oy,
                 float(sz[1]) if sz and len(sz) > 1 else 0.60,
                 _resolve_net(n),
             ))
@@ -559,7 +575,7 @@ def parse_pcb_geometry(pcb_path: Path) -> Dict[str, Any]:
             layer = str(l_el[1]) if l_el and len(l_el) > 1 else "F.Cu"
             pts_el = _find_first(fp, "pts")
             if pts_el and _is_copper_layer(layer):
-                pts = [(float(p[1]), float(p[2])) for p in _find_children(pts_el, "xy")]
+                pts = [(float(p[1]) - ox, float(p[2]) - oy) for p in _find_children(pts_el, "xy")]
                 if len(pts) >= 3:
                     copper_zone_polys.append((layer, znet, pts))
 

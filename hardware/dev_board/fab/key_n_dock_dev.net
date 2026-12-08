@@ -1,8 +1,8 @@
 (export
 	(version "E")
 	(design
-		(source "C:\\Users\\spinn\\Desktop\\Key_N_Dock\\hardware\\dev_board\\key_n_dock_dev.kicad_sch")
-		(date "2026-12-05T20:54:39")
+		(source "c:\\Users\\spinn\\Desktop\\Key_N_Dock\\hardware\\dev_board\\key_n_dock_dev.kicad_sch")
+		(date "2026-12-08T22:17:15")
 		(tool "Eeschema 10.0.8")
 		(sheet
 			(number "1")
@@ -12413,36 +12413,36 @@
 		)
 		(comp
 			(ref "U102")
-			(value "W25Q16JVSSIQ")
+			(value "W25Q32JVSSIQ")
 			(footprint "knd_lcsc:SOIC-8_L5.3-W5.3-P1.27-LS8.0-BL")
-			(datasheet "https://lcsc.com/product-detail/FLASH_W25Q16JVSSIQ_C82317.html")
-			(description "2MB 3.3V QSPI Flash")
+			(datasheet "https://lcsc.com/product-detail/FLASH_W25Q32JVSSIQ_C82344.html")
+			(description "4MB 3.3V QSPI Flash")
 			(fields
 				(field
-					(name "LCSC") "C82317")
+					(name "LCSC") "C82344")
 				(field
-					(name "LCSC Part") "C82317")
+					(name "LCSC Part") "C82344")
 				(field
 					(name "Tier") "Extended")
 				(field
 					(name "Footprint") "knd_lcsc:SOIC-8_L5.3-W5.3-P1.27-LS8.0-BL")
 				(field
-					(name "Datasheet") "https://lcsc.com/product-detail/FLASH_W25Q16JVSSIQ_C82317.html")
+					(name "Datasheet") "https://lcsc.com/product-detail/FLASH_W25Q32JVSSIQ_C82344.html")
 				(field
-					(name "Description") "2MB 3.3V QSPI Flash")
+					(name "Description") "4MB 3.3V QSPI Flash")
 			)
 			(libsource
 				(lib "knd_lcsc")
-				(part "W25Q16JVSSIQ")
+				(part "W25Q32JVSSIQ")
 				(description "")
 			)
 			(property
 				(name "LCSC")
-				(value "C82317")
+				(value "C82344")
 			)
 			(property
 				(name "LCSC Part")
-				(value "C82317")
+				(value "C82344")
 			)
 			(property
 				(name "Tier")
@@ -16055,30 +16055,30 @@
 		)
 		(libpart
 			(lib "knd_lcsc")
-			(part "W25Q16JVSSIQ")
-			(docs "https://lcsc.com/product-detail/FLASH_W25Q16JVSSIQ_C82317.html")
+			(part "W25Q32JVSSIQ")
+			(docs "https://lcsc.com/product-detail/FLASH_W25Q32JVSSIQ_C82344.html")
 			(fields
 				(field
 					(name "Reference") "U")
 				(field
-					(name "Value") "W25Q16JVSSIQ")
+					(name "Value") "W25Q32JVSSIQ")
 				(field
 					(name "Footprint") "knd_lcsc:SOIC-8_L5.3-W5.3-P1.27-LS8.0-BL")
 				(field
-					(name "Datasheet") "https://lcsc.com/product-detail/FLASH_W25Q16JVSSIQ_C82317.html")
+					(name "Datasheet") "https://lcsc.com/product-detail/FLASH_W25Q32JVSSIQ_C82344.html")
 				(field
 					(name "Description")
 				)
 				(field
 					(name "Manufacturer") "Winbond(华邦)")
 				(field
-					(name "MPN") "W25Q16JVSSIQ")
+					(name "MPN") "W25Q32JVSSIQ")
 				(field
-					(name "LCSC Part") "C82317")
+					(name "LCSC Part") "C82344")
 				(field
-					(name "LCSC") "C82317")
+					(name "LCSC") "C82344")
 				(field
-					(name "BOM_Comment") "W25Q16JVSSIQ")
+					(name "BOM_Comment") "W25Q32JVSSIQ")
 			)
 			(pins
 				(pin
@@ -16292,7 +16292,7 @@
 		(net
 			(code "2")
 			(name "AAA_VIN")
-			(class "POWER")
+			(class "Boost,Default")
 			(node
 				(ref "C_BIN")
 				(pin "1")
@@ -16333,7 +16333,7 @@
 		(net
 			(code "3")
 			(name "BOOST_3V3")
-			(class "POWER")
+			(class "Boost,Default")
 			(node
 				(ref "C_BOUT")
 				(pin "1")
@@ -16436,7 +16436,7 @@
 		(net
 			(code "8")
 			(name "BOOST_SW")
-			(class "BOOST_SW")
+			(class "Boost,Default")
 			(node
 				(ref "L1")
 				(pin "2")
@@ -16561,7 +16561,7 @@
 		(net
 			(code "15")
 			(name "COMMS_3V3")
-			(class "POWER")
+			(class "Default")
 			(node
 				(ref "C_C1")
 				(pin "1")
@@ -16638,7 +16638,7 @@
 		(net
 			(code "16")
 			(name "COMMS_3V3_PRE")
-			(class "POWER")
+			(class "Default")
 			(node
 				(ref "JP_COMMS")
 				(pin "1")
@@ -16759,7 +16759,7 @@
 		(net
 			(code "21")
 			(name "COMMS_USB_DM")
-			(class "USB_DIFF_90")
+			(class "Default")
 			(node
 				(ref "U10")
 				(pin "2")
@@ -16776,7 +16776,7 @@
 		(net
 			(code "22")
 			(name "COMMS_USB_DP")
-			(class "USB_DIFF_90")
+			(class "Default")
 			(node
 				(ref "U10")
 				(pin "1")
@@ -16793,7 +16793,7 @@
 		(net
 			(code "23")
 			(name "COMMS_VBUS")
-			(class "POWER")
+			(class "Power,Default")
 			(node
 				(ref "J_LA_C")
 				(pin "2")
@@ -16828,7 +16828,7 @@
 		(net
 			(code "24")
 			(name "CR2032_POS")
-			(class "POWER")
+			(class "Default")
 			(node
 				(ref "BT101")
 				(pin "1")
@@ -16896,7 +16896,7 @@
 		(net
 			(code "28")
 			(name "DOCK_1V1")
-			(class "POWER")
+			(class "Default")
 			(node
 				(ref "C_1V1")
 				(pin "1")
@@ -16937,7 +16937,7 @@
 		(net
 			(code "29")
 			(name "DOCK_3V3")
-			(class "POWER")
+			(class "Power,Default")
 			(node
 				(ref "C101B")
 				(pin "1")
@@ -17152,7 +17152,7 @@
 		(net
 			(code "30")
 			(name "DOCK_5V")
-			(class "POWER")
+			(class "Power,Default")
 			(node
 				(ref "C101A")
 				(pin "1")
@@ -17187,7 +17187,7 @@
 		(net
 			(code "31")
 			(name "DOCK_GND")
-			(class "POWER")
+			(class "Default")
 			(node
 				(ref "BT101")
 				(pin "2")
@@ -17762,7 +17762,7 @@
 		(net
 			(code "44")
 			(name "DOCK_USB_DM")
-			(class "USB_DIFF_90")
+			(class "Default")
 			(node
 				(ref "D102")
 				(pin "3")
@@ -17791,7 +17791,7 @@
 		(net
 			(code "45")
 			(name "DOCK_USB_DP")
-			(class "USB_DIFF_90")
+			(class "Default")
 			(node
 				(ref "D102")
 				(pin "1")
@@ -17820,7 +17820,7 @@
 		(net
 			(code "46")
 			(name "DOCK_VBACKUP")
-			(class "POWER")
+			(class "Power,Default")
 			(node
 				(ref "R_BT1")
 				(pin "2")
@@ -17837,7 +17837,7 @@
 		(net
 			(code "47")
 			(name "DOCK_VBUS_RAW")
-			(class "POWER")
+			(class "Power,Default")
 			(node
 				(ref "C_OVP2")
 				(pin "1")
@@ -17982,7 +17982,7 @@
 		(net
 			(code "52")
 			(name "GND")
-			(class "POWER")
+			(class "Default")
 			(node
 				(ref "C_ADC")
 				(pin "2")
@@ -18574,7 +18574,7 @@
 		(net
 			(code "54")
 			(name "IR_PWR")
-			(class "POWER")
+			(class "Power,Default")
 			(node
 				(ref "Q4")
 				(pin "3")
@@ -18626,7 +18626,7 @@
 		(net
 			(code "56")
 			(name "IR_RX_PWR")
-			(class "POWER")
+			(class "Default")
 			(node
 				(ref "C_U14")
 				(pin "1")
@@ -19075,7 +19075,7 @@
 		(net
 			(code "75")
 			(name "RP_USB_DM")
-			(class "USB_DIFF_90")
+			(class "Default")
 			(node
 				(ref "R104A")
 				(pin "2")
@@ -19092,7 +19092,7 @@
 		(net
 			(code "76")
 			(name "RP_USB_DP")
-			(class "USB_DIFF_90")
+			(class "Default")
 			(node
 				(ref "R104B")
 				(pin "2")
@@ -19109,7 +19109,7 @@
 		(net
 			(code "77")
 			(name "RP_XOUT")
-			(class "XTAL_12M")
+			(class "Default")
 			(node
 				(ref "R_XOUT")
 				(pin "1")
@@ -19409,7 +19409,7 @@
 		(net
 			(code "89")
 			(name "USB_5V")
-			(class "POWER")
+			(class "Default")
 			(node
 				(ref "C_LDO_IN")
 				(pin "1")
@@ -19450,7 +19450,7 @@
 		(net
 			(code "90")
 			(name "USB_CONN_DM")
-			(class "USB_DIFF_90")
+			(class "Default")
 			(node
 				(ref "D2")
 				(pin "3")
@@ -19479,7 +19479,7 @@
 		(net
 			(code "91")
 			(name "USB_CONN_DP")
-			(class "USB_DIFF_90")
+			(class "Default")
 			(node
 				(ref "D2")
 				(pin "1")
@@ -19543,7 +19543,7 @@
 		(net
 			(code "93")
 			(name "USB_LDO_3V3")
-			(class "POWER")
+			(class "Power,Default")
 			(node
 				(ref "C_LDO1")
 				(pin "1")
@@ -19589,7 +19589,7 @@
 		(net
 			(code "95")
 			(name "USB_VBUS_RAW")
-			(class "POWER")
+			(class "Power,Default")
 			(node
 				(ref "C_OVP1")
 				(pin "1")
@@ -19636,7 +19636,7 @@
 		(net
 			(code "96")
 			(name "VAULT_3V3")
-			(class "POWER")
+			(class "Power,Default")
 			(node
 				(ref "C_H1")
 				(pin "1")
@@ -19839,7 +19839,7 @@
 		(net
 			(code "97")
 			(name "VAULT_3V3_PRE")
-			(class "POWER")
+			(class "Power,Default")
 			(node
 				(ref "JP_VAULT")
 				(pin "1")
@@ -19982,7 +19982,7 @@
 		(net
 			(code "104")
 			(name "VBACKUP_RTC")
-			(class "POWER")
+			(class "Default")
 			(node
 				(ref "C_VB1")
 				(pin "1")
@@ -20074,7 +20074,7 @@
 		(net
 			(code "108")
 			(name "XTAL_XIN")
-			(class "XTAL_12M")
+			(class "Default")
 			(node
 				(ref "C_X1")
 				(pin "1")
@@ -20097,7 +20097,7 @@
 		(net
 			(code "109")
 			(name "XTAL_XOUT")
-			(class "XTAL_12M")
+			(class "Default")
 			(node
 				(ref "C_X2")
 				(pin "1")

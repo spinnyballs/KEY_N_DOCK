@@ -14548,7 +14548,7 @@
 		)
 		(embedded_fonts no)
 	)
-	(symbol "W25Q16JVSSIQ"
+	(symbol "W25Q32JVSSIQ"
 		(exclude_from_sim no)
 		(in_bom yes)
 		(on_board yes)
@@ -14564,7 +14564,7 @@
 				)
 			)
 		)
-		(property "Value" "W25Q16JVSSIQ"
+		(property "Value" "W25Q32JVSSIQ"
 			(at 0 -8.89 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -14585,7 +14585,7 @@
 				)
 			)
 		)
-		(property "Datasheet" "https://lcsc.com/product-detail/FLASH_W25Q16JVSSIQ_C82317.html"
+		(property "Datasheet" "https://lcsc.com/product-detail/FLASH_W25Q32JVSSIQ_C82344.html"
 			(at 0 -13.97 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -14618,7 +14618,7 @@
 				)
 			)
 		)
-		(property "MPN" "W25Q16JVSSIQ"
+		(property "MPN" "W25Q32JVSSIQ"
 			(at 0 -19.05 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -14629,7 +14629,7 @@
 				)
 			)
 		)
-		(property "LCSC Part" "C82317"
+		(property "LCSC Part" "C82344"
 			(at 0 -21.59 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -14640,7 +14640,7 @@
 				)
 			)
 		)
-		(property "LCSC" "C82317"
+		(property "LCSC" "C82344"
 			(at 0 -26.67 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -14651,7 +14651,7 @@
 				)
 			)
 		)
-		(property "BOM_Comment" "W25Q16JVSSIQ"
+		(property "BOM_Comment" "W25Q32JVSSIQ"
 			(at 0 -29.21 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -14673,7 +14673,7 @@
 				)
 			)
 		)
-		(symbol "W25Q16JVSSIQ_0_1"
+		(symbol "W25Q32JVSSIQ_0_1"
 			(rectangle
 				(start -10.16 6.86)
 				(end 10.16 -6.86)
