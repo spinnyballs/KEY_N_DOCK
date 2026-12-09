@@ -1,0 +1,68 @@
+#pragma once
+// U1 STM32L431CCT6 pin map for the Rev A Dev Board.
+// Source: docs/pin_connections_netlist.md §A3 (authoritative Rev A truth), cross-
+// checked against the global labels in hardware/dev_board/key_vault_optics.kicad_sch.
+//
+// NOTE: docs/hardware_architecture.md §5.1 also lists PB5 = OLED reset. Rev A has
+// no OLED reset net (no label in the schematic, not in the netlist), so it is not
+// mapped here. The SSD1306 module on J_KOLED resets itself at power-on.
+
+#include "knd/vault/hal.hpp"
+
+namespace knd::board {
+
+using hal::PinId;
+using hal::Port;
+
+// --- 1-way Vault -> Comms link (security invariants 1 & 2)
+inline constexpr PinId kVaultTx      {Port::A, 9};   // USART1_TX (AF7) -> 100R -> U9 A; GPIO LOW when COMMS_EN=0
+inline constexpr PinId kCommsEn      {Port::B, 1};   // U7 ON (COMMS_3V3), 100k PD
+inline constexpr PinId kUsbEn        {Port::B, 2};   // U8 ON (COMMS_VBUS) + Q3 -> U10 OE#, 100k PD
+inline constexpr PinId kVbusSense    {Port::A, 5};   // 100k/100k divider from post-OVP USB_5V
+
+// --- Power
+inline constexpr PinId kAaaAdc       {Port::A, 6};   // ADC1_IN11 via 10k R_ADC + 100n; >= 1050 mV before flash writes
+
+// --- Buttons (active LOW, internal pull-up, 1k ESD series + 100n)
+inline constexpr PinId kBtnUp        {Port::A, 0};   // WKUP1
+inline constexpr PinId kBtnSel       {Port::A, 1};   // (STOP2 wake via EXTI)
+inline constexpr PinId kBtnDn        {Port::A, 4};
+
+// --- Trusted I2C1 bus: SSD1306 0x3C, RV-3028-C7 0x52, ATECC608B 0x60
+inline constexpr PinId kI2cScl       {Port::B, 6};   // I2C1_SCL (AF4), 4.7k PU
+inline constexpr PinId kI2cSda       {Port::B, 7};   // I2C1_SDA (AF4), 4.7k PU
+
+// --- Clock / status
+inline constexpr PinId kRtcClkout    {Port::C, 14};  // OSC32_IN bypass from RV-3028 CLKOUT (optional)
+inline constexpr PinId kVaultLedN    {Port::B, 12};  // active-LOW status LED
+
+// --- Dock / optical (security invariant 5)
+inline constexpr PinId kHallDockN    {Port::A, 7};   // DRV5032 OUT, LOW when seated on Dock (also gates Q4 -> IR_PWR)
+inline constexpr PinId kIrRxEnN      {Port::B, 10};  // Q5 gate; MUST be open-drain (never drive HIGH)
+inline constexpr PinId kIrTx         {Port::A, 2};   // USART2_TX (AF7), TXINV=1 -> idle LOW = LED off
+inline constexpr PinId kIrRx         {Port::A, 3};   // USART2_RX (AF7); MUST be Analog when IR_RX_PWR = 0 V
+
+// --- Debug
+inline constexpr PinId kSwdio        {Port::A, 13};
+inline constexpr PinId kSwclk        {Port::A, 14};
+
+// Alternate-function numbers (STM32L431 datasheet DS11453 Table 17).
+inline constexpr std::uint8_t kAfUsart1 = 7U;
+inline constexpr std::uint8_t kAfUsart2 = 7U;
+inline constexpr std::uint8_t kAfI2c1   = 4U;
+
+// Applies the safe power-on pin state. Called first thing after reset, before
+// any peripheral is enabled. Order matters:
+//   1. PA9 GPIO LOW before anything can raise COMMS_EN (invariant 2).
+//   2. COMMS_EN / USB_EN driven LOW (the 100k pull-downs already hold them low).
+//   3. PB10 open-drain released (Hi-Z) so it can never back-power IR_PWR.
+//   4. PA3 Analog because IR_RX_PWR is 0 V until docked AND IR_RX_EN_N is pulled low.
+void apply_safe_pin_state(hal::IGpio& gpio) noexcept;
+
+// Enable / disable the Key's IR receiver (Restore and Check-in flows only).
+// Enabling requires HALL_DOCK_N == LOW (docked) or it returns false.
+// Disable puts PA3 back to Analog BEFORE releasing PB10.
+[[nodiscard]] bool ir_rx_enable(hal::IGpio& gpio) noexcept;
+void ir_rx_disable(hal::IGpio& gpio) noexcept;
+
+}  // namespace knd::board

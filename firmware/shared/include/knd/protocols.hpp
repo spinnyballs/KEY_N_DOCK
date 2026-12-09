@@ -36,7 +36,7 @@ struct PairPayload {
 inline constexpr std::uint16_t crc16_ccitt(const std::uint8_t* data, std::size_t len) noexcept {
   std::uint16_t crc = 0xFFFFU;
   for (std::size_t i = 0; i < len; ++i) {
-    crc ^= static_cast<std::uint16_t>(data[i]) << 8U;
+    crc = static_cast<std::uint16_t>(crc ^ (static_cast<std::uint16_t>(data[i]) << 8U));
     for (int bit = 0; bit < 8; ++bit) {
       crc = (crc & 0x8000U) ? static_cast<std::uint16_t>((crc << 1U) ^ 0x1021U)
                             : static_cast<std::uint16_t>(crc << 1U);
