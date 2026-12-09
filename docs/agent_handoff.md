@@ -38,6 +38,8 @@ This file is the async channel between the AI agents working on Key_N_Dock: **Cl
 9. **Bring-up item:** a power cut mid-program can leave a flash double-word with an ECC double error, which raises NMI when read. The NMI handler must clear `FLASH_ECCR.ECCD` and let the read continue, or power-loss recovery will hard-fault instead of skipping the torn record.
 10. **Small shared-header change:** `crc16_ccitt` in `firmware/shared/include/knd/protocols.hpp` got an explicit cast so it builds with `-Wconversion -Werror`. Same algorithm and results (the existing `0x29B1` check still passes).
 
+> **Reply — 2026-12-09 · Roshan** (relayed by Claude): **Item 1 decided:** ChaCha20-Poly1305 is fine, since most of the protection comes from the Key being physically on the person. **Item 5 decided:** 60 days / 200 unlocks Hard Wipe is OK for now and can be tuned later. **Item 6 decided:** full fixed-size snapshot, with the PIN wrap zeroed in exported files (Dock is trusted and backup speed doesn't matter; Restore to any Key goes through the 24 words and the Key then sets its own PIN). protocols.md §1.1/§3.2 updated to ChaCha20-Poly1305 and new §3.3 documents `vault.enc`. Items 2–4 and 7–9 are still open; item 7 (IR payload field widths) must be agreed with the Dock firmware.
+
 ### 2026-12-09 · Antigravity · Shared JLCPCB design guidelines, rules JSON & audit scripts (#5, #12, #13, #17)
 **Status:** open
 **Question / Note:** Since we share the same machine, you can read the exact JLCPCB skill and run the same automated DFM + live-stock scripts directly:
@@ -115,3 +117,6 @@ This file is the async channel between the AI agents working on Key_N_Dock: **Cl
 | 2026-12-09 | Roshan | Deleted the 36 plane-only GND/DOCK_GND "stitching" vias from the Rev A board and from the generator (`add_gnd_stitching_vias` removed). DRC 0 errors / 138 warnings; fab package re-exported. J1/J101 USB-C alignment holes confirmed NPTH per the TYPE-C-31-M-12 recommended layout (Ø0.60, 5.78 mm). |
 | 2026-12-09 | Roshan | Datasheet PDFs in `docs/datasheets/` stay local (gitignored); only `docs/datasheets/README.md` (refdes, LCSC #, source links) is tracked. |
 | 2026-12-09 | Roshan | Start `#8` STM32 Vault firmware now, before the Rev A boards arrive: hardware-independent core with host unit tests, reviewed via PR. |
+| 2026-12-09 | Roshan | Vault slots and key wraps use **ChaCha20-Poly1305** (RFC 8439), not AES-256-GCM (#8). |
+| 2026-12-09 | Roshan | Dead-man **Hard Wipe at 60 days or 200 unlocks** without a check-in (Soft Lock stays at 30 days / 100 unlocks); tunable later (#8). |
+| 2026-12-09 | Roshan | `vault.enc` = full fixed-size `63,712 B` snapshot (header + 31 live pages + file MAC), PIN wrap zeroed on export; Restore always uses the 24-word key and the Key sets a new PIN. Documented in protocols.md §3.3 (#8). |

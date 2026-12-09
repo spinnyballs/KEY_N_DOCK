@@ -3,7 +3,8 @@
 //
 // PROPOSED FORMAT (protocols.md only says "vault.enc"; open question in
 // docs/agent_handoff.md):
-//   [0, 192)            newest HeaderRecord (key block incl. backup_wrap)
+//   [0, 192)            newest HeaderRecord, pin_wrap zeroed (CRC recomputed);
+//                       backup_wrap kept
 //   [192, 192+31*2048)  live data pages 1..31 in logical order (496 slots)
 //   [.., +32)           file MAC = HMAC-SHA256(K_file, all preceding bytes)
 //   K_file = HMAC-SHA256(MVK, "KND-BACKUP-FILE-v1")
@@ -43,6 +44,7 @@ class VaultImage {
   void read_body(std::uint32_t offset, std::uint8_t* out, std::size_t len) noexcept;
   VaultStore& store_;
   hal::IFlash& flash_;
+  HeaderRecord export_hdr_{};
   std::uint8_t mac_[32] = {};
   bool ready_ = false;
 };
