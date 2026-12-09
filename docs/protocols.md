@@ -17,7 +17,7 @@ Base address: `0x0800_0000` – `0x0803_FFFF`.
 | **Vault Bank B** | `0x0803_0000 – 0x0803_FFFF` | `96..127` | `64 KB` | Spare A/B mirror bank for atomic copy-on-write page updates + read-back verification before erasing active bank |
 
 ### 1.1 Fixed-Size Encrypted Entry (`128 bytes` per Slot)
-Each slot `S ∈ [0, 495]` is encrypted independently with **AES-256-GCM** (or **ChaCha20-Poly1305**; constant-time software execution in `< 0.1 ms` at 80 MHz on `STM32L431CCT6` with its NIST HW TRNG):
+Each slot `S ∈ [0, 495]` is encrypted independently with **ChaCha20-Poly1305** (RFC 8439; chosen over AES-256-GCM on 2026-12-09 because it is constant-time in software and the `STM32L431CCT6` has no AES block; nonces from its NIST HW TRNG):
 - **Nonce (`12 B`):** Generated fresh from STM32 HW TRNG on every write.
 - **AAD (`12 B`):** `[vault_generation: u32][slot_id: u16][record_version: u16][flags: u32]` (prevents slot-swapping or rollback).
 - **Ciphertext (`88 B`):** Fixed-width encrypted payload:
@@ -27,7 +27,7 @@ Each slot `S ∈ [0, 495]` is encrypted independently with **AES-256-GCM** (or *
   - `username_preset_or_custom[20]`: byte `0xFF` + preset index OR null-terminated custom username
   - `password[28]`: plain ASCII password padded with `0x00` (translated to HID keycodes on the fly per selected keyboard layout)
   - `totp_seed[20]`: optional RFC 6238 HMAC-SHA1 secret (all zeros if unused)
-- **GCM Auth Tag (`16 B`):** Verified before copying to temporary RAM; RAM plaintext buffer explicitly zeroed via `volatile` wipe immediately after UART TX.
+- **Poly1305 Auth Tag (`16 B`):** Verified before copying to temporary RAM; RAM plaintext buffer explicitly zeroed via `volatile` wipe immediately after UART TX.
 - **Slot Overhead (`12 + 12 + 88 + 16 = 128 bytes`)** — exactly 16 entries per `2 KB` flash page!
 
 ---
@@ -86,9 +86,23 @@ Both Key (`XYC-IR26C-LX4` / `VEMT2023SLX01`) and Dock (`VSMY2940GX01` / `VEMT202
    - User selects snapshot on Dock OLED and starts `Restore` on Key.
    - Dock sends `IR_HELLO_RESTORE` (`total_bytes`, `total_chunks`, `sha256[32]`). Key replies `IR_ACK(0xFFFF)`.
    - Dock streams `IR_DATA_CHUNK(seq)`; Key replies `IR_ACK(seq)` or `IR_NACK(seq)` (timeout retry `150 ms`).
-   - Key verifies full-file AES-256-GCM tag using the user's 24-word Backup Key, writes inactive A/B flash bank, reads back and verifies, and displays `RESTORED NNN-NNN ✓`.
+   - Key unwraps the vault key from `vault.enc` with the user's 24-word Backup Key, verifies the full-file MAC (§3.3), writes inactive A/B flash bank, reads back and verifies, and displays `RESTORED NNN-NNN ✓`.
 
 3. **Dead-Man Check-In & UTC Sync (`Key ↔ Dock`, Auto-Detected on Hall Dock Insertion):**
    - Key sends `IR_CHECKIN_REQ` (`key_nonce[16]`).
    - Dock reads `RV-3028-C7` UTC timestamp `unix_time_s` (`u64`), computes `HMAC-SHA256(K_DOCK, key_nonce || unix_time_s)`, and replies `IR_CHECKIN_RESP` (`unix_time_s`, `mac[32]`).
    - Key verifies `mac` in constant time, resets Dead-Man Timer (`30 days` / `100 unlocks`), updates `RV-3028-C7` & STM32 RTC UTC time, and displays `CHECK-IN OK`.
+
+### 3.3 `vault.enc` Backup Image (decided 2026-12-09)
+
+A fixed-size snapshot of the live vault, streamed as-is from flash. Always `63,712 B` (`996` IR chunks), however many entries are in use, so the file size reveals nothing about the vault.
+
+| Offset | Size | Content |
+| :--- | ---: | :--- |
+| `0` | `192 B` | Newest vault header record (magic, generation, key block, CRC-32). **The PIN-wrapped vault key is zeroed** (CRC recomputed); only the Backup-Key wrap is kept. |
+| `192` | `31 × 2048 B` | Live data pages 1..31 in logical order (`496` sealed `128 B` slots; unused slots are `0xFF`). |
+| `63,680` | `32 B` | File MAC = `HMAC-SHA256(K_file, bytes [0, 63,680))`, `K_file = HMAC-SHA256(vault key, "KND-BACKUP-FILE-v1")`. |
+
+- The Dock treats the file as opaque ciphertext: it stores it, reads it back, and checks `SHA-256` against `IR_HELLO_BACKUP`. It never needs a key.
+- Restore always uses the 24-word Backup Key, onto the same Key or a different one. After writing the vault, the Key asks the user to set a PIN, which creates a new PIN wrap bound to that Key's own `ATECC608B`.
+- Reference implementation: `firmware/vault/src/backup_image.cpp`.
