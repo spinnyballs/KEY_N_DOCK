@@ -1130,90 +1130,6 @@ def apply_routed_items(board: pcbnew.BOARD, items: Sequence[Tuple[str, Any]]) ->
             board.Add(t)
 
 
-def add_gnd_stitching_vias(board: pcbnew.BOARD) -> int:
-    obstacles_xyr: List[Tuple[float, float, float]] = []
-    for fp in board.Footprints():
-        for pad in fp.Pads():
-            pos = pad.GetPosition()
-            sz = pad.GetSize()
-            r = max(pcbnew.ToMM(sz.x), pcbnew.ToMM(sz.y)) / 2.0 + 0.65
-            obstacles_xyr.append((pcbnew.ToMM(pos.x), pcbnew.ToMM(pos.y), r))
-    for tr in board.GetTracks():
-        if isinstance(tr, pcbnew.PCB_VIA):
-            pos = tr.GetPosition()
-            obstacles_xyr.append((pcbnew.ToMM(pos.x), pcbnew.ToMM(pos.y), pcbnew.ToMM(tr.GetWidth(L_FCU)) / 2.0 + 0.65))
-
-    seg_obs: List[Tuple[float, float, float, float, float]] = []
-    for tr in board.GetTracks():
-        if not isinstance(tr, pcbnew.PCB_VIA):
-            s = tr.GetStart()
-            e = tr.GetEnd()
-            w = pcbnew.ToMM(tr.GetWidth())
-            seg_obs.append((pcbnew.ToMM(s.x), pcbnew.ToMM(s.y), pcbnew.ToMM(e.x), pcbnew.ToMM(e.y), w / 2.0 + 0.60))
-
-    def point_to_seg_dist(px: float, py: float, x0: float, y0: float, x1: float, y1: float) -> float:
-        dx, dy = x1 - x0, y1 - y0
-        l2 = dx * dx + dy * dy
-        if l2 < 1e-9:
-            return math.hypot(px - x0, py - y0)
-        t = max(0.0, min(1.0, ((px - x0) * dx + (py - y0) * dy) / l2))
-        return math.hypot(px - (x0 + t * dx), py - (y0 + t * dy))
-
-    def is_clear(vx: float, vy: float) -> bool:
-        if vx < 1.2 or vx > 98.8 or vy < 1.2 or vy > 98.8:
-            return False
-        if 51.8 <= vy <= 56.2:
-            return False
-        if 79.8 <= vx <= 93.2 and vy <= 4.6:
-            return False
-        if vy <= 53.0 and 66.5 <= vx <= 72.5:
-            return False
-        for hx, hy in MOUNTING_HOLES_BOARD_MM:
-            if math.hypot(vx - hx, vy - hy) < 3.7:
-                return False
-        for ox, oy, r in obstacles_xyr:
-            if math.hypot(vx - ox, vy - oy) < r:
-                return False
-        for x0, y0, x1, y1, r in seg_obs:
-            if point_to_seg_dist(vx, vy, x0, y0, x1, y1) < r:
-                return False
-        return True
-
-    candidates: List[Tuple[float, float, str]] = []
-    for y in range(6, 51, 6):
-        candidates.append((66.0, float(y), "GND"))
-        candidates.append((73.0, float(y), "GND"))
-    for x in (79.5, 83.0, 86.5, 90.0, 93.5):
-        candidates.append((x, 18.0, "GND"))
-    for y in (6.0, 10.0, 14.0):
-        candidates.append((79.5, y, "GND"))
-        candidates.append((93.5, y, "GND"))
-    for x in range(8, 65, 14):
-        for y in range(8, 50, 12):
-            candidates.append((float(x), float(y), "GND"))
-    for x in range(8, 95, 14):
-        for y in range(58, 96, 10):
-            candidates.append((float(x), float(y), "DOCK_GND"))
-
-    added = 0
-    for vx, vy, net_name in candidates:
-        if not is_clear(vx, vy):
-            continue
-        net_obj = board.FindNet(net_name)
-        if net_obj is None:
-            continue
-        via = pcbnew.PCB_VIA(board)
-        via.SetPosition(pt(vx, vy))
-        via.SetViaType(pcbnew.VIATYPE_THROUGH)
-        via.SetWidth(L_FCU, mm(0.60))
-        via.SetDrill(mm(0.30))
-        via.SetNet(net_obj)
-        board.Add(via)
-        obstacles_xyr.append((vx, vy, 0.95))
-        added += 1
-    return added
-
-
 def generate_cpl_csv(board: pcbnew.BOARD, out_path: Path) -> int:
     audit_comps = json.loads(PIN_AUDIT_PATH.read_text(encoding="utf-8")).get("components", {})
 
@@ -1434,13 +1350,13 @@ def main() -> int:
             comp_meta, net_to_nodes, "half_dock", dock_nets, dock_fences, gnd_stubs, gnd_vias, 55.0, 100.0, wdir, args.max_passes
         )
 
-    print("[4/6] Merging Key + Dock + GND fanouts, adding stitching vias, filling In1.Cu/In2.Cu zones...", flush=True)
+    print("[4/6] Merging Key + Dock + GND fanouts, filling In1.Cu/In2.Cu zones...", flush=True)
     master = build_base_board(comp_meta, net_to_nodes)
     add_tracks_and_vias_to_board(master, gnd_stubs, gnd_vias)
     apply_routed_items(master, key_items)
     apply_routed_items(master, dock_items)
-    n_stitch = add_gnd_stitching_vias(master)
-    print(f"      Added {n_stitch} GND/DOCK_GND stitching vias.", flush=True)
+    # No grid "stitching" vias: GND/DOCK_GND only pour on In1.Cu, so plane-only vias stitch nothing and
+    # show up as 36 DRC via_dangling warnings (removed 2026-12-09). Add outer-layer pours first if stitching is wanted.
 
     pcbnew.ZONE_FILLER(master).Fill(master.Zones())
     master.Save(str(PCB_PATH))
