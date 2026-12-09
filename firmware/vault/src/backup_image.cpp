@@ -7,7 +7,7 @@
 namespace knd::vault {
 
 void VaultImage::read_body(std::uint32_t offset, std::uint8_t* out, std::size_t len) noexcept {
-  const auto& hdr = store_.header();
+  const auto& hdr = export_hdr_;
   while (len > 0) {
     std::size_t n;
     if (offset < sizeof(HeaderRecord)) {
@@ -32,6 +32,13 @@ void VaultImage::read_body(std::uint32_t offset, std::uint8_t* out, std::size_t 
 
 Status VaultImage::prepare(VaultSession& session) noexcept {
   if (!store_.provisioned()) return Status::kNotProvisioned;
+  // Exported header: the PIN wrap is zeroed. Restore always uses the 24-word
+  // Backup Key, so the file never needs it, and a stolen microSD then holds
+  // nothing that the PIN (plus a Key's ATECC608B) could open.
+  export_hdr_ = store_.header();
+  std::memset(&export_hdr_.keys.pin_wrap, 0, sizeof(export_hdr_.keys.pin_wrap));
+  export_hdr_.crc32 = crc32(reinterpret_cast<const std::uint8_t*>(&export_hdr_),
+                            sizeof(HeaderRecord) - 4U);
   std::uint8_t k_file[32];
   const Status s = session.derive_subkey(kFileMacLabel, k_file);
   if (s != Status::kOk) return s;

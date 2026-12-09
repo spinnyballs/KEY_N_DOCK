@@ -127,6 +127,13 @@ void backup_export_roundtrip() {
   }
   CHECK(!leaked);
 
+  // The exported header carries no PIN wrap (only the Backup-Key wrap).
+  HeaderRecord exported;
+  std::memcpy(&exported, file.data(), sizeof(exported));
+  const WrappedKey zero_wrap{};
+  CHECK_MEM(&exported.keys.pin_wrap, &zero_wrap, sizeof(zero_wrap));
+  CHECK(std::memcmp(&store.header().keys.pin_wrap, &zero_wrap, sizeof(zero_wrap)) != 0);
+
   // Restore-side verification with the 24-word key; wrong key / tamper fail.
   std::uint8_t mvk[32];
   CHECK(verify_image(file.data(), file.size(), backup_key, mvk) == Status::kOk);
