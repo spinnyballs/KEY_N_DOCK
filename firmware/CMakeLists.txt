@@ -14,6 +14,12 @@ option(KND_BUILD_HOST_TESTS "Build host-side unit tests for shared C++17 core" O
 
 if(KND_BUILD_HOST_TESTS)
   enable_testing()
+endif()
+
+add_subdirectory(vault)
+
+if(KND_BUILD_HOST_TESTS)
+  enable_testing()
   add_executable(test_protocols
     shared/tests/test_protocols.cpp
   )
