@@ -32,3 +32,9 @@ venv/
 Thumbs.db
 .vscode/
 .idea/
+
+# Datasheet PDFs are local reference only; docs/datasheets/README.md keeps the source links
+docs/datasheets/*.pdf
+
+# KiCad 9/10 local history snapshots
+.history/
