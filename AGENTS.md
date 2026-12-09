@@ -2,6 +2,9 @@
 
 Read this file first before modifying hardware files, documentation, CAD, or firmware in `Key_N_Dock`.
 
+> [!IMPORTANT]
+> **Multi-agent handoff:** Claude and Antigravity both work on this repo. At the start of every session, read [docs/agent_handoff.md](docs/agent_handoff.md) after this file. Log open technical questions, answers, and decisions there so the other agent can pick them up.
+
 ---
 
 ## 1. Read-First Order & Source-of-Truth Precedence
@@ -65,7 +68,7 @@ gh project item-list 2 --owner spinnyballs
 ```
 
 - **Phase 0 (`#1`–`#3`):** Closed / Done.
-- **Phase 1 (`#4`–`#7`):** `#4` (EasyEDA Pro schematic capture & routing for Rev A Dev Board) is In Progress; `#5`–`#7` are Todo.
+- **Phase 1 (`#4`–`#7`, `#17`):** `#4` (schematic capture & 4-layer routing for Rev A Dev Board) is Done. Active: `#5` (Rev A PCBA order & bring-up) and `#17` (modular `dev_board_mod` carrier + U1/U2 breakouts); `#6`–`#7` are Todo.
 - **Phases 2–4 (`#8`–`#16`):** Todo.
 
 ---
@@ -84,7 +87,7 @@ gh project item-list 2 --owner spinnyballs
 ## 5. Verification Checklists
 
 ### Hardware / JLCPCB PCBA (read `jlcpcb-pcba-design-guidelines` skill first)
-- Confirm Rev A Dev Board baseline invariants: `48/48` BOM rows live-verified in JLCPCB Shenzhen stock, `118` single-sided `F.Cu` SMT parts, `22` unique Extended parts (`$66` feeder fees), plus the `$0` Basic `0603` auxiliary passives in [docs/pin_connections_netlist.md](docs/pin_connections_netlist.md) §C3 (`C14663`, `C15849`, `C25803`, `C25804`, `C21190`, `C22775`).
+- Confirm Rev A Dev Board baseline invariants: `48/48` BOM rows live-verified in JLCPCB Shenzhen stock, `150` single-sided `F.Cu` SMT parts, `22` unique Extended parts (`$66` feeder fees), plus the `$0` Basic `0603` auxiliary passives in [docs/pin_connections_netlist.md](docs/pin_connections_netlist.md) §C3 (`C14663`, `C15849`, `C25803`, `C25804`, `C21190`, `C22775`).
 - Run DFM and live stock checks before any PCB order or after editing any `.kicad_pcb` / BOM / CPL:
   - `check_jlcpcb_dfm.py` (4-layer, `economic` tier — require `FAIL=0`)
   - `check_jlcpcb_stock.py` on `dev_bom_jlc.csv` / `key_bom_jlc.csv` / `dock_bom_jlc.csv` (0 out-of-stock, 0 Global Sourcing parts)

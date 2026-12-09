@@ -18,7 +18,7 @@ All password generation, selection, unlocking, and injection decisions happen ex
 | Phase | Issues | Status | Milestone Summary |
 | :--- | :--- | :--- | :--- |
 | **Phase 0 — Architecture & Dev Board Design** | `#1`–`#3` | **Done (Closed)** | Locked Rev 0.3 dual-MCU architecture & JLCPCB BOM, froze wire protocols & C++17 shared headers, and designed the unified `100.0 × 100.0 mm` Rev A Dev Board with Dec 3 circuit protection hardening. |
-| **Phase 1 — Rev A Dev Board Bring-Up** | `#4`–`#7` | **In Progress (`#4` Done)** | **`#4` Done:** Self-contained KiCad 10 LCSC schematic (`0` ERC errors), 4-layer `JLC04161H-3313` routing (`0` DRC / `0` unconnected / `0` invariant violations), and 14-file JLCPCB Gerber/BOM/CPL package complete. **Next:** JLCPCB Economic PCBA order + `138 °C` `MDBT50Q-1MV2` hand-reflow (`#5`), bench power/`0.00 V` Comms/OVP audit (`#6`), and snap-seam `940 nm` IR + Hall interlock calibration (`#7`). |
+| **Phase 1 — Rev A Dev Board Bring-Up** | `#4`–`#7`, `#17` | **In Progress (`#4` Done)** | **`#4` Done:** Self-contained KiCad 10 LCSC schematic (`0` ERC errors), 4-layer `JLC04161H-7628` routing (`0` DRC / `0` unconnected / `0` invariant violations), and 14-file JLCPCB Gerber/BOM/CPL package complete. **Next:** JLCPCB Economic PCBA order + `138 °C` `MDBT50Q-1MV2` hand-reflow (`#5`), bench power/`0.00 V` Comms/OVP audit (`#6`), snap-seam `940 nm` IR + Hall interlock calibration (`#7`), and the parallel modular `dev_board_mod` carrier + U1/U2 breakout suite (`#17`). |
 | **Phase 2 — Core Firmware & Security Audit** | `#8`–`#11` | **Todo** | `STM32L431` Vault C/C++17 (`#8`), `nRF52840` Zephyr Comms (`#9`), `RP2040` Optical Dock C/C++17 (`#10`), and end-to-end invariant & power-loss fault-injection testing (`#11`). |
 | **Phase 3 — Miniature Production PCBs** | `#12`–`#13` | **Todo** | Back-annotate Dev Board findings & Dec 3 protections into the final `22.5 × 52.0 mm` single-sided `B.Cu` Key PCB (`#12`) and `62.0 × 40.0 mm` `F.Cu` Optical Dock PCB (`#13`). |
 | **Phase 4 — Multi-Process Enclosures & Carry Validation** | `#14`–`#16` | **Todo** | Parametric CAD for JLC3DP enclosures (`SLM` metal unibody + `MJF PA12-HP` sled/door + inside-dyed clear `SLA` `940 nm` lens `#14`, Dock cradle `#15`) and full carry/battery/drop validation (`#16`). |
@@ -50,7 +50,7 @@ Every schematic, PCB layout, enclosure, and firmware change **must** preserve al
 - **Key `940 nm` Side-Looking Optics (`15.0 mm` pitch):** `XYC-IR26C-LX4` (`D1`, `C2693592`) TX + `VEMT2023SLX01` (`Q1`, `C2843576`) RX.
 
 ### Standalone Optical Backup Dock
-- **Core:** Bare **`RP2040`** (`U101`, `C2040`), `W25Q16JVSSIQ` (`U102`, `C82317` on Rev A Dev Board; `W25Q64JVZEIQ` `C571262` on final Dock PCB), `12 MHz` crystal (`Y101`, `C9002`), `AP2112K-3.3` (`U103`, `C23380830`), `ETA7014S2G` (`U106`) + `SRV05-4-P-T7` (`D102`) USB-C protection.
+- **Core:** Bare **`RP2040`** (`U101`, `C2040`), `W25Q32JVSSIQ` (`U102`, `C82344` on Rev A Dev Board; `W25Q64JVZEIQ` `C571262` on final Dock PCB), `12 MHz` crystal (`Y101`, `C9002`), `AP2112K-3.3` (`U103`, `C23380830`), `ETA7014S2G` (`U106`) + `SRV05-4-P-T7` (`D102`) USB-C protection.
 - **Storage & Timekeeping:** `Molex 503398-1892` push-push `microSD` (`J102`, `C428492`) with local `10 µF` (`C_SD1`, `C19702`) + `100 nF` (`C_SD2`, `C14663`) hot-plug decoupling; `RV-3028-C7` (`U104`, `C3019759`) + `CR2032-BS-6` (`BT101`, `C22363833`) via `1 kΩ R_BT1` (`C21190`) fault-current resistor; `0.96"` I2C OLED + `Restore` / `USB_MSC` buttons.
 - **Dock `940 nm` Top-View Optics (`15.0 mm` pitch):** `VSMY2940GX01` (`D101`, `C3202699`) TX + `VEMT2020X01` (`Q101`, `C129153`) RX + `TLV3201` (`U105`, `C130037`).
 
@@ -68,7 +68,7 @@ When documents overlap across revisions, follow this precedence order (top = mos
 | Priority | Path | Status | Contents |
 | :---: | :--- | :--- | :--- |
 | **1** | [docs/pin_connections_netlist.md](docs/pin_connections_netlist.md) | **Latest Rev A Truth** | Pin-by-pin schematic netlist for EasyEDA Pro, 7 critical schematic traps, Dec 3 OVP/ESD/anti-back-powering protections, debug header pinouts, and `$0` Basic `0603` auxiliary passives. |
-| **1** | [hardware/dev_board/](hardware/dev_board/) | **Latest Rev A Truth** | Unified `100.0 × 100.0 mm` snap-apart Dev Board: [dev_board_guide.md](hardware/dev_board/dev_board_guide.md), [dev_bom_jlc.csv](hardware/dev_board/dev_bom_jlc.csv) (`48` rows / `118` SMT parts), [dev_cpl_jlc.csv](hardware/dev_board/dev_cpl_jlc.csv), [generate_dev_board.py](hardware/dev_board/generate_dev_board.py), KiCad reference files, and preview renders. |
+| **1** | [hardware/dev_board/](hardware/dev_board/) | **Latest Rev A Truth** | Unified `100.0 × 100.0 mm` snap-apart Dev Board: [dev_board_guide.md](hardware/dev_board/dev_board_guide.md), [dev_bom_jlc.csv](hardware/dev_board/dev_bom_jlc.csv) (`48` rows / `150` SMT parts), [dev_cpl_jlc.csv](hardware/dev_board/dev_cpl_jlc.csv), [generate_dev_board.py](hardware/dev_board/generate_dev_board.py), KiCad reference files, and preview renders. |
 | **2** | [docs/hardware_architecture.md](docs/hardware_architecture.md) | **Rev 0.3 Architecture** | Power tree, current/battery budget (`> 12 months` daily carry), `22.5 × 52.0 mm` Key & `62.0 × 40.0 mm` Dock envelopes, Z-stackup (`19.70 mm`), frozen MCU pinouts, and Dec 3 protection addendum. |
 | **2** | [docs/protocols.md](docs/protocols.md) | **Frozen Wire Spec** | `STM32L431CCT6` 256 KB flash memory map, `128 B` AEAD slot format, 1-way `115200` Vault → Comms UART frames, and `9600` `940 nm` Optical Backup/Restore/Check-In flows. |
 | **2** | [firmware/](firmware/) | **Shared Core & Tests** | [CMakeLists.txt](firmware/CMakeLists.txt), shared C++17 headers (`shared/include/knd/` [`hw_config.hpp`](firmware/shared/include/knd/hw_config.hpp), [`protocols.hpp`](firmware/shared/include/knd/protocols.hpp), [`vault_format.hpp`](firmware/shared/include/knd/vault_format.hpp)), and host tests ([test_protocols.cpp](firmware/shared/tests/test_protocols.cpp)). |
@@ -82,7 +82,7 @@ When documents overlap across revisions, follow this precedence order (top = mos
 
 ## Next Steps & Quick Commands
 
-1. **Active Hardware Task (`#4`):** Complete schematic capture & 4-layer routing of the `100.0 × 100.0 mm` Rev A Dev Board in **EasyEDA Pro** using [docs/pin_connections_netlist.md](docs/pin_connections_netlist.md) (including all `$0` Basic `0603` auxiliary passives in §C3) and [hardware/dev_board/dev_board_guide.md](hardware/dev_board/dev_board_guide.md).
+1. **Active Hardware Tasks (`#5`, `#17`):** Order the Rev A Dev Board JLCPCB Economic PCBA and hand-reflow `U2` (`#5`) using the package in [hardware/dev_board/fab/](hardware/dev_board/fab/) and [hardware/dev_board/dev_board_guide.md](hardware/dev_board/dev_board_guide.md); in parallel, design the modular `dev_board_mod` carrier + U1/U2 breakout suite (`#17`). `#4` (schematic capture & 4-layer routing) is Done.
 2. **Run Shared Firmware Protocol Tests (Host C++17):**
    ```bash
    cmake -S firmware -B firmware/build
