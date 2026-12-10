@@ -6,11 +6,23 @@
 
 namespace knd::dock {
 
-bool RestoreSender::start(const char* name, const std::uint8_t sha[32], std::uint32_t now_ms) noexcept {
+void RestoreSender::finish(State s) noexcept {
+  knd::crypto::wipe(key_, sizeof(key_));
+  has_key_ = false;
+  state_ = s;
+}
+
+bool RestoreSender::start(const char* name, const std::uint8_t sha[32], std::uint32_t now_ms,
+                          const std::uint8_t* backup_key) noexcept {
+  finish(State::kIdle);
   std::uint32_t sz = 0;
   if (fs_.size(name, sz) != hal::FsResult::kOk || sz != kVaultEncBytes) {
     state_ = State::kFailed;
     return false;
+  }
+  if (backup_key != nullptr) {
+    std::memcpy(key_, backup_key, sizeof(key_));
+    has_key_ = true;
   }
   std::strncpy(name_, name, sizeof(name_) - 1U);
   name_[sizeof(name_) - 1U] = '\0';
@@ -38,13 +50,16 @@ void RestoreSender::send_current(std::uint32_t now_ms) noexcept {
     // Re-read from the card each time; the file was checked by SnapshotStore
     // just before start(), and the Key's file MAC catches anything after.
     if (fs_.read(name_, static_cast<std::uint32_t>(next_) * kIrMaxPayload, data, len) != hal::FsResult::kOk) {
-      state_ = State::kFailed;
+      finish(State::kFailed);
       return;
     }
     n = layout_.encode_chunk(next_, hello_.total_chunks, data, len, frame, sizeof(frame));
+  } else if (state_ == State::kSendingKey) {
+    n = layout_.encode_restore_key(key_, frame, sizeof(frame));
   }
   if (n == 0) return;
   tx_.send(frame, n);
+  knd::crypto::wipe(frame, sizeof(frame));
   sent_ms_ = now_ms;
 }
 
@@ -61,10 +76,19 @@ void RestoreSender::on_msg(const RxMsg& m, std::uint32_t now_ms) noexcept {
     send_current(now_ms);
     return;
   }
+  if (state_ == State::kSendingKey) {
+    if (m.seq != knd::proto::kIrSeqRestoreKey) return;
+    if (m.kind == MsgKind::kAck) {
+      finish(State::kDone);  // the Key has it: forget it here
+    } else {
+      send_current(now_ms);
+    }
+    return;
+  }
   if (state_ != State::kSending || m.seq != next_) return;  // stale or echoed ACK
   if (m.kind == MsgKind::kNack) {
     if (++tries_ > kMaxChunkRetries) {
-      state_ = State::kFailed;
+      finish(State::kFailed);
       return;
     }
     ++total_retries_;
@@ -73,22 +97,27 @@ void RestoreSender::on_msg(const RxMsg& m, std::uint32_t now_ms) noexcept {
   }
   tries_ = 0;
   if (++next_ >= hello_.total_chunks) {
-    state_ = State::kDone;
+    if (has_key_) {
+      state_ = State::kSendingKey;
+      send_current(now_ms);
+    } else {
+      finish(State::kDone);
+    }
     return;
   }
   send_current(now_ms);
 }
 
 void RestoreSender::tick(std::uint32_t now_ms) noexcept {
-  if (state_ != State::kAwaitHelloAck && state_ != State::kSending) return;
+  if (state_ != State::kAwaitHelloAck && state_ != State::kSending && state_ != State::kSendingKey) return;
   if (now_ms - sent_ms_ < kRetryMs) return;
   if (state_ == State::kAwaitHelloAck) {
     if (now_ms - started_ms_ >= kHelloTimeoutMs) {
-      state_ = State::kFailed;
+      finish(State::kFailed);
       return;
     }
   } else if (++tries_ > kMaxChunkRetries) {
-    state_ = State::kFailed;
+    finish(State::kFailed);
     return;
   } else {
     ++total_retries_;

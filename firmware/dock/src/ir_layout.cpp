@@ -48,6 +48,7 @@ bool DraftLayoutV0::decode(const IrFrame& f, RxMsg& out) const noexcept {
       return true;
     case t(IrFrameType::kHelloRestore):
     case t(IrFrameType::kCheckinResp):
+    case t(IrFrameType::kRestoreKey):  // never decoded: our own echo carries the Backup Key
       out.kind = MsgKind::kOwnTx;
       return true;
     default:
@@ -76,6 +77,11 @@ std::size_t DraftLayoutV0::encode_checkin_resp(std::uint64_t unix_s, const std::
   put64(p, unix_s);
   std::memcpy(p + 8, mac, 32);
   return encode_ir_frame(t(IrFrameType::kCheckinResp), 0, 0, p, sizeof(p), out, cap);
+}
+
+std::size_t DraftLayoutV0::encode_restore_key(const std::uint8_t key[32], std::uint8_t* out,
+                                              std::size_t cap) const noexcept {
+  return encode_ir_frame(t(IrFrameType::kRestoreKey), knd::proto::kIrSeqRestoreKey, 0, key, 32, out, cap);
 }
 
 }  // namespace knd::dock

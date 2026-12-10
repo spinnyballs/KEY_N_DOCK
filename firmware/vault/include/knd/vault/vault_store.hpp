@@ -101,11 +101,27 @@ class VaultStore {
   // Erases both banks (header pages first so no header survives a torn wipe).
   [[nodiscard]] bool wipe() noexcept;
 
+  // --- Restore staging (protocols.md §3.2 flow 2)
+  // A received vault.enc is written into the copy of each data page that is
+  // NOT live (the store keeps those erased), so the live vault stays intact
+  // until commit_restore(). On a blank Key bank B is the staging bank.
+  // Flash page index of the staging copy of data page p (1..31).
+  std::uint32_t staging_page(std::uint32_t p) const noexcept;
+  // Erases (if needed) and programs one staged page, read-back verified.
+  [[nodiscard]] Status stage_page(std::uint32_t p, const std::uint8_t data[2048]) noexcept;
+  // One header commit makes every staged page live with `keys`; the header
+  // generation is at least `min_generation` (slots of the restored image
+  // carry the image's generations). Then the old copies are erased.
+  [[nodiscard]] Status commit_restore(const KeyBlock& keys, std::uint32_t min_generation) noexcept;
+  // Erases all staging copies (cancelled or failed restore). Best effort.
+  void discard_staging() noexcept;
+
  private:
   std::uint32_t data_page_index(std::uint32_t page_in_bank, bool bank_b) const noexcept;
   bool battery_ok() noexcept;
   bool page_blank(std::uint32_t page) noexcept;
-  Status commit_header(std::uint32_t new_live_map, const KeyBlock& keys) noexcept;
+  Status commit_header(std::uint32_t new_live_map, const KeyBlock& keys,
+                       std::uint32_t min_generation = 0U) noexcept;
 
   hal::IFlash& flash_;
   hal::IBattery& battery_;

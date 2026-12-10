@@ -17,6 +17,7 @@
 //   CHECKIN_REQ    0x10 seq=0 total=0  key_nonce[16]
 //   CHECKIN_RESP   0x11 seq=0 total=0  u64 unix_time_s, mac[32]                                           (40 B)
 //   PAIR_OFFER     0x20 seq=0 total=0  key_id[8], k_dock[32] (40 B)   (protocols.md §3.1a, V0)
+//   RESTORE_KEY    0x21 seq=0xFFFE total=0  backup_key[32]          <- DRAFT (protocols.md §3.2), acked as 0xFFFE
 //
 // key_id is a stable 8 B id the Key picks once (TRNG at provisioning); the
 // Dock uses it to tell its (up to 2) paired Keys apart. K_DOCK is sent in the
@@ -75,6 +76,9 @@ class IIrLayout {
                                    std::size_t len, std::uint8_t* out, std::size_t cap) const noexcept = 0;
   virtual std::size_t encode_checkin_resp(std::uint64_t unix_s, const std::uint8_t mac[32],
                                           std::uint8_t* out, std::size_t cap) const noexcept = 0;
+  // IR_RESTORE_KEY (draft): the Backup Key typed on the Dock, after the image.
+  virtual std::size_t encode_restore_key(const std::uint8_t key[32], std::uint8_t* out,
+                                         std::size_t cap) const noexcept = 0;
 };
 
 class DraftLayoutV0 final : public IIrLayout {
@@ -87,6 +91,8 @@ class DraftLayoutV0 final : public IIrLayout {
                            std::size_t len, std::uint8_t* out, std::size_t cap) const noexcept override;
   std::size_t encode_checkin_resp(std::uint64_t unix_s, const std::uint8_t mac[32], std::uint8_t* out,
                                   std::size_t cap) const noexcept override;
+  std::size_t encode_restore_key(const std::uint8_t key[32], std::uint8_t* out,
+                                 std::size_t cap) const noexcept override;
 };
 
 }  // namespace knd::dock

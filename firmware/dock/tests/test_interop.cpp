@@ -6,7 +6,9 @@
 
 #include "check.hpp"
 #include "knd/vault/backup_image.hpp"
+#include "knd/vault/bip39.hpp"
 #include "knd/vault/ir_link.hpp"
+#include "knd/vault/restore_receiver.hpp"
 #include "sim_dock.hpp"
 #include "sim_hal.hpp"
 
@@ -73,6 +75,7 @@ void backup_then_restore() {
   // Restore: Dock -> Key, the Key ACKs with the Vault's own frame encoder.
   dock.app->on_ui(kd::UiEvent::kNext, dock.now);
   dock.app->on_ui(kd::UiEvent::kConfirm, dock.now);
+  dock.app->on_ui(kd::UiEvent::kCancel, dock.now);  // words on the Key
   CHECK(dock.app->mode() == kd::DockApp::Mode::kRestoring);
   kv::IrParser kp;
   kv::IrFrame kf{};
@@ -144,10 +147,124 @@ void pair_then_checkin() {
   CHECK(kv::verify_checkin_response(other, nonce, resp, 0).status == kv::Status::kAuthFailed);
 }
 
+// Types the 24 words on the Dock with joystick events, mirroring the Dock's
+// WordEntry to know which presses reach each word.
+void type_words_on_dock(dsim::Rig& dock, const std::uint16_t idx[24]) {
+  knd::bip39::WordEntry mirror;
+  mirror.reset();
+  auto press = [&](kd::UiEvent e) {
+    dock.app->on_ui(e, dock.now);
+    if (e == kd::UiEvent::kNext) mirror.next();
+    if (e == kd::UiEvent::kConfirm) mirror.select();
+  };
+  for (int i = 0; i < 24; ++i) {
+    char w[9];
+    knd::bip39::word(idx[i], w);
+    std::size_t c = 0;
+    while (mirror.mode() == knd::bip39::WordEntry::Mode::kLetters) {
+      while (mirror.current_letter() != w[c]) press(kd::UiEvent::kNext);
+      press(kd::UiEvent::kConfirm);
+      ++c;
+    }
+    while (mirror.list_first() + mirror.list_pos() != idx[i]) press(kd::UiEvent::kNext);
+    press(kd::UiEvent::kConfirm);
+  }
+}
+
+// Backup from Key A, then Restore onto a blank Key B with the 24 words typed
+// on the Dock: the real Dock sender against the real Key receiver.
+void restore_words_on_dock() {
+  Key a;
+  kv::VaultImage img(a.store, a.flash);
+  CHECK(img.prepare(a.session) == kv::Status::kOk);
+  kv::BackupExporter exp(&kv::VaultImage::read_thunk, &img, kv::kImageBytes, a.store.header().generation);
+  dsim::Rig dock;
+  std::uint8_t frame[kv::kIrMaxFrame];
+  for (std::uint32_t k = 0; k < 997U; ++k) {
+    dock.feed(frame, exp.frame(k, frame, sizeof(frame)));
+    dock.advance(10);
+  }
+  CHECK_EQ(dock.sd.files.size(), 1U);
+
+  // Blank Key B.
+  sim::SimFlash bf;
+  sim::SimTrng bt;
+  bt.state ^= 0x77ULL;
+  sim::SimBattery bb;
+  sim::SimBinder bbind;
+  bbind.secret[4] = 0x42;
+  kv::VaultStore bs(bf, bb, bt);
+  kv::StrikeLog bsl(bf, bb);
+  kv::VaultSession bsess(bs, bsl, bt, bbind);
+  (void)bsess.begin();
+  kv::RestoreReceiver rx(bs, bf);
+
+  std::uint16_t idx[24];
+  knd::bip39::key_to_words(backup_key, idx);
+
+  // Wrong words (valid checksum, other key) are refused on the Dock.
+  std::uint8_t other[32] = {0x01, 0x02};
+  std::uint16_t widx[24];
+  knd::bip39::key_to_words(other, widx);
+  dock.app->on_ui(kd::UiEvent::kNext, dock.now);     // restore menu
+  dock.app->on_ui(kd::UiEvent::kConfirm, dock.now);  // pick the snapshot
+  CHECK(dock.app->mode() == kd::DockApp::Mode::kWordsChoice);
+  dock.app->on_ui(kd::UiEvent::kConfirm, dock.now);  // type the words here
+  CHECK(dock.app->mode() == kd::DockApp::Mode::kWordEntry);
+  CHECK(dock.disp.l1 == "WORD 1/24");
+  type_words_on_dock(dock, widx);
+  CHECK(dock.disp.l1 == "WORDS DON'T FIT");
+  CHECK(dock.app->mode() == kd::DockApp::Mode::kWordEntry);
+  CHECK(dock.tx.frames.empty());
+  // Back all the way out and type the right ones.
+  for (int i = 0; i < 24; ++i) dock.app->on_ui(kd::UiEvent::kCancel, dock.now);
+  type_words_on_dock(dock, idx);
+  CHECK(dock.app->mode() == kd::DockApp::Mode::kRestoring);
+  CHECK(dock.app->restore().holds_key());
+
+  rx.start(dock.now);
+  kv::IrParser kp;
+  kv::IrFrame kf{};
+  for (int t = 0; t < 600000 && dock.app->mode() == kd::DockApp::Mode::kRestoring; t += 10) {
+    std::vector<std::vector<std::uint8_t>> out;
+    out.swap(dock.tx.frames);
+    for (auto& f : out) {
+      for (auto b : f) {
+        if (!kp.feed(b, kf)) continue;
+        const std::size_t n = rx.on_frame(kf, dock.now, frame, sizeof(frame));
+        if (n > 0) dock.feed(frame, n);
+      }
+    }
+    dock.advance(10);
+    (void)rx.poll(dock.now);
+  }
+  CHECK(dock.app->restore().state() == kd::RestoreSender::State::kDone);
+  CHECK(!dock.app->restore().holds_key());  // wiped after the Key's ACK
+  CHECK(rx.state() == kv::RestoreReceiver::State::kKeyReady);
+  char kfp[8], dfp[8];
+  rx.fingerprint(kfp);
+  kv::backup_fingerprint(exp.sha256(), dfp);
+  CHECK(std::strcmp(kfp, dfp) == 0);
+  CHECK(rx.verify(nullptr) == kv::Status::kOk);
+  const std::uint8_t new_pin[] = {'7', '7', '7', '0', '0', '0'};
+  CHECK(rx.commit(bsess, new_pin, sizeof(new_pin)) == kv::Status::kOk);
+  kv::EntryPlaintext e{};
+  CHECK(bsess.read_entry(450, e) == kv::Status::kOk);
+  CHECK(std::strcmp(e.password, "correct-horse-battery") == 0);
+  // The Backup Key never reached the Dock's flash or card.
+  bool leaked = false;
+  for (std::size_t i = 0; i + 32 <= dock.nor.mem.size(); ++i) leaked |= std::memcmp(&dock.nor.mem[i], backup_key, 32) == 0;
+  for (auto& kv2 : dock.sd.files) {
+    for (std::size_t i = 0; i + 32 <= kv2.second.size(); ++i) leaked |= std::memcmp(&kv2.second[i], backup_key, 32) == 0;
+  }
+  CHECK(!leaked);
+}
+
 }  // namespace
 
 int main() {
   backup_then_restore();
   pair_then_checkin();
+  restore_words_on_dock();
   return check::finish("dock_test_interop");
 }

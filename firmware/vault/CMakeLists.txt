@@ -21,6 +21,8 @@ add_library(knd_vault_core STATIC
   src/backup_image.cpp
   src/dead_man.cpp
   src/dock_link.cpp
+  src/bip39.cpp
+  src/restore_receiver.cpp
   src/board_rev_a.cpp
 )
 target_include_directories(knd_vault_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
@@ -48,7 +50,7 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
 endif()
 
 if(KND_BUILD_HOST_TESTS)
-  foreach(t test_crypto test_storage test_totp test_comms test_ir_backup)
+  foreach(t test_crypto test_storage test_totp test_comms test_ir_backup test_restore)
     add_executable(vault_${t} tests/${t}.cpp)
     target_include_directories(vault_${t} PRIVATE tests)
     target_link_libraries(vault_${t} PRIVATE knd_vault_core)

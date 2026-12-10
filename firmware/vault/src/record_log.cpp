@@ -111,10 +111,11 @@ bool RecordLog::load(std::uint8_t* out) noexcept {
   return found;
 }
 
-bool RecordLog::append(std::uint8_t* rec) noexcept {
+bool RecordLog::append(std::uint8_t* rec, std::uint32_t min_seq) noexcept {
   if (!scanned_) load(nullptr);
   const bool had_record = cur_page_ >= 0;
-  const std::uint32_t seq = had_record ? latest_seq_ + 1U : 1U;
+  std::uint32_t seq = had_record ? latest_seq_ + 1U : 1U;
+  if (seq < min_seq) seq = min_seq;
   wr32(rec, magic_);
   wr32(rec + 4, seq);
   wr32(rec + record_bytes_ - 4, crc32(rec, record_bytes_ - 4));

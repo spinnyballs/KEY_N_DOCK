@@ -28,9 +28,10 @@ class RecordLog {
   // `out` (record_bytes long) if one exists.
   bool load(std::uint8_t* out) noexcept;
 
-  // Appends `rec` (record_bytes long). Overwrites rec's seq (= newest + 1),
-  // magic and crc fields in place. Read-back verified.
-  [[nodiscard]] bool append(std::uint8_t* rec) noexcept;
+  // Appends `rec` (record_bytes long). Overwrites rec's seq (= newest + 1, or
+  // `min_seq` if that is larger), magic and crc fields in place. Read-back
+  // verified.
+  [[nodiscard]] bool append(std::uint8_t* rec, std::uint32_t min_seq = 0U) noexcept;
 
   // Erases both pages (wipe).
   [[nodiscard]] bool erase_all() noexcept;

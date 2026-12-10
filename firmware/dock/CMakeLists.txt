@@ -13,7 +13,7 @@ add_library(knd_dock_core STATIC
   src/board_rev_a.cpp
 )
 target_include_directories(knd_dock_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
-target_link_libraries(knd_dock_core PUBLIC knd_shared knd_crypto)
+target_link_libraries(knd_dock_core PUBLIC knd_shared knd_vault_core)
 
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
   target_compile_options(knd_dock_core PRIVATE -Wall -Wextra -Wpedantic -Wshadow -Wconversion
