@@ -58,6 +58,17 @@ class IRtc {
   virtual ~IRtc() = default;
   // false if the clock was never set or lost power (RV-3028 PORF flag).
   virtual bool now(std::uint64_t& unix_s) noexcept = 0;
+  // Sets UTC and clears PORF. Called only after the clock-sync rules in
+  // DockApp::on_usb_line (big jumps need a confirm on the Dock).
+  [[nodiscard]] virtual bool set(std::uint64_t unix_s) noexcept = 0;
+};
+
+// USB CDC serial to a computer (TinyUSB on the RP2040's native USB), used to
+// set the Dock clock (Roshan, 2026-12-10). Text lines, '\n'-terminated.
+class IUsbSerial {
+ public:
+  virtual ~IUsbSerial() = default;
+  virtual void write_line(const char* line) noexcept = 0;
 };
 
 // UART0 TX on GPIO0 (9600 8N1, output inverted so idle = IR LED off).

@@ -44,7 +44,10 @@ void DockApp::show_idle() noexcept {
     show_progress();
     return;
   }
-  d_.display.show("DOCK READY", config_.paired() ? "PAIRED" : "NOT PAIRED");
+  char l2[24];
+  std::snprintf(l2, sizeof(l2), "KEYS PAIRED %u/%u", static_cast<unsigned>(config_.paired_count()),
+                static_cast<unsigned>(kMaxPairedKeys));
+  d_.display.show("DOCK READY", l2);
 }
 
 void DockApp::show_progress() noexcept {
@@ -120,7 +123,7 @@ void DockApp::on_hello_backup(const HelloInfo& h) noexcept {
   }
   std::memcpy(stream_sha_, h.sha256, 32);
   stream_known_ = true;
-  if (mode_ == Mode::kConfirmOverwrite || mode_ == Mode::kConfirmPair || mode_ == Mode::kRestoreMenu) return;
+  if (mode_ != Mode::kIdle) return;  // a prompt or menu is up; the Key keeps looping
 
   if (saved_known_ && std::memcmp(saved_sha_, h.sha256, 32) == 0) return;  // already SAVED
   if (staging_.active()) {
@@ -129,7 +132,7 @@ void DockApp::on_hello_backup(const HelloInfo& h) noexcept {
     // A different backup while another is staged: ask before dropping it.
     pending_hello_ = h;
     mode_ = Mode::kConfirmOverwrite;
-    show_fp("NEW", h.sha256, "DROP OLD? HOLD=YES");
+    show_fp("NEW", h.sha256, "DROP OLD? OK=YES");
     return;
   }
   // Nothing staged. If this exact backup is already on the card, don't redo it.
@@ -219,7 +222,7 @@ void DockApp::try_save(std::uint32_t now_ms) noexcept {
 }
 
 void DockApp::on_checkin(const RxMsg& m) noexcept {
-  if (!config_.paired()) {
+  if (config_.paired_count() == 0U) {
     d_.display.show("CHECK-IN", "DOCK NOT PAIRED");
     return;
   }
@@ -230,30 +233,146 @@ void DockApp::on_checkin(const RxMsg& m) noexcept {
     d_.display.show("CHECK-IN", "CLOCK NOT SET");
     return;
   }
+  // CHECKIN_REQ doesn't say which Key is asking, so answer for every paired
+  // Key; only the right K_DOCK's MAC verifies on the Key.
   std::uint8_t msg[24];
   std::memcpy(msg, m.nonce, 16);
   put64(msg + 16, t);
-  std::uint8_t mac[32];
-  knd::crypto::hmac_sha256(config_.k_dock(), 32, msg, sizeof(msg), mac);
-  std::uint8_t frame[kIrMaxFrame];
-  const std::size_t n = d_.layout.encode_checkin_resp(t, mac, frame, sizeof(frame));
-  knd::crypto::wipe(mac, sizeof(mac));
-  if (n > 0) d_.tx.send(frame, n);
+  for (std::size_t i = 0; i < kMaxPairedKeys; ++i) {
+    if (!config_.slot(i).used) continue;
+    std::uint8_t mac[32];
+    knd::crypto::hmac_sha256(config_.slot(i).k_dock, 32, msg, sizeof(msg), mac);
+    std::uint8_t frame[kIrMaxFrame];
+    const std::size_t n = d_.layout.encode_checkin_resp(t, mac, frame, sizeof(frame));
+    knd::crypto::wipe(mac, sizeof(mac));
+    if (n > 0) d_.tx.send(frame, n);
+  }
   ++checkins_;
   if (mode_ == Mode::kIdle && !(staging_.active() && !staging_.complete())) {
     d_.display.show("CHECK-IN SENT", "");
   }
 }
 
+void DockApp::show_pair_prompt() noexcept {
+  std::uint8_t fp_sha[32];
+  key_fp_sha(pending_k_, fp_sha);
+  char l2[24];
+  if (pending_replace_pick_) {
+    std::snprintf(l2, sizeof(l2), "REPLACE KEY %u? OK", static_cast<unsigned>(pending_slot_ + 1U));
+  } else if (config_.slot(pending_slot_).used) {
+    std::snprintf(l2, sizeof(l2), "RE-PAIR KEY %u? OK", static_cast<unsigned>(pending_slot_ + 1U));
+  } else {
+    std::snprintf(l2, sizeof(l2), "PAIR AS KEY %u? OK", static_cast<unsigned>(pending_slot_ + 1U));
+  }
+  show_fp("PAIR", fp_sha, l2);
+}
+
 void DockApp::on_pair_offer(const RxMsg& m) noexcept {
   if (mode_ != Mode::kIdle) return;
-  if (config_.paired() && knd::crypto::ct_equal(config_.k_dock(), m.k_dock, 32)) return;
+  const int have = config_.find(m.key_id);
+  if (have >= 0 && knd::crypto::ct_equal(config_.slot(static_cast<std::size_t>(have)).k_dock, m.k_dock, 32)) {
+    return;  // already paired with this key
+  }
   std::uint8_t fp_sha[32];
   key_fp_sha(m.k_dock, fp_sha);
   if (declined_known_ && std::memcmp(declined_, fp_sha, 32) == 0) return;
   std::memcpy(pending_k_, m.k_dock, 32);
+  std::memcpy(pending_id_, m.key_id, kKeyIdBytes);
+  pending_replace_pick_ = false;
+  if (have >= 0) {
+    pending_slot_ = static_cast<std::size_t>(have);  // same Key, new K_DOCK
+  } else if (config_.free_slot() >= 0) {
+    pending_slot_ = static_cast<std::size_t>(config_.free_slot());
+  } else {
+    pending_slot_ = 0;  // Dock full (2 Keys): the user picks which one to drop
+    pending_replace_pick_ = true;
+  }
   mode_ = Mode::kConfirmPair;
-  show_fp("PAIR", fp_sha, config_.paired() ? "REPLACE? HOLD=YES" : "PAIR? HOLD=YES");
+  show_pair_prompt();
+}
+
+void DockApp::end_prompt() noexcept {
+  knd::crypto::wipe(pending_k_, sizeof(pending_k_));
+  pending_time_ = 0;
+  mode_ = Mode::kIdle;
+}
+
+// ------------------------------------------------------------------ USB clock
+
+namespace {
+// Days since 1970-01-01 -> civil date (H. Hinnant's algorithm).
+void civil_from_days(std::int64_t z, int& y, unsigned& m, unsigned& d) noexcept {
+  z += 719468;
+  const std::int64_t era = (z >= 0 ? z : z - 146096) / 146097;
+  const unsigned doe = static_cast<unsigned>(z - era * 146097);
+  const unsigned yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+  const unsigned doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+  const unsigned mp = (5 * doy + 2) / 153;
+  d = doy - (153 * mp + 2) / 5 + 1;
+  m = mp < 10 ? mp + 3 : mp - 9;
+  y = static_cast<int>(static_cast<std::int64_t>(yoe) + era * 400 + (m <= 2 ? 1 : 0));
+}
+
+void format_utc(std::uint64_t t, char out[24]) noexcept {
+  int y = 0;
+  unsigned mo = 0, d = 0;
+  civil_from_days(static_cast<std::int64_t>(t / 86400U), y, mo, d);
+  const unsigned sec = static_cast<unsigned>(t % 86400U);
+  std::snprintf(out, 24, "%04d-%02u-%02u %02u:%02u", y, mo, d, sec / 3600U, (sec / 60U) % 60U);
+}
+
+bool parse_u64(const char* p, std::uint64_t& out) noexcept {
+  if (*p < '0' || *p > '9') return false;
+  std::uint64_t v = 0;
+  for (; *p >= '0' && *p <= '9'; ++p) {
+    if (v > 0x0FFFFFFFFFFFFFFFULL / 10U) return false;
+    v = v * 10U + static_cast<std::uint64_t>(*p - '0');
+  }
+  if (*p != '\0' && *p != '\r') return false;
+  out = v;
+  return true;
+}
+}  // namespace
+
+void DockApp::on_usb_line(const char* line, std::uint32_t now_ms) noexcept {
+  std::uint64_t cur = 0;
+  const bool cur_ok = d_.rtc.now(cur);
+  if (std::strcmp(line, "TIME?") == 0 || std::strcmp(line, "TIME?\r") == 0) {
+    char out[32];
+    if (cur_ok) {
+      std::snprintf(out, sizeof(out), "TIME %llu", static_cast<unsigned long long>(cur));
+    } else {
+      std::snprintf(out, sizeof(out), "TIME UNSET");
+    }
+    d_.usb.write_line(out);
+    return;
+  }
+  std::uint64_t t = 0;
+  if (std::strncmp(line, "TIME ", 5) != 0 || !parse_u64(line + 5, t)) {
+    d_.usb.write_line("ERR SYNTAX (use TIME <unix seconds> or TIME?)");
+    return;
+  }
+  if (t < kClockMin || t >= kClockMax) {
+    d_.usb.write_line("ERR RANGE");
+    return;
+  }
+  const std::uint64_t delta = cur_ok ? (t > cur ? t - cur : cur - t) : ~0ULL;
+  if (delta <= kClockSlewS) {
+    d_.usb.write_line(d_.rtc.set(t) ? "OK" : "ERR RTC");
+    return;
+  }
+  if (mode_ != Mode::kIdle) {
+    d_.usb.write_line("ERR BUSY");
+    return;
+  }
+  // Big jump or clock not running: show the new time and ask on the Dock.
+  pending_time_ = t;
+  prompt_ms_ = now_ms;
+  mode_ = Mode::kConfirmClock;
+  char l2[24];
+  format_utc(t, l2);
+  d_.display.show(cur_ok ? "SET CLOCK? OK=YES" : "CLOCK UNSET. SET?", l2);
+  d_.usb.write_line("CONFIRM ON DOCK");
 }
 
 // ------------------------------------------------------------------ UI
@@ -261,7 +380,7 @@ void DockApp::on_pair_offer(const RxMsg& m) noexcept {
 void DockApp::on_ui(UiEvent e, std::uint32_t now_ms) noexcept {
   switch (mode_) {
     case Mode::kIdle:
-      if (e == UiEvent::kNext) {
+      if (e == UiEvent::kNext || e == UiEvent::kPrev || e == UiEvent::kConfirm) {
         list_n_ = snaps_.list(list_, kMaxListed);
         list_i_ = 0;
         mode_ = Mode::kRestoreMenu;
@@ -274,6 +393,9 @@ void DockApp::on_ui(UiEvent e, std::uint32_t now_ms) noexcept {
         show_idle();
       } else if (e == UiEvent::kNext && list_n_ > 0) {
         list_i_ = (list_i_ + 1U) % list_n_;
+        show_menu();
+      } else if (e == UiEvent::kPrev && list_n_ > 0) {
+        list_i_ = (list_i_ + list_n_ - 1U) % list_n_;
         show_menu();
       } else if (e == UiEvent::kConfirm && list_n_ > 0) {
         std::uint8_t sha[32];
@@ -311,23 +433,44 @@ void DockApp::on_ui(UiEvent e, std::uint32_t now_ms) noexcept {
     case Mode::kConfirmPair: {
       std::uint8_t fp_sha[32];
       key_fp_sha(pending_k_, fp_sha);
-      if (e == UiEvent::kConfirm) {
-        mode_ = Mode::kIdle;
+      if ((e == UiEvent::kNext || e == UiEvent::kPrev) && pending_replace_pick_) {
+        pending_slot_ = (pending_slot_ + 1U) % kMaxPairedKeys;  // 2 slots: next == prev
+        show_pair_prompt();
+      } else if (e == UiEvent::kConfirm) {
+        const std::size_t slot = pending_slot_;
+        const bool ok = config_.save_slot(slot, pending_id_, pending_k_);
         declined_known_ = false;
-        if (config_.save_k_dock(pending_k_)) {
-          show_fp("PAIRED", fp_sha, "OK");
+        end_prompt();
+        char l2[24];
+        std::snprintf(l2, sizeof(l2), "AS KEY %u (%u/%u)", static_cast<unsigned>(slot + 1U),
+                      static_cast<unsigned>(config_.paired_count()), static_cast<unsigned>(kMaxPairedKeys));
+        if (ok) {
+          show_fp("PAIRED", fp_sha, l2);
         } else {
           d_.display.show("FLASH ERROR", "NOT PAIRED");
         }
       } else if (e == UiEvent::kCancel) {
         std::memcpy(declined_, fp_sha, 32);
         declined_known_ = true;
-        mode_ = Mode::kIdle;
+        end_prompt();
         show_idle();
       }
-      if (mode_ != Mode::kConfirmPair) knd::crypto::wipe(pending_k_, sizeof(pending_k_));
       break;
     }
+    case Mode::kConfirmClock:
+      if (e == UiEvent::kConfirm) {
+        const bool ok = d_.rtc.set(pending_time_);
+        char l2[24];
+        format_utc(pending_time_, l2);
+        end_prompt();
+        d_.display.show(ok ? "CLOCK SET (UTC)" : "RTC ERROR", l2);
+        d_.usb.write_line(ok ? "OK" : "ERR RTC");
+      } else if (e == UiEvent::kCancel) {
+        end_prompt();
+        show_idle();
+        d_.usb.write_line("CANCELLED");
+      }
+      break;
   }
 }
 
@@ -343,14 +486,18 @@ void DockApp::tick(std::uint32_t now_ms) noexcept {
     }
     return;
   }
+  if (mode_ == Mode::kConfirmClock && now_ms - prompt_ms_ >= kClockPromptMs) {
+    end_prompt();
+    show_idle();
+    d_.usb.write_line("CANCELLED");
+  }
   if (key_present_ && now_ms - last_rx_ms_ >= kKeyGoneMs) {
     // Key lifted: prompts expire, a declined offer may be asked again.
     key_present_ = false;
     stream_known_ = false;
     declined_known_ = false;
     if (mode_ == Mode::kConfirmOverwrite || mode_ == Mode::kConfirmPair) {
-      knd::crypto::wipe(pending_k_, sizeof(pending_k_));
-      mode_ = Mode::kIdle;
+      end_prompt();
       show_idle();
     }
   }

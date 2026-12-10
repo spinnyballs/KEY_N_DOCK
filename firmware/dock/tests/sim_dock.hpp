@@ -150,6 +150,20 @@ class SimRtc final : public knd::dock::hal::IRtc {
     out = t;
     return valid;
   }
+  bool set(std::uint64_t v) noexcept override {
+    t = v;
+    valid = true;
+    ++sets;
+    return true;
+  }
+  unsigned sets = 0;
+};
+
+class SimUsb final : public knd::dock::hal::IUsbSerial {
+ public:
+  std::vector<std::string> lines;
+  void write_line(const char* l) noexcept override { lines.emplace_back(l); }
+  std::string last() const { return lines.empty() ? std::string() : lines.back(); }
 };
 
 class SimTx final : public knd::dock::hal::IIrTx {
@@ -173,6 +187,7 @@ struct Rig {
   SimRtc rtc;
   SimTx tx;
   SimDisplay disp;
+  SimUsb usb;
   knd::dock::DraftLayoutV0 layout;
   std::optional<knd::dock::DockApp> app;
   std::uint32_t now = 1000;
@@ -182,7 +197,7 @@ struct Rig {
   void reboot() {
     nor.power_on();
     app.reset();
-    app.emplace(knd::dock::DockDeps{nor, sd, rtc, tx, disp, layout});
+    app.emplace(knd::dock::DockDeps{nor, sd, rtc, tx, disp, usb, layout});
     app->begin(now);
   }
 

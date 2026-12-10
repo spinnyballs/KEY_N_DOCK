@@ -108,39 +108,50 @@ void staging_power_cuts() {
   CHECK(r2.put(0, e.img.data(), 64) == BackupStaging::Put::kTorn);
 }
 
-void config_ab() {
+void config_slots() {
   dsim::SimNor nor;
   DockConfig c(nor);
   c.load();
-  CHECK(!c.paired());
+  CHECK_EQ(c.paired_count(), 0U);
+  CHECK_EQ(c.free_slot(), 0);
+  std::uint8_t id1[8] = {1}, id2[8] = {2};
   std::uint8_t k1[32], k2[32], k3[32];
   std::memset(k1, 0x11, 32);
   std::memset(k2, 0x22, 32);
   std::memset(k3, 0x33, 32);
-  CHECK(c.save_k_dock(k1));
-  CHECK(c.save_k_dock(k2));
+  CHECK(c.save_slot(0, id1, k1));
+  CHECK(c.save_slot(1, id2, k2));
+  CHECK(!c.save_slot(2, id2, k2));
+  CHECK_EQ(c.paired_count(), 2U);
+  CHECK_EQ(c.free_slot(), -1);
   DockConfig r(nor);
   r.load();
-  CHECK(r.paired());
-  CHECK_MEM(r.k_dock(), k2, 32);
-  // A power cut at any point of a save leaves the old or the new key.
+  CHECK_EQ(r.paired_count(), 2U);
+  CHECK_EQ(r.find(id1), 0);
+  CHECK_EQ(r.find(id2), 1);
+  std::uint8_t id3[8] = {3};
+  CHECK_EQ(r.find(id3), -1);
+  CHECK_MEM(r.slot(0).k_dock, k1, 32);
+  CHECK_MEM(r.slot(1).k_dock, k2, 32);
+  // A power cut at any point of a save leaves the old or the new record, and
+  // never touches the other slot.
   for (long cut = 0; cut < 4; ++cut) {
     DockConfig w(nor);
     w.load();
-    const std::uint8_t* before = w.paired() ? w.k_dock() : nullptr;
-    std::uint8_t old[32];
-    std::memcpy(old, before, 32);
+    std::uint8_t old0[32];
+    std::memcpy(old0, w.slot(0).k_dock, 32);
+    const std::uint8_t* want = (cut % 2) ? k3 : k1;
     nor.cut_after(cut);
-    const bool ok = w.save_k_dock(cut % 2 ? k3 : k1);
+    const bool ok = w.save_slot(0, id1, want);
     nor.power_on();
     DockConfig l(nor);
     l.load();
-    CHECK(l.paired());
+    CHECK_EQ(l.paired_count(), 2U);
+    CHECK_MEM(l.slot(1).k_dock, k2, 32);
     if (ok) {
-      CHECK_MEM(l.k_dock(), cut % 2 ? k3 : k1, 32);
+      CHECK_MEM(l.slot(0).k_dock, want, 32);
     } else {
-      CHECK(std::memcmp(l.k_dock(), old, 32) == 0 ||
-            std::memcmp(l.k_dock(), cut % 2 ? k3 : k1, 32) == 0);
+      CHECK(std::memcmp(l.slot(0).k_dock, old0, 32) == 0 || std::memcmp(l.slot(0).k_dock, want, 32) == 0);
     }
   }
 }
@@ -221,7 +232,7 @@ void snapshot_save_and_check() {
 int main() {
   staging_basics();
   staging_power_cuts();
-  config_ab();
+  config_slots();
   snapshot_names();
   snapshot_save_and_check();
   return check::finish("dock_test_storage");

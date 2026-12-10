@@ -43,6 +43,13 @@ class StubSd final : public hal::IFileStore {
 class StubRtc final : public hal::IRtc {
  public:
   bool now(std::uint64_t&) noexcept override { return false; }
+  bool set(std::uint64_t) noexcept override { return false; }
+};
+
+// TODO(TinyUSB CDC on the native USB port; lines go to DockApp::on_usb_line).
+class StubUsb final : public hal::IUsbSerial {
+ public:
+  void write_line(const char*) noexcept override {}
 };
 
 // TODO(uart0 @ 9600 8N1 on GPIO0/1, gpio_set_outover(0, GPIO_OVERRIDE_INVERT)).
@@ -68,8 +75,9 @@ int dock_main() {
   static StubRtc rtc;
   static StubIrTx tx;
   static StubDisplay display;
+  static StubUsb usb;
   static const DraftLayoutV0 layout;
-  static DockApp app(DockDeps{flash, sd, rtc, tx, display, layout});
+  static DockApp app(DockDeps{flash, sd, rtc, tx, display, usb, layout});
   static board::ButtonDecoder buttons;
 
   app.begin(millis());

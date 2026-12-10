@@ -19,12 +19,12 @@ ctest --test-dir firmware/build --output-on-failure
 | :--- | :--- |
 | `ir_frame` | 940 nm frame codec + byte parser (protocols.md §3.1, frozen), `NNN-NNN` fingerprint |
 | `ir_layout` | **Placeholder** message layout behind `IIrLayout`. `DraftLayoutV0` = what the Key firmware assumes today |
-| `storage` | `BackupStaging` (partial/complete `vault.enc` in QSPI flash, survives power loss) and `DockConfig` (`K_DOCK`, A/B records) |
+| `storage` | `BackupStaging` (partial/complete `vault.enc` in QSPI flash, survives power loss) and `DockConfig` (2 paired Keys: key id + `K_DOCK`, A/B records) |
 | `snapshots` | microSD files `vault_<gen>_<16 hex>.enc`: save + read-back SHA-256 check, list newest first, pre-Restore check |
 | `restore` | Restore sender: HELLO_RESTORE, then stop-and-wait chunks with ACK/NACK and 150 ms retry |
-| `dock_app` | Always-on IR receiver, Backup / Restore / Check-in / Pairing, confirm prompts, OLED text |
-| `board_rev_a` | RP2040 pin map (netlist §B2) and the 2-button decoder (placeholder mapping) |
-| `hal.hpp` | Interfaces: NOR flash, microSD file store, RTC, IR TX, display |
+| `dock_app` | Always-on IR receiver, Backup / Restore / Check-in / Pairing (2 Keys), USB clock set, confirm prompts, OLED text |
+| `board_rev_a` | RP2040 pin map (netlist §B2), Rev A 2-button decoder, and the joystick / 5-way pad decoder for the final Dock |
+| `hal.hpp` | Interfaces: NOR flash, microSD file store, RTC, IR TX, display, USB serial |
 
 ## Flows
 
@@ -39,11 +39,20 @@ ctest --test-dir firmware/build --output-on-failure
 - **Restore (Dock → Key).** RESTORE button opens the snapshot list. Before
   sending, the file's size and SHA-256 are checked against its name. The Key
   verifies the file MAC with the 24-word key, so the Dock needs no key.
-- **Check-in.** `HMAC-SHA256(K_DOCK, nonce || u64le unix_time_s)`. No reply when
-  unpaired or when the RTC is not valid.
-- **Pairing.** The user puts the Key in docking mode; the Key offers `K_DOCK`
-  (draft `PAIR_OFFER` frame). The Dock shows `PAIR NNN-NNN` and stores the key
-  only after the user holds the button.
+- **Check-in.** `HMAC-SHA256(K_DOCK, nonce || u64le unix_time_s)`, one reply per
+  paired Key (the request has no key id; the Key keeps the reply that
+  verifies). No reply when unpaired or when the RTC is not valid.
+- **Pairing.** The user puts the Key in docking mode; the Key offers its key id
+  and `K_DOCK` (draft `PAIR_OFFER` frame, sent in the clear). The Dock shows
+  `PAIR NNN-NNN` and stores it only after the user presses OK. At most 2 Keys:
+  a known Key re-pairs into its own slot; a 3rd Key asks which one to replace.
+- **Clock.** Plug the Dock into a computer and send `TIME <unix seconds>` on its
+  USB serial port (e.g. `echo "TIME $(date -u +%s)" > /dev/ttyACM0`); `TIME?`
+  reads it back. Up to 10 min of drift is fixed silently; a bigger jump or a
+  clock that isn't running shows the new date and waits for OK on the Dock.
+- **Navigation.** Final Dock: joystick / 5-way pad (up/down = prev/next,
+  center or right = OK, left = back). Rev A: RESTORE short = next, RESTORE hold
+  = OK, USB_MSC = back.
 
 Invariant 4: the Dock only ever holds `vault.enc` ciphertext and `K_DOCK`; the
 interop test scans the Dock's flash and card for plaintext.
@@ -52,17 +61,18 @@ interop test scans the Dock's flash and card for plaintext.
 
 | Test | Covers |
 | :--- | :--- |
-| `dock_test_ir` | Frame bytes, parser resync, fingerprints, layout decode/encode, button decoder |
+| `dock_test_ir` | Frame bytes, parser resync, fingerprints, layout decode/encode, button and joystick decoders |
 | `dock_test_storage` | Staging resume, torn writes, power cuts in `begin()` and `DockConfig` saves, file names, save/verify on SD |
 | `dock_test_backup` | Late join, noisy link, lift + power cut resume, confirm-before-overwrite, no card / bad card |
 | `dock_test_restore` | Clean, lossy and NACKing Key, HELLO timeout, Key going silent, damaged file, cancel, echo of own frames |
-| `dock_test_checkin_pair` | Pair / decline / replace, persistence, HMAC response, no reply when unpaired or clock invalid |
+| `dock_test_checkin_pair` | 2-Key pairing, re-pair, replace when full, decline, persistence; one HMAC reply per Key; USB clock set rules |
 | `dock_test_interop` | The Key's real `BackupExporter` → Dock → microSD → Dock Restore → Key `verify_image`; pairing + Key `verify_checkin_response` |
 
 ## Not done yet
 
 - Pico SDK build, real drivers (QSPI flash from RAM, FatFs on SPI1, RV-3028-C7
-  with trickle charger OFF, SSD1306, UART0 with inverted TX).
-- Final IR message layout (swap `DraftLayoutV0`), Key-side pairing and Restore
-  receiver, setting the Dock clock, USB MSC export mode.
+  with trickle charger OFF, SSD1306, UART0 with inverted TX, TinyUSB CDC).
+- Final IR message layout (swap `DraftLayoutV0`), Key-side pairing (key id,
+  one-Dock rule) and Restore receiver, joystick part + GPIOs (#13), USB MSC
+  export mode.
 - Open questions: `docs/agent_handoff.md` (2026-12-10 entry).

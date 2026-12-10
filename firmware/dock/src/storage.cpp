@@ -10,7 +10,9 @@ namespace {
 constexpr std::uint32_t kStagingMagic = 0x4753444BU;  // "KDSG"
 constexpr std::uint32_t kConfigMagic = 0x4344444BU;   // "KDDC"
 constexpr std::size_t kMetaBytes = 4 + 4 + 2 + 32 + 4 + 4;  // magic..gen + crc = 50
-constexpr std::size_t kConfigBytes = 4 + 4 + 4 + 32 + 4;    // magic, seq, paired, k, crc = 48
+constexpr std::size_t kSlotBytes = 4 + kKeyIdBytes + 32;                  // used(+pad), id, k = 44
+constexpr std::size_t kConfigBytes = 4 + 4 + kMaxPairedKeys * kSlotBytes + 4;  // magic, seq, slots, crc = 100
+constexpr std::size_t kConfigCrcAt = kConfigBytes - 4U;
 
 bool all_ff(const std::uint8_t* p, std::size_t n) noexcept {
   std::uint8_t acc = 0xFFU;
@@ -127,32 +129,75 @@ void BackupStaging::sha256(std::uint8_t out[32]) noexcept {
 // ---------------------------------------------------------------- DockConfig
 
 void DockConfig::load() noexcept {
-  paired_ = false;
   seq_ = 0;
   use_b_next_ = false;
+  for (auto& sl : slots_) sl = PairedKey{};
   bool found = false;
   for (int i = 0; i < 2; ++i) {
     std::uint8_t r[kConfigBytes];
     flash_.read(i == 0 ? kConfigAddrA : kConfigAddrB, r, sizeof(r));
-    if (get32(r) != kConfigMagic || get32(r + 44) != knd::proto::crc32_ieee(r, 44)) continue;
+    if (get32(r) != kConfigMagic || get32(r + kConfigCrcAt) != knd::proto::crc32_ieee(r, kConfigCrcAt)) {
+      continue;
+    }
     const std::uint32_t s = get32(r + 4);
     if (found && s <= seq_) continue;
     found = true;
     seq_ = s;
-    paired_ = r[8] == 1U;
-    std::memcpy(k_dock_, r + 12, 32);
+    for (std::size_t k = 0; k < kMaxPairedKeys; ++k) {
+      const std::uint8_t* p = r + 8 + k * kSlotBytes;
+      slots_[k].used = p[0] == 1U;
+      std::memcpy(slots_[k].key_id, p + 4, kKeyIdBytes);
+      std::memcpy(slots_[k].k_dock, p + 4 + kKeyIdBytes, 32);
+    }
     use_b_next_ = (i == 0);  // write the other sector next
     knd::crypto::wipe(r, sizeof(r));
   }
 }
 
-bool DockConfig::save_k_dock(const std::uint8_t k[32]) noexcept {
+std::size_t DockConfig::paired_count() const noexcept {
+  std::size_t n = 0;
+  for (const auto& sl : slots_) n += sl.used ? 1U : 0U;
+  return n;
+}
+
+int DockConfig::find(const std::uint8_t key_id[kKeyIdBytes]) const noexcept {
+  for (std::size_t i = 0; i < kMaxPairedKeys; ++i) {
+    if (slots_[i].used && std::memcmp(slots_[i].key_id, key_id, kKeyIdBytes) == 0) return static_cast<int>(i);
+  }
+  return -1;
+}
+
+int DockConfig::free_slot() const noexcept {
+  for (std::size_t i = 0; i < kMaxPairedKeys; ++i) {
+    if (!slots_[i].used) return static_cast<int>(i);
+  }
+  return -1;
+}
+
+bool DockConfig::save_slot(std::size_t i, const std::uint8_t key_id[kKeyIdBytes],
+                           const std::uint8_t k[32]) noexcept {
+  if (i >= kMaxPairedKeys) return false;
+  PairedKey next[kMaxPairedKeys];
+  for (std::size_t j = 0; j < kMaxPairedKeys; ++j) next[j] = slots_[j];
+  next[i].used = true;
+  std::memcpy(next[i].key_id, key_id, kKeyIdBytes);
+  std::memcpy(next[i].k_dock, k, 32);
+  const bool ok = write(next);
+  knd::crypto::wipe(next, sizeof(next));
+  return ok;
+}
+
+bool DockConfig::write(const PairedKey* slots) noexcept {
   std::uint8_t r[kConfigBytes] = {};
   put32(r, kConfigMagic);
   put32(r + 4, seq_ + 1U);
-  r[8] = 1U;
-  std::memcpy(r + 12, k, 32);
-  put32(r + 44, knd::proto::crc32_ieee(r, 44));
+  for (std::size_t k = 0; k < kMaxPairedKeys; ++k) {
+    std::uint8_t* p = r + 8 + k * kSlotBytes;
+    p[0] = slots[k].used ? 1U : 0U;
+    std::memcpy(p + 4, slots[k].key_id, kKeyIdBytes);
+    std::memcpy(p + 4 + kKeyIdBytes, slots[k].k_dock, 32);
+  }
+  put32(r + kConfigCrcAt, knd::proto::crc32_ieee(r, kConfigCrcAt));
   const std::uint32_t addr = use_b_next_ ? kConfigAddrB : kConfigAddrA;
   bool ok = flash_.erase_sector(addr) && flash_.program(addr, r, sizeof(r));
   if (ok) {
@@ -164,8 +209,7 @@ bool DockConfig::save_k_dock(const std::uint8_t k[32]) noexcept {
   knd::crypto::wipe(r, sizeof(r));
   if (!ok) return false;
   seq_ += 1U;
-  paired_ = true;
-  std::memcpy(k_dock_, k, 32);
+  for (std::size_t k = 0; k < kMaxPairedKeys; ++k) slots_[k] = slots[k];
   use_b_next_ = !use_b_next_;
   return true;
 }

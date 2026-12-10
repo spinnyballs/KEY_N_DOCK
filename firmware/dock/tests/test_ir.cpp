@@ -99,10 +99,12 @@ void layout_v0() {
   CHECK(L.decode(parse(ksim::frame(0x10, 0, 0, nonce, 16)), m));
   CHECK(m.kind == MsgKind::kCheckinReq);
   CHECK_MEM(m.nonce, nonce, 16);
-  std::uint8_t k[32] = {9};
-  CHECK(L.decode(parse(ksim::frame(DraftLayoutV0::kTypePairOffer, 0, 0, k, 32)), m));
+  std::uint8_t k[40] = {7, 0, 0, 0, 0, 0, 0, 0, 9};
+  CHECK(!L.decode(parse(ksim::frame(DraftLayoutV0::kTypePairOffer, 0, 0, k, 32)), m));
+  CHECK(L.decode(parse(ksim::frame(DraftLayoutV0::kTypePairOffer, 0, 0, k, 40)), m));
   CHECK(m.kind == MsgKind::kPairOffer);
-  CHECK_MEM(m.k_dock, k, 32);
+  CHECK_EQ(m.key_id[0], 7);
+  CHECK_MEM(m.k_dock, k + 8, 32);
 
   // Frames the Dock sends decode as its own echo.
   std::uint8_t out[kIrMaxFrame];
@@ -167,9 +169,43 @@ void buttons() {
   CHECK_EQ(n, 0);
 }
 
+void joystick() {
+  board::JoystickDecoder j;
+  UiEvent ev{};
+  std::uint32_t t = 0;
+  std::vector<UiEvent> got;
+  auto run = [&](board::JoystickDecoder::Inputs in, std::uint32_t until) {
+    for (; t < until; t += 5) {
+      if (j.update(in, t, ev)) got.push_back(ev);
+    }
+  };
+  const board::JoystickDecoder::Inputs none{false, false, false, false, false};
+  run({false, true, false, false, false}, 100);  // down
+  run(none, 200);
+  run({true, false, false, false, false}, 300);  // up
+  run(none, 400);
+  run({false, false, false, false, true}, 2000);  // long center: one event, no repeat
+  run(none, 2100);
+  run({false, false, false, true, false}, 2200);  // right
+  run(none, 2300);
+  run({false, false, true, false, false}, 2400);  // left
+  run(none, 2500);
+  run({false, false, true, false, false}, 2510);  // 10 ms glitch
+  run(none, 2700);
+  CHECK_EQ(got.size(), 5U);
+  if (got.size() == 5U) {
+    CHECK(got[0] == UiEvent::kNext);
+    CHECK(got[1] == UiEvent::kPrev);
+    CHECK(got[2] == UiEvent::kConfirm);
+    CHECK(got[3] == UiEvent::kConfirm);
+    CHECK(got[4] == UiEvent::kCancel);
+  }
+}
+
 }  // namespace
 
 int main() {
+  joystick();
   codec_and_parser();
   fingerprints();
   layout_v0();

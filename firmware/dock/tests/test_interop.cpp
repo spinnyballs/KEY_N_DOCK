@@ -115,11 +115,14 @@ void pair_then_checkin() {
   std::uint8_t k_dock[32];
   CHECK(trng.fill(k_dock, 32));
   std::uint8_t frame[kv::kIrMaxFrame];
-  const std::size_t on = kd::encode_ir_frame(kd::DraftLayoutV0::kTypePairOffer, 0, 0, k_dock, 32,
+  std::uint8_t offer[40];
+  CHECK(trng.fill(offer, 8));  // key id
+  std::memcpy(offer + 8, k_dock, 32);
+  const std::size_t on = kd::encode_ir_frame(kd::DraftLayoutV0::kTypePairOffer, 0, 0, offer, 40,
                                              frame, sizeof(frame));
   dock.feed(frame, on);
   dock.app->on_ui(kd::UiEvent::kConfirm, dock.now);
-  CHECK(dock.app->config().paired());
+  CHECK_EQ(dock.app->config().paired_count(), 1U);
 
   // Check-in: Key builds the request, verifies the Dock's answer.
   dock.rtc.t = 1796860800ULL;

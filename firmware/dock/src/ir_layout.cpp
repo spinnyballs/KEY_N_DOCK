@@ -41,9 +41,10 @@ bool DraftLayoutV0::decode(const IrFrame& f, RxMsg& out) const noexcept {
       std::memcpy(out.nonce, f.payload, 16);
       return true;
     case kTypePairOffer:
-      if (f.len != 32U) return false;
+      if (f.len != kKeyIdBytes + 32U) return false;
       out.kind = MsgKind::kPairOffer;
-      std::memcpy(out.k_dock, f.payload, 32);
+      std::memcpy(out.key_id, f.payload, kKeyIdBytes);
+      std::memcpy(out.k_dock, f.payload + kKeyIdBytes, 32);
       return true;
     case t(IrFrameType::kHelloRestore):
     case t(IrFrameType::kCheckinResp):

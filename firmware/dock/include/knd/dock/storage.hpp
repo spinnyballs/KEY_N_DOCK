@@ -3,8 +3,9 @@
 //  - BackupStaging: the vault.enc being received, kept across a lifted Key or
 //    a power cut, and only discarded for a *different* backup after the user
 //    confirms (Roshan, 2026-12-09). Cleared after a verified microSD save.
-//  - DockConfig: the pairing key K_DOCK (A/B records, power-loss safe).
-// The Dock is trusted (protocols.md / Roshan), so K_DOCK is stored as is.
+//  - DockConfig: up to 2 paired Keys (key id + K_DOCK each), A/B records,
+//    power-loss safe. The Dock is trusted and K_DOCK is sent and stored as is
+//    (Roshan, 2026-12-10: on-device encryption on the Key is enough).
 
 #include <cstddef>
 #include <cstdint>
@@ -72,21 +73,37 @@ class BackupStaging {
   bool active_ = false;
 };
 
+// Roshan (2026-12-10): a Key pairs with one Dock, but a Dock serves up to 2
+// active Keys (e.g. a main and a backup Key sharing the same vault).
+inline constexpr std::size_t kMaxPairedKeys = 2U;
+
+struct PairedKey {
+  bool used;
+  std::uint8_t key_id[kKeyIdBytes];
+  std::uint8_t k_dock[32];
+};
+
 class DockConfig {
  public:
   explicit DockConfig(hal::INorFlash& flash) noexcept : flash_(flash) {}
   void load() noexcept;
-  bool paired() const noexcept { return paired_; }
-  const std::uint8_t* k_dock() const noexcept { return k_dock_; }
-  // Writes a new record to the older of the two sectors, then reads it back.
-  [[nodiscard]] bool save_k_dock(const std::uint8_t k[32]) noexcept;
+  std::size_t paired_count() const noexcept;
+  const PairedKey& slot(std::size_t i) const noexcept { return slots_[i]; }
+  // Slot holding `key_id`, or -1.
+  int find(const std::uint8_t key_id[kKeyIdBytes]) const noexcept;
+  // First unused slot, or -1 when all kMaxPairedKeys are taken.
+  int free_slot() const noexcept;
+  // Writes slot `i` (all slots go into one new record in the older of the two
+  // sectors, then it is read back).
+  [[nodiscard]] bool save_slot(std::size_t i, const std::uint8_t key_id[kKeyIdBytes],
+                               const std::uint8_t k[32]) noexcept;
 
  private:
+  [[nodiscard]] bool write(const PairedKey* slots) noexcept;
   hal::INorFlash& flash_;
   std::uint32_t seq_ = 0;
   bool use_b_next_ = false;
-  bool paired_ = false;
-  std::uint8_t k_dock_[32] = {};
+  PairedKey slots_[kMaxPairedKeys] = {};
 };
 
 }  // namespace knd::dock

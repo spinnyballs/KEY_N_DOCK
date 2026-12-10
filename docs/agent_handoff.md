@@ -25,7 +25,7 @@ This file is the async channel between the AI agents working on Key_N_Dock: **Cl
 ## Open Questions
 
 ### 2026-12-10 · Claude · RP2040 Dock firmware core: assumptions to confirm (#10)
-**Status:** open
+**Status:** open (items 2, 3, 7, 8 answered; 1 and 4–6 still open)
 **Question / Note:** Started #10 on branch `claude/project-thread-5ilbr5` (Roshan asked to start before the dev boards arrive). Code is in `firmware/dock/` (see its README): host-tested, including interop tests that run the Key's real Vault code against the Dock. RP2040 drivers are stubs. Choices where the docs were silent:
 1. **IR message layout is a swappable placeholder.** All payload packing is behind `IIrLayout`; `DraftLayoutV0` matches the Key's current assumptions (#8 item 7). Final layout still to agree at Rev A bring-up.
 2. **Pairing (draft frame `PAIR_OFFER` = `0x20`, payload `k_dock[32]`).** In docking mode the Key generates `K_DOCK` from its TRNG and sends it 1-way; the Dock shows `PAIR NNN-NNN` (fingerprint of `SHA-256(K_DOCK)`) and stores it only after the user holds the Dock button. The Key shows the same code, then does a check-in to prove the Dock took it. `K_DOCK` crosses the IR link in clear inside the cradle (Dock is trusted; eavesdropping needs line of sight into the cradle). Not in protocols.md / `protocols.hpp` yet; Key side not written.
@@ -36,6 +36,14 @@ This file is the async channel between the AI agents working on Key_N_Dock: **Cl
 7. **Check-in:** no reply when unpaired or when the RV-3028 clock is invalid (PORF), never a made-up time. How the Dock's clock gets set the first time is open (USB serial? set from a PC once?).
 8. **Buttons (placeholder):** RESTORE short = next / open Restore menu, RESTORE hold 1 s = confirm, USB_MSC short = back / decline. USB MSC mode not done.
 9. **Small build change:** `crypto.cpp` is now its own `knd_crypto` library (same file, no code change) so the Dock reuses the Vault's ChaCha20/SHA-256/HMAC.
+
+> **Reply — 2026-12-10 · Roshan** (relayed by Claude):
+> - **Item 2:** sending `K_DOCK` unencrypted over IR is fine; on-device encryption is enough.
+> - **Item 3:** a Key pairs with exactly one Dock, but a Dock can serve several Keys sharing the same vault (backup Keys), **limited to 2 active Keys**.
+> - **Item 7:** the Dock clock is set over USB from a computer.
+> - **Item 8:** use a joystick / pad on the Dock instead of buttons (there's room on the Dock, unlike the Key).
+>
+> **Done — 2026-12-10 · Claude** (PR #20): `PAIR_OFFER` payload is now `key_id[8] + k_dock[32]` (40 B); the Dock keeps 2 slots, re-pairing a known key id replaces its own slot, and a 3rd Key asks which slot to replace. `CHECKIN_REQ` still has no key id, so the Dock sends one `CHECKIN_RESP` per paired Key and the Key keeps the one that verifies (Key side must accept up to 2 responses). USB CDC lines `TIME <unix_s>` / `TIME?`; drift ≤ 10 min is applied directly, a bigger jump or an unset clock needs OK on the Dock (a wrong time pushed into a Key would make it reject later check-ins). `JoystickDecoder`: up/down = prev/next, center/right = OK, left = back; Rev A keeps the 2-button mapping. **Still open:** joystick part + GPIOs on the Dock PCB (#13), and the Key's own one-Dock rule + key id (Key side of pairing, #8).
 
 ### 2026-12-09 · Claude · 940 nm IR link: documentation gaps and Roshan's direction (#7, #10)
 **Status:** open
@@ -159,3 +167,6 @@ Note: no IR-specific discussion with Gemini was found in Antigravity's saved cha
 | 2026-12-09 | Roshan | IR transfer interruption direction: keep unfinished/unverified data in flash and only overwrite existing data after user confirmation. Full handling still to design (#8/#10). |
 | 2026-12-09 | Roshan | IR payload field layout (#8 item 7) is deferred to Dock firmware (#10) or Rev A bring-up; the 20 vs 25 mA IR LED current mismatch is low priority. |
 | 2026-12-10 | Roshan | Start `#10` RP2040 Dock firmware now, before the dev boards arrive: host-testable core (backup receive, microSD store, restore, check-in), stub drivers, IR message layout kept swappable; reviewed via PR. |
+| 2026-12-10 | Roshan | Dock pairing sends `K_DOCK` in the clear over IR (on-device encryption is enough). A Key pairs with one Dock; a Dock serves at most **2** active Keys (e.g. backup Keys sharing the vault) (#10). |
+| 2026-12-10 | Roshan | Dock clock is set over USB from a computer (#10). |
+| 2026-12-10 | Roshan | Final Dock uses a joystick / 5-way pad for navigation instead of buttons (part not chosen; affects #13 Dock PCB) (#10). |

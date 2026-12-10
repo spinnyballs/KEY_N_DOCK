@@ -16,7 +16,13 @@
 //   ACK / NACK     0x04/0x05 seq=acked total=0, empty (HELLO acked as 0xFFFF)
 //   CHECKIN_REQ    0x10 seq=0 total=0  key_nonce[16]
 //   CHECKIN_RESP   0x11 seq=0 total=0  u64 unix_time_s, mac[32]                                           (40 B)
-//   PAIR_OFFER     0x20 seq=0 total=0  k_dock[32]        <- DRAFT, not in protocols.md / protocols.hpp yet
+//   PAIR_OFFER     0x20 seq=0 total=0  key_id[8], k_dock[32] (40 B)   <- DRAFT, not in protocols.md / protocols.hpp yet
+//
+// key_id is a stable 8 B id the Key picks once (TRNG at provisioning); the
+// Dock uses it to tell its (up to 2) paired Keys apart. K_DOCK is sent in the
+// clear inside the cradle (Roshan, 2026-12-10). CHECKIN_REQ carries no key
+// id, so the Dock answers once per paired Key and the Key keeps the answer
+// whose MAC verifies.
 
 #include <cstddef>
 #include <cstdint>
@@ -26,6 +32,7 @@
 namespace knd::dock {
 
 inline constexpr std::uint16_t kSeqHello = 0xFFFFU;
+inline constexpr std::size_t kKeyIdBytes = 8U;
 
 enum class MsgKind : std::uint8_t {
   kUnknown,
@@ -53,7 +60,8 @@ struct RxMsg {
   const std::uint8_t* data = nullptr;  // kDataChunk (points into the frame)
   std::size_t len = 0;                 // kDataChunk
   std::uint8_t nonce[16] = {};         // kCheckinReq
-  std::uint8_t k_dock[32] = {};        // kPairOffer
+  std::uint8_t key_id[kKeyIdBytes] = {};  // kPairOffer
+  std::uint8_t k_dock[32] = {};           // kPairOffer
 };
 
 class IIrLayout {
