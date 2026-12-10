@@ -53,7 +53,8 @@ struct DeviceConfigRecord {
   std::uint8_t k_dock_nonce[12];
   std::uint8_t k_dock_ct[32];
   std::uint8_t k_dock_tag[16];
-  std::uint8_t reserved[36];
+  std::uint8_t key_id[8];        // random, made once (ensure_key_id); all-zero = not set yet
+  std::uint8_t reserved[28];
   std::uint32_t reserved1;
   std::uint32_t crc32;
 };
@@ -83,6 +84,20 @@ class DeviceConfig {
                                    hal::ITrng& trng) noexcept;
   [[nodiscard]] Status open_k_dock(const std::uint8_t subkey[32], std::uint8_t k_dock[32]) const noexcept;
   [[nodiscard]] bool erase_all() noexcept { return log_.erase_all(); }
+
+  // The Key's 8 B id that the Dock uses to tell its (up to 2) paired Keys
+  // apart (PAIR_OFFER). Made from the TRNG the first time and kept for the
+  // life of the device config: a Restore keeps it, a Hard Wipe (erase_all)
+  // makes a new one at the next call.
+  [[nodiscard]] Status ensure_key_id(hal::ITrng& trng) noexcept;
+  bool has_key_id() const noexcept;
+  const std::uint8_t* key_id() const noexcept { return rec_.key_id; }
+
+  // Stores a newly paired K_DOCK (sealed) together with the check-in that
+  // proved the Dock took it, in one record write. Replaces any earlier Dock:
+  // a Key pairs with exactly one Dock.
+  [[nodiscard]] Status save_pairing(const std::uint8_t subkey[32], const std::uint8_t k_dock[32],
+                                    std::uint64_t checkin_utc, hal::ITrng& trng) noexcept;
 
  private:
   hal::IBattery& battery_;

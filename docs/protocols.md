@@ -75,6 +75,23 @@ Both Key (`XYC-IR26C-LX4` / `VEMT2023SLX01`) and Dock (`VSMY2940GX01` / `VEMT202
 ```
 - **CRC:** Standard Ethernet `CRC-32` (`0xEDB88320`) over `[TYPE][SEQ][TOTAL][LEN][PAYLOAD]`.
 
+### 3.1a Message Layout V0 (frozen 2026-12-10, D8)
+
+Written down from the draft both firmwares already use (`firmware/vault/include/knd/vault/ir_link.hpp`, `firmware/dock/include/knd/dock/ir_layout.hpp` `DraftLayoutV0`). Change it only if IR calibration on Rev A (#7) shows a problem.
+
+| `TYPE` | Name | `SEQ` | `TOTAL` | Payload |
+| :--- | :--- | :--- | :--- | :--- |
+| `0x01` | `IR_HELLO_BACKUP` | `0xFFFF` | chunks | `u32 total_bytes`, `u16 total_chunks`, `sha256[32]`, `u32 vault_gen` (42 B) |
+| `0x02` | `IR_DATA_CHUNK` | chunk index | chunks | `≤ 64 B` ciphertext |
+| `0x03` | `IR_HELLO_RESTORE` | `0xFFFF` | chunks | `u32 total_bytes`, `u16 total_chunks`, `sha256[32]` (38 B) |
+| `0x04` / `0x05` | `IR_ACK` / `IR_NACK` | acked `SEQ` | `0` | empty (HELLO acked as `0xFFFF`) |
+| `0x10` | `IR_CHECKIN_REQ` | `0` | `0` | `key_nonce[16]` |
+| `0x11` | `IR_CHECKIN_RESP` | `0` | `0` | `u64 unix_time_s`, `mac[32]` (40 B); the Dock sends one per paired Key |
+| `0x20` | `IR_PAIR_OFFER` | `0` | `0` | `key_id[8]`, `k_dock[32]` (40 B), in the clear inside the cradle |
+| `0x21` | `IR_RESTORE_KEY` *(draft)* | `0xFFFE` | `0` | `backup_key[32]`, see §3.2 Restore |
+
+Fingerprint `NNN-NNN` = first 20 bits of the SHA-256 (big-endian) mod `1,000,000`. `mac = HMAC-SHA256(K_DOCK, key_nonce || u64le unix_time_s)`; the Key rejects a time older than its last accepted check-in. `0x20`/`0x21` and the `SEQ` constants are in `protocols.hpp`.
+
 ### 3.2 Optical Flows
 
 1. **Backup Export (`Key → Dock`, Strictly 1-Way, Key `IR_RX_EN = OFF`):**
@@ -82,11 +99,13 @@ Both Key (`XYC-IR26C-LX4` / `VEMT2023SLX01`) and Dock (`VSMY2940GX01` / `VEMT202
    - Key loops continuously: `IR_HELLO_BACKUP` (`total_bytes`, `total_chunks`, `sha256[32]`, `vault_gen`) followed by `IR_DATA_CHUNK` (`SEQ = 0..N-1`, `64 B` ciphertext each).
    - Dock collects all chunks, writes `vault_<gen>_<hash>.enc` to microSD, **reads the file back from microSD**, computes `SHA-256`, verifies exact match against `IR_HELLO_BACKUP`, and displays `SAVED NNN-NNN ✓` on Dock OLED. User compares both screens and lifts Key.
 
-2. **Restore (`Dock → Key`, 2-Way with `ACK`/`NACK`, Key enables `IR_RX_EN` explicitly in Restore menu):**
+2. **Restore (`Dock → Key`, 2-Way with `ACK`/`NACK`, Key enables `IR_RX_EN` explicitly in Restore menu):** *(24-word entry on the Dock decided 2026-12-10; `IR_RESTORE_KEY` frame is a draft)*
    - User selects snapshot on Dock OLED and starts `Restore` on Key.
-   - Dock sends `IR_HELLO_RESTORE` (`total_bytes`, `total_chunks`, `sha256[32]`). Key replies `IR_ACK(0xFFFF)`.
-   - Dock streams `IR_DATA_CHUNK(seq)`; Key replies `IR_ACK(seq)` or `IR_NACK(seq)` (timeout retry `150 ms`).
-   - Key unwraps the vault key from `vault.enc` with the user's 24-word Backup Key, verifies the full-file MAC (§3.3), writes inactive A/B flash bank, reads back and verifies, and displays `RESTORED NNN-NNN ✓`.
+   - **24 words, normally on the Dock:** the user types the 24-word Backup Key on the Dock with its joystick (letter wheel; a word is complete once its prefix is unique, at most 4 letters for BIP-39). The Dock checks the BIP-39 checksum and that the words open this snapshot's backup wrap before anything is sent, so a typo or the wrong snapshot is caught early. The Dock keeps the words and the 32 B Backup Key **in RAM only**: never on flash, microSD or USB, wiped as soon as the Key ACKs `IR_RESTORE_KEY` or the Restore is cancelled. The user can instead choose "enter on Key", and the Dock then sends no key frame.
+   - Dock sends `IR_HELLO_RESTORE` (`total_bytes`, `total_chunks`, `sha256[32]`). Key replies `IR_ACK(0xFFFF)`. Both screens show `NNN-NNN`.
+   - Dock streams `IR_DATA_CHUNK(seq)`; Key replies `IR_ACK(seq)` or `IR_NACK(seq)` (timeout retry `150 ms`). The Key stages the image in the non-live copies of its vault data pages; the live vault is not touched.
+   - If the words were entered on the Dock, it then sends `IR_RESTORE_KEY` (draft type `0x21`, `SEQ = 0xFFFE`, payload `backup_key[32]`, in the clear inside the cradle, like `PAIR_OFFER`); Key replies `IR_ACK(0xFFFE)`, same retry rule. If no key frame arrives within `2 s` of the last chunk, the Key asks for the 24 words on its own screen (letter wheel fallback).
+   - Key unwraps the vault key from the staged image with the Backup Key, re-reads the staged pages from flash and verifies the full-file MAC (§3.3), asks "Replace vault?", asks for a new PIN, then commits the restored vault and both key wraps in one header write and displays `RESTORED NNN-NNN ✓`. The Backup Key is wiped from Key RAM after the commit or on cancel.
 
 3. **Dead-Man Check-In & UTC Sync (`Key ↔ Dock`, Auto-Detected on Hall Dock Insertion):**
    - Key sends `IR_CHECKIN_REQ` (`key_nonce[16]`).
@@ -103,6 +122,6 @@ A fixed-size snapshot of the live vault, streamed as-is from flash. Always `63,7
 | `192` | `31 × 2048 B` | Live data pages 1..31 in logical order (`496` sealed `128 B` slots; unused slots are `0xFF`). |
 | `63,680` | `32 B` | File MAC = `HMAC-SHA256(K_file, bytes [0, 63,680))`, `K_file = HMAC-SHA256(vault key, "KND-BACKUP-FILE-v1")`. |
 
-- The Dock treats the file as opaque ciphertext: it stores it, reads it back, and checks `SHA-256` against `IR_HELLO_BACKUP`. It never needs a key.
-- Restore always uses the 24-word Backup Key, onto the same Key or a different one. After writing the vault, the Key asks the user to set a PIN, which creates a new PIN wrap bound to that Key's own `ATECC608B`.
+- The Dock treats the file as opaque ciphertext: it stores it, reads it back, and checks `SHA-256` against `IR_HELLO_BACKUP`. It never stores a key. The only time it handles one is the Restore above, when the user types the 24 words on the Dock: the Backup Key then lives in Dock RAM until the Key ACKs it.
+- Restore always uses the 24-word Backup Key (typed on the Dock or on the Key), onto the same Key or a different one. After writing the vault, the Key asks the user to set a PIN, which creates a new PIN wrap bound to that Key's own `ATECC608B`.
 - Reference implementation: `firmware/vault/src/backup_image.cpp`.

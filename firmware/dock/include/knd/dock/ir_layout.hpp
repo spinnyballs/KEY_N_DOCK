@@ -16,7 +16,7 @@
 //   ACK / NACK     0x04/0x05 seq=acked total=0, empty (HELLO acked as 0xFFFF)
 //   CHECKIN_REQ    0x10 seq=0 total=0  key_nonce[16]
 //   CHECKIN_RESP   0x11 seq=0 total=0  u64 unix_time_s, mac[32]                                           (40 B)
-//   PAIR_OFFER     0x20 seq=0 total=0  key_id[8], k_dock[32] (40 B)   <- DRAFT, not in protocols.md / protocols.hpp yet
+//   PAIR_OFFER     0x20 seq=0 total=0  key_id[8], k_dock[32] (40 B)   (protocols.md §3.1a, V0)
 //
 // key_id is a stable 8 B id the Key picks once (TRNG at provisioning); the
 // Dock uses it to tell its (up to 2) paired Keys apart. K_DOCK is sent in the
@@ -79,7 +79,7 @@ class IIrLayout {
 
 class DraftLayoutV0 final : public IIrLayout {
  public:
-  static constexpr std::uint8_t kTypePairOffer = 0x20U;  // draft
+  static constexpr std::uint8_t kTypePairOffer = static_cast<std::uint8_t>(knd::proto::IrFrameType::kPairOffer);
   bool decode(const IrFrame& f, RxMsg& out) const noexcept override;
   std::size_t encode_hello_restore(const HelloInfo& h, std::uint8_t* out,
                                    std::size_t cap) const noexcept override;

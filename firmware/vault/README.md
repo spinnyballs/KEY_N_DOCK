@@ -27,7 +27,8 @@ ctest --test-dir firmware/build --output-on-failure
 | `comms_link` | 1-way UART frames to the nRF52840, 250 ms / 15 ms pacing, PA9 sequencing, US HID keymap, passkeys |
 | `ir_link` | 940 nm frame codec + parser, backup fingerprint, Backup Export stream, check-in verify |
 | `backup_image` | `vault.enc` image (header + live pages + file MAC) and Restore-side verification |
-| `dead_man` | Dead-man policy and the device config record (pages 62..63, sealed `K_DOCK`) |
+| `dead_man` | Dead-man policy and the device config record (pages 62..63, sealed `K_DOCK`, `key_id`) |
+| `dock_link` | Key side of check-in (keeps the one verifying reply of up to 2) and pairing (`PAIR_OFFER` + check-in until the Dock confirms, then one config write; one Dock per Key) |
 | `board_rev_a` | U1 pin map from `docs/pin_connections_netlist.md` §A3 and the safe power-on pin state |
 | `hal.hpp` | Interfaces the core uses: GPIO, flash, TRNG, clock, UART TX, battery ADC, secure element |
 

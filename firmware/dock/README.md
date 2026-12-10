@@ -66,13 +66,14 @@ interop test scans the Dock's flash and card for plaintext.
 | `dock_test_backup` | Late join, noisy link, lift + power cut resume, confirm-before-overwrite, no card / bad card |
 | `dock_test_restore` | Clean, lossy and NACKing Key, HELLO timeout, Key going silent, damaged file, cancel, echo of own frames |
 | `dock_test_checkin_pair` | 2-Key pairing, re-pair, replace when full, decline, persistence; one HMAC reply per Key; USB clock set rules |
+| `dock_test_key_pairing` | Key-side pairing and check-in (`firmware/vault` `dock_link`) against `DockApp`: 2 Keys, re-pair, decline/timeout, replacing the Dock, wrong Dock, clock behind, power cut during the Key's commit |
 | `dock_test_interop` | The Key's real `BackupExporter` → Dock → microSD → Dock Restore → Key `verify_image`; pairing + Key `verify_checkin_response` |
 
 ## Not done yet
 
 - Pico SDK build, real drivers (QSPI flash from RAM, FatFs on SPI1, RV-3028-C7
   with trickle charger OFF, SSD1306, UART0 with inverted TX, TinyUSB CDC).
-- Final IR message layout (swap `DraftLayoutV0`), Key-side pairing (key id,
-  one-Dock rule) and Restore receiver, joystick part + GPIOs (#13), USB MSC
-  export mode.
+- Restore receiver on the Key and 24-word entry on the Dock (`IR_RESTORE_KEY`),
+  joystick part + GPIOs (#13), USB MSC export mode. The IR layout is frozen as
+  V0 (protocols.md §3.1a); Key-side pairing is in `firmware/vault` `dock_link`.
 - Open questions: `docs/agent_handoff.md` (2026-12-10 entry).

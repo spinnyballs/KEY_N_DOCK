@@ -75,6 +75,36 @@ Status DeviceConfig::seal_k_dock(const std::uint8_t subkey[32], const std::uint8
   return save();
 }
 
+bool DeviceConfig::has_key_id() const noexcept {
+  std::uint8_t acc = 0;
+  for (std::uint8_t b : rec_.key_id) acc = static_cast<std::uint8_t>(acc | b);
+  return acc != 0U;
+}
+
+Status DeviceConfig::ensure_key_id(hal::ITrng& trng) noexcept {
+  if (has_key_id()) return Status::kOk;
+  for (int tries = 0; tries < 4 && !has_key_id(); ++tries) {  // all-zero means "unset": draw again
+    if (!trng.fill(rec_.key_id, sizeof(rec_.key_id))) {
+      std::memset(rec_.key_id, 0, sizeof(rec_.key_id));
+      return Status::kTrngError;
+    }
+  }
+  if (!has_key_id()) return Status::kTrngError;
+  const Status st = save();
+  if (st != Status::kOk) std::memset(rec_.key_id, 0, sizeof(rec_.key_id));
+  return st;
+}
+
+Status DeviceConfig::save_pairing(const std::uint8_t subkey[32], const std::uint8_t k_dock[32],
+                                  std::uint64_t checkin_utc, hal::ITrng& trng) noexcept {
+  const DeviceConfigRecord before = rec_;
+  rec_.last_checkin_utc = checkin_utc;
+  rec_.unlocks_since_checkin = 0;
+  const Status st = seal_k_dock(subkey, k_dock, trng);  // one save() covers all of it
+  if (st != Status::kOk) rec_ = before;
+  return st;
+}
+
 Status DeviceConfig::open_k_dock(const std::uint8_t subkey[32], std::uint8_t k_dock[32]) const noexcept {
   if (rec_.dock_paired != 1U) return Status::kEmpty;
   return crypto::aead_open(subkey, rec_.k_dock_nonce, kKdockAad, sizeof(kKdockAad), rec_.k_dock_ct,

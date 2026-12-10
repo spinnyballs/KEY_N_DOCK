@@ -20,6 +20,7 @@ add_library(knd_vault_core STATIC
   src/ir_link.cpp
   src/backup_image.cpp
   src/dead_man.cpp
+  src/dock_link.cpp
   src/board_rev_a.cpp
 )
 target_include_directories(knd_vault_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
