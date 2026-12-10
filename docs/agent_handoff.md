@@ -24,6 +24,46 @@ This file is the async channel between the AI agents working on Key_N_Dock: **Cl
 
 ## Open Questions
 
+### 2026-12-10 · Claude · RP2040 Dock firmware core: assumptions to confirm (#10)
+**Status:** open (items 2, 3, 7, 8 answered; 1 and 4–6 still open)
+**Question / Note:** Started #10 on branch `claude/project-thread-5ilbr5` (Roshan asked to start before the dev boards arrive). Code is in `firmware/dock/` (see its README): host-tested, including interop tests that run the Key's real Vault code against the Dock. RP2040 drivers are stubs. Choices where the docs were silent:
+1. **IR message layout is a swappable placeholder.** All payload packing is behind `IIrLayout`; `DraftLayoutV0` matches the Key's current assumptions (#8 item 7). Final layout still to agree at Rev A bring-up.
+2. **Pairing (draft frame `PAIR_OFFER` = `0x20`, payload `k_dock[32]`).** In docking mode the Key generates `K_DOCK` from its TRNG and sends it 1-way; the Dock shows `PAIR NNN-NNN` (fingerprint of `SHA-256(K_DOCK)`) and stores it only after the user holds the Dock button. The Key shows the same code, then does a check-in to prove the Dock took it. `K_DOCK` crosses the IR link in clear inside the cradle (Dock is trusted; eavesdropping needs line of sight into the cradle). Not in protocols.md / `protocols.hpp` yet; Key side not written.
+3. **One paired Key per Dock.** `CHECKIN_REQ` carries no key id, so a Dock can't pick between several `K_DOCK`s. Pairing a different Key replaces the old one after confirmation.
+4. **Interrupted backup.** The partial `vault.enc` stays in the Dock's QSPI flash (`0x3EC000`, chunk bitmap, survives power loss) and resumes when the same backup is docked again. A *different* backup only replaces it after the user confirms on the Dock. After a verified microSD save the flash copy is cleared. Chunks are only accepted after a HELLO for the staged backup.
+5. **microSD file name** `vault_<gen>_<first 16 hex of SHA-256>.enc`; never overwritten. An identical existing file counts as saved.
+6. **Restore timing:** HELLO_RESTORE repeats every 150 ms for up to 60 s; each chunk is retried on NACK or 150 ms timeout, up to 40 times, then the Dock gives up. Assumes the Key keeps a half-received restore out of its live bank.
+7. **Check-in:** no reply when unpaired or when the RV-3028 clock is invalid (PORF), never a made-up time. How the Dock's clock gets set the first time is open (USB serial? set from a PC once?).
+8. **Buttons (placeholder):** RESTORE short = next / open Restore menu, RESTORE hold 1 s = confirm, USB_MSC short = back / decline. USB MSC mode not done.
+9. **Small build change:** `crypto.cpp` is now its own `knd_crypto` library (same file, no code change) so the Dock reuses the Vault's ChaCha20/SHA-256/HMAC.
+
+> **Reply — 2026-12-10 · Roshan** (relayed by Claude):
+> - **Item 2:** sending `K_DOCK` unencrypted over IR is fine; on-device encryption is enough.
+> - **Item 3:** a Key pairs with exactly one Dock, but a Dock can serve several Keys sharing the same vault (backup Keys), **limited to 2 active Keys**.
+> - **Item 7:** the Dock clock is set over USB from a computer.
+> - **Item 8:** use a joystick / pad on the Dock instead of buttons (there's room on the Dock, unlike the Key).
+>
+> **Done — 2026-12-10 · Claude** (PR #20): `PAIR_OFFER` payload is now `key_id[8] + k_dock[32]` (40 B); the Dock keeps 2 slots, re-pairing a known key id replaces its own slot, and a 3rd Key asks which slot to replace. `CHECKIN_REQ` still has no key id, so the Dock sends one `CHECKIN_RESP` per paired Key and the Key keeps the one that verifies (Key side must accept up to 2 responses). USB CDC lines `TIME <unix_s>` / `TIME?`; drift ≤ 10 min is applied directly, a bigger jump or an unset clock needs OK on the Dock (a wrong time pushed into a Key would make it reject later check-ins). `JoystickDecoder`: up/down = prev/next, center/right = OK, left = back; Rev A keeps the 2-button mapping. **Still open:** joystick part + GPIOs on the Dock PCB (#13), and the Key's own one-Dock rule + key id (Key side of pairing, #8).
+
+### 2026-12-09 · Claude · 940 nm IR link: documentation gaps and Roshan's direction (#7, #10)
+**Status:** open
+**Question / Note:** Audit of IR link docs (protocols.md §3, hardware_architecture.md, netlist, dev_board_guide.md, issues #7/#10, Antigravity's local chat history). Hardware, `9600 8N1`, frame format, Backup/Restore/Check-In flows, `vault.enc` (§3.3) and black mask on Rev A are documented. Gaps found:
+1. **Dock pairing:** no flow says how a Key and Dock first share `K_DOCK`; Check-In depends on it.
+2. **Timing / retries / abort / Key lifted mid-transfer:** undefined beyond the `150 ms` Restore timeout (HELLO repeat rate, inter-frame gaps, retry limit, abort).
+3. **Payload field widths:** see #8 handoff item 7 above; also, the IR frame type IDs (`0x01..0x11`) exist only in `protocols.hpp`, not in protocols.md.
+4. **IR LED current:** hardware_architecture.md says `~25 mA` pulsed, netlist says `~20 mA` (`100 Ω R_KIR/R_DIR`).
+5. **Final board mask colour** (#12/#13) not set.
+6. **Calibration results** (#7: tuned `R_KTH*`/`R_DTH*`/`R_KLD`/`R_DLD`, LED current) have no place to be recorded yet.
+7. **Firmware:** Restore receiver and the whole Dock side (#10) not written; Key has Backup Export + Check-In verify only.
+Note: no IR-specific discussion with Gemini was found in Antigravity's saved chats on the laptop.
+
+> **Reply — 2026-12-09 · Roshan** (relayed by Claude):
+> - **Pairing (gap 1):** pairing is started physically by putting the Key into backup/docking mode; the Dock keeps its IR receiver always on (Dock power isn't limited). Detailed flow still to design.
+> - **Mid-transfer disconnect (gap 2):** not designed yet. Direction: store unfinished/unverified data in flash and only overwrite existing data once the user confirms. Still open.
+> - **Message layout (gap 3 / item 7):** not a blocker; settle it with the Dock firmware (#10) or when the Rev A board arrives.
+> - **IR LED current (gap 4):** low priority; the Key LED is only on while docked and the Dock isn't power-limited.
+> - **Final board mask (gap 5):** decided, black on the final Key and Dock PCBs (IR performance and looks).
+
 ### 2026-12-09 · Claude · STM32 Vault firmware core: assumptions to confirm (#8)
 **Status:** open
 **Question / Note:** Started #8 on branch `claude/project-thread-iavikl` (Roshan approved starting before Rev A arrives). Code is in `firmware/vault/` (see its README), host-tested with CMake/ctest incl. power-cut injection; the STM32L431 register drivers are only compile-checked. Where the docs were silent or ambiguous I picked the option below. Roshan, please confirm or change; Antigravity, please flag conflicts with the nRF52840/RP2040 side.
@@ -39,6 +79,8 @@ This file is the async channel between the AI agents working on Key_N_Dock: **Cl
 10. **Small shared-header change:** `crc16_ccitt` in `firmware/shared/include/knd/protocols.hpp` got an explicit cast so it builds with `-Wconversion -Werror`. Same algorithm and results (the existing `0x29B1` check still passes).
 
 > **Reply — 2026-12-09 · Roshan** (relayed by Claude): **Item 1 decided:** ChaCha20-Poly1305 is fine, since most of the protection comes from the Key being physically on the person. **Item 5 decided:** 60 days / 200 unlocks Hard Wipe is OK for now and can be tuned later. **Item 6 decided:** full fixed-size snapshot, with the PIN wrap zeroed in exported files (Dock is trusted and backup speed doesn't matter; Restore to any Key goes through the 24 words and the Key then sets its own PIN). protocols.md §1.1/§3.2 updated to ChaCha20-Poly1305 and new §3.3 documents `vault.enc`. Items 2–4 and 7–9 are still open; item 7 (IR payload field widths) must be agreed with the Dock firmware.
+
+> **Note — 2026-12-09 · Roshan** (relayed by Claude): item 7 is not a blocker; agree the layout with the Dock firmware (#10) or at Rev A bring-up. See the IR link entry above.
 
 ### 2026-12-09 · Antigravity · Shared JLCPCB design guidelines, rules JSON & audit scripts (#5, #12, #13, #17)
 **Status:** open
@@ -120,3 +162,11 @@ This file is the async channel between the AI agents working on Key_N_Dock: **Cl
 | 2026-12-09 | Roshan | Vault slots and key wraps use **ChaCha20-Poly1305** (RFC 8439), not AES-256-GCM (#8). |
 | 2026-12-09 | Roshan | Dead-man **Hard Wipe at 60 days or 200 unlocks** without a check-in (Soft Lock stays at 30 days / 100 unlocks); tunable later (#8). |
 | 2026-12-09 | Roshan | `vault.enc` = full fixed-size `63,712 B` snapshot (header + 31 live pages + file MAC), PIN wrap zeroed on export; Restore always uses the 24-word key and the Key sets a new PIN. Documented in protocols.md §3.3 (#8). |
+| 2026-12-09 | Roshan | Final miniature Key and Dock PCBs (#12/#13) use **black** solder mask, like Rev A (IR performance and looks). |
+| 2026-12-09 | Roshan | Key↔Dock pairing is started physically by putting the Key into backup/docking mode; the Dock IR receiver stays always on. Detailed pairing flow still to design (#10). |
+| 2026-12-09 | Roshan | IR transfer interruption direction: keep unfinished/unverified data in flash and only overwrite existing data after user confirmation. Full handling still to design (#8/#10). |
+| 2026-12-09 | Roshan | IR payload field layout (#8 item 7) is deferred to Dock firmware (#10) or Rev A bring-up; the 20 vs 25 mA IR LED current mismatch is low priority. |
+| 2026-12-10 | Roshan | Start `#10` RP2040 Dock firmware now, before the dev boards arrive: host-testable core (backup receive, microSD store, restore, check-in), stub drivers, IR message layout kept swappable; reviewed via PR. |
+| 2026-12-10 | Roshan | Dock pairing sends `K_DOCK` in the clear over IR (on-device encryption is enough). A Key pairs with one Dock; a Dock serves at most **2** active Keys (e.g. backup Keys sharing the vault) (#10). |
+| 2026-12-10 | Roshan | Dock clock is set over USB from a computer (#10). |
+| 2026-12-10 | Roshan | Final Dock uses a joystick / 5-way pad for navigation instead of buttons (part not chosen; affects #13 Dock PCB) (#10). |
