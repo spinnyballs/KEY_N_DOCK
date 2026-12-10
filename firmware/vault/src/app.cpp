@@ -1,0 +1,1554 @@
+#include "knd/vault/app.hpp"
+
+#include <cstdio>
+#include <cstring>
+#include <new>
+
+#include "knd/vault/totp.hpp"
+
+namespace knd::vault {
+
+using ui::Btn;
+
+namespace {
+bool is_up(Btn b) noexcept { return b == Btn::kUp || b == Btn::kUpLong; }
+bool is_down(Btn b) noexcept { return b == Btn::kDown || b == Btn::kDownLong; }
+
+void upper_copy(char* dst, const char* src, std::size_t n) noexcept {
+  std::size_t i = 0;
+  for (; i < n && src[i] != '\0'; ++i) {
+    const char c = src[i];
+    dst[i] = (c >= 'a' && c <= 'z') ? static_cast<char>(c - 'a' + 'A') : c;
+  }
+  dst[i] = '\0';
+}
+
+const char* view_hint(bool long_press) noexcept { return long_press ? "6 SYMBOLS" : "3 SYMBOLS"; }
+}  // namespace
+
+// ------------------------------------------------------------------ Menu
+
+void App::Menu::add(const char* t, std::uint16_t v) noexcept {
+  if (n >= kMax) return;
+  std::size_t i = 0;
+  for (; i < ui::kCols && t[i] != '\0'; ++i) text[n][i] = t[i];
+  text[n][i] = '\0';
+  items[n] = text[n];
+  value[n] = v;
+  ++n;
+}
+
+bool App::Menu::move(Btn b) noexcept {
+  if (n == 0U) return false;
+  const std::size_t step = (b == Btn::kUpLong || b == Btn::kDownLong) ? 5U : 1U;
+  if (is_up(b)) {
+    cursor = cursor >= step ? cursor - step : (step == 1U ? n - 1U : 0U);
+    return true;
+  }
+  if (is_down(b)) {
+    cursor = cursor + step < n ? cursor + step : (step == 1U ? 0U : n - 1U);
+    return true;
+  }
+  return false;
+}
+
+// ------------------------------------------------------------------ lifecycle
+
+App::App(const AppDeps& d) noexcept : d_(d), restore_(d.store, d.flash), image_(d.store, d.flash) {}
+
+App::~App() {
+  lock_now();
+  crypto::wipe(setup_key_, sizeof(setup_key_));
+}
+
+void App::begin(std::uint32_t now_ms) noexcept {
+  last_input_ms_ = now_ms;
+  (void)d_.config.ensure_key_id(d_.trng);
+  ir_rx(false);
+  if (!d_.store.provisioned()) {
+    start_setup();
+  } else {
+    start_pin_entry(View::kLocked, pin_len_setting(), long_press_setting());
+  }
+}
+
+std::size_t App::pin_len_setting() const noexcept {
+  const std::uint8_t l = d_.config.data().pin_len;
+  return l == 0U ? ui::kPinMinLen : l;
+}
+
+bool App::long_press_setting() const noexcept { return (d_.config.data().ui_flags & 1U) == 0U; }
+
+bool App::now_utc(std::uint64_t& t) noexcept { return d_.rtc.now(t); }
+
+void App::ir_rx(bool on) noexcept {
+  if (on == rx_on_) return;
+  rx_on_ = on && d_.ir.rx_enable(true);
+  if (!on) (void)d_.ir.rx_enable(false);
+}
+
+void App::go(View v) noexcept {
+  view_ = v;
+  draw();
+}
+
+void App::message(const char* l1, const char* l2, View next) noexcept {
+  std::snprintf(msg_[0], sizeof(msg_[0]), "%s", l1);
+  std::snprintf(msg_[1], sizeof(msg_[1]), "%s", l2);
+  msg_next_ = next;
+  go(View::kMessage);
+}
+
+void App::confirm(const char* q, Act a, View back) noexcept {
+  std::snprintf(confirm_q_, sizeof(confirm_q_), "%s", q);
+  act_ = a;
+  confirm_back_ = back;
+  menu_.clear();
+  menu_.add("NO", 0);
+  menu_.add("YES", 1);
+  go(View::kConfirm);
+}
+
+// ------------------------------------------------------------------ drawing
+
+void App::draw_menu(const char* title, const Menu& m) noexcept {
+  scr_.clear();
+  scr_.set_title(title);
+  // Scroll so the cursor stays on screen.
+  const std::size_t first = m.cursor >= ui::kLines ? m.cursor - ui::kLines + 1U : 0U;
+  for (std::size_t i = first; i < m.n && scr_.n_lines < ui::kLines; ++i) {
+    const int line = scr_.add(m.items[i]);
+    if (i == m.cursor) scr_.cursor = static_cast<std::int8_t>(line);
+  }
+}
+
+void App::words_screen(const char* title) noexcept {
+  scr_.clear();
+  scr_.set_title(title);
+  scr_.addf("WORD %u/24", static_cast<unsigned>(words_.words_done() + 1U));
+  char typed[bip39::kMaxWordLen + 1U];
+  upper_copy(typed, words_.typed(), bip39::kMaxWordLen);
+  if (words_.mode() == bip39::WordEntry::Mode::kList) {
+    scr_.addf("%s?", typed);
+    const std::uint16_t n = words_.list_count();
+    for (std::uint16_t i = 0; i < n && scr_.n_lines < ui::kLines; ++i) {
+      char w[bip39::kMaxWordLen + 1U];
+      bip39::word(static_cast<std::uint16_t>(words_.list_first() + i), w);
+      char up[bip39::kMaxWordLen + 1U];
+      upper_copy(up, w, bip39::kMaxWordLen);
+      const int line = scr_.add(up);
+      if (i == words_.list_pos()) scr_.cursor = static_cast<std::int8_t>(line);
+    }
+  } else {
+    scr_.addf("%s<%c>", typed, static_cast<char>(words_.current_letter() - 'a' + 'A'));
+    scr_.add("UP/DN:ABC");
+    scr_.add("ENT:PICK");
+    scr_.add("U+D:BACK");
+  }
+}
+
+void App::draw() noexcept {
+  switch (view_) {
+    case View::kSetupMenu: draw_menu("NEW KEY", menu_); break;
+    case View::kSetupPinMode:
+    case View::kPinMode: draw_menu("PIN TYPE", menu_); break;
+    case View::kPinLen: draw_menu("PIN LEN", menu_); break;
+    case View::kSetupPin:
+    case View::kSetupPinConfirm:
+    case View::kLocked:
+    case View::kNewPin:
+    case View::kNewPinConfirm:
+    case View::kRestorePin:
+    case View::kRestorePinConfirm: {
+      scr_.clear();
+      const bool again = view_ == View::kSetupPinConfirm || view_ == View::kNewPinConfirm ||
+                         view_ == View::kRestorePinConfirm;
+      scr_.set_title(view_ == View::kLocked ? "LOCKED" : (again ? "PIN AGAIN" : "NEW PIN"));
+      char dots[ui::kCols + 1U] = {};
+      for (std::size_t i = 0; i < pin_.length() && i < ui::kCols; ++i) dots[i] = i < pin_.typed() ? '*' : '_';
+      scr_.add("");
+      scr_.add(dots);
+      scr_.add("");
+      if (view_ == View::kLocked) {
+        scr_.addf("%u TRIES", static_cast<unsigned>(d_.session.attempts_left()));
+        if (docked_) scr_.add("U+D: MENU");
+      } else {
+        scr_.add(view_hint(pin_.long_press()));
+        scr_.add("U+D: CLEAR");
+      }
+      break;
+    }
+    case View::kSetupWords: {
+      scr_.clear();
+      scr_.set_title("24 WORDS");
+      for (std::size_t i = 0; i < 6U; ++i) {
+        const std::size_t w = setup_page_ * 6U + i;
+        char word[bip39::kMaxWordLen + 1U];
+        bip39::word(setup_words_[w], word);
+        char up[bip39::kMaxWordLen + 1U];
+        upper_copy(up, word, bip39::kMaxWordLen);
+        // 10 columns: "24 ABSTRACT" would be 11, so 8-letter words lose the space.
+        scr_.addf(std::strlen(up) > 7U ? "%2u%s" : "%2u %s", static_cast<unsigned>(w + 1U), up);
+      }
+      scr_.add("");
+      scr_.addf("PAGE %u/4", static_cast<unsigned>(setup_page_ + 1U));
+      scr_.add("ENT: NEXT");
+      break;
+    }
+    case View::kSetupQuiz: {
+      char t[ui::kCols + 1U];
+      std::snprintf(t, sizeof(t), "WORD %u?", static_cast<unsigned>(quiz_pos_[quiz_i_] + 1U));
+      draw_menu(t, menu_);
+      break;
+    }
+    case View::kLockMenu: draw_menu("MENU", menu_); break;
+    case View::kSoftLock: draw_menu("DOCK NOW", menu_); break;
+    case View::kOverrideWords: words_screen("24 WORDS"); break;
+    case View::kRestoreWords: words_screen("RESTORE"); break;
+    case View::kHome: {
+      std::uint64_t t = 0;
+      const bool tv = now_utc(t);
+      const DeadManLevel lvl = evaluate_dead_man(d_.policy, d_.config.dead_man(), t, tv);
+      draw_menu(lvl == DeadManLevel::kWarning ? "CHECK IN!" : "HOME", menu_);
+      break;
+    }
+    case View::kBrowse: draw_menu("ENTRIES", menu_); break;
+    case View::kEntry: {
+      char t[ui::kCols + 1U];
+      upper_copy(t, cur_.label, ui::kCols);
+      draw_menu(t, menu_);
+      break;
+    }
+    case View::kTotp: show_totp(); break;
+    case View::kNewRecipe: draw_menu("NEW: TYPE", menu_); break;
+    case View::kNewUser: draw_menu("USERNAME", menu_); break;
+    case View::kNewLabel: {
+      scr_.clear();
+      scr_.set_title("NAME");
+      scr_.add(picker_.text()[0] != '\0' ? picker_.text() : "_");
+      scr_.add("");
+      const char* cs = ui::SplitPicker::kCharset;
+      char a[ui::kCols + 1U] = {};
+      char b[ui::kCols + 1U] = {};
+      const std::size_t mid = picker_.mid();
+      for (std::size_t i = picker_.lo(), k = 0; i < mid && k < ui::kCols; ++i, ++k) a[k] = cs[i] == ' ' ? '_' : cs[i];
+      for (std::size_t i = mid, k = 0; i < picker_.hi() && k < ui::kCols; ++i, ++k) b[k] = cs[i] == ' ' ? '_' : cs[i];
+      scr_.addf("UP:%s", a);
+      scr_.addf("DN:%s", b);
+      scr_.add("");
+      scr_.add("ENT: DONE");
+      scr_.add("U+D: DEL");
+      break;
+    }
+    case View::kNewPreview: {
+      scr_.clear();
+      scr_.set_title(ui::recipe_name(recipe_));
+      const std::size_t len = std::strlen(cur_.password);
+      for (std::size_t o = 0; o < len; o += ui::kCols) {
+        char part[ui::kCols + 1U] = {};
+        std::memcpy(part, cur_.password + o, (len - o) < ui::kCols ? (len - o) : ui::kCols);
+        scr_.add(part);
+      }
+      scr_.add("");
+      const std::size_t first_item = scr_.n_lines;
+      for (std::size_t i = 0; i < menu_.n; ++i) {
+        const int line = scr_.add(menu_.items[i]);
+        if (i == menu_.cursor) scr_.cursor = static_cast<std::int8_t>(line);
+      }
+      (void)first_item;
+      break;
+    }
+    case View::kSettings: draw_menu("SETTINGS", menu_); break;
+    case View::kBlePair: {
+      scr_.clear();
+      scr_.set_title("PAIR HOST");
+      scr_.addf("SLOT %u", static_cast<unsigned>(d_.config.data().output + 1U));
+      scr_.add("TYPE CODE");
+      scr_.add("ON HOST:");
+      scr_.add("");
+      scr_.big = false;
+      scr_.add(msg_[0]);
+      scr_.add("");
+      scr_.add("U+D: DONE");
+      break;
+    }
+    case View::kDock: draw_menu("DOCK", menu_); break;
+    case View::kCheckin:
+      scr_.clear();
+      scr_.set_title("CHECK-IN");
+      scr_.add("WAITING...");
+      break;
+    case View::kBackup: {
+      scr_.clear();
+      scr_.set_title("BACKUP");
+      scr_.add("CODE:");
+      scr_.add(fp_);
+      scr_.add("");
+      scr_.add("CHECK DOCK");
+      scr_.add("SAYS SAVED");
+      scr_.add("THEN LIFT");
+      scr_.addf("LOOP %u", static_cast<unsigned>(backup_loops_ + 1U));
+      const std::uint32_t total = exporter_ != nullptr ? exporter_->total_chunks() + 1U : 1U;
+      scr_.progress = static_cast<std::uint8_t>((backup_k_ % total) * 100U / total);
+      break;
+    }
+    case View::kPair:
+      scr_.clear();
+      scr_.set_title("PAIR DOCK");
+      scr_.add("CODE:");
+      scr_.add(fp_);
+      scr_.add("");
+      scr_.add("PRESS OK");
+      scr_.add("ON DOCK");
+      break;
+    case View::kRestoreRx: restore_progress(); break;
+    case View::kRestoreCode:
+      scr_.clear();
+      scr_.set_title("RESTORE");
+      scr_.add("CODE:");
+      scr_.add(fp_);
+      scr_.add("");
+      scr_.add("SAME AS");
+      scr_.add("DOCK?");
+      scr_.add("ENT: YES");
+      scr_.add("U+D: NO");
+      break;
+    case View::kRestoreReplace: draw_menu("REPLACE?", menu_); break;
+    case View::kConfirm: draw_menu(confirm_q_, menu_); break;
+    case View::kMessage:
+      scr_.clear();
+      scr_.set_title(msg_[0]);
+      scr_.add(msg_[1]);
+      scr_.add("");
+      scr_.add("ENT: OK");
+      break;
+  }
+}
+
+// ------------------------------------------------------------------ setup
+
+void App::start_setup() noexcept {
+  menu_.clear();
+  menu_.add("NEW VAULT", 0);
+  if (docked_) menu_.add("RESTORE", 1);
+  go(View::kSetupMenu);
+}
+
+void App::start_pin_entry(View v, std::size_t len, bool long_press) noexcept {
+  pin_.start(len, long_press);
+  go(v);
+}
+
+// ------------------------------------------------------------------ input
+
+void App::on_button(Btn b, std::uint32_t now_ms) noexcept {
+  last_input_ms_ = now_ms;
+  if (!display_on_) {
+    display_on_ = true;  // the first press only wakes the screen
+    draw();
+    return;
+  }
+  // D11: long-press Enter locks at once from any menu while unlocked (not
+  // where long press is a PIN symbol or a text action).
+  const bool pin_view = view_ == View::kLocked || view_ == View::kSetupPin || view_ == View::kSetupPinConfirm ||
+                        view_ == View::kNewPin || view_ == View::kNewPinConfirm || view_ == View::kRestorePin ||
+                        view_ == View::kRestorePinConfirm;
+  if (b == Btn::kEnterLong && !pin_view && d_.session.unlocked()) {
+    lock_now();
+    return;
+  }
+  handle(b, now_ms);
+}
+
+void App::handle(Btn b, std::uint32_t now_ms) noexcept {
+  switch (view_) {
+    // ---------------------------------------------------------- setup
+    case View::kSetupMenu:
+      if (menu_.move(b)) { draw(); return; }
+      if (b == Btn::kEnter) {
+        if (menu_.sel() == 1U) {
+          start_restore(now_ms);
+          return;
+        }
+        menu_.clear();
+        menu_.add("6 SYMBOLS", 1);
+        menu_.add("3 SYMBOLS", 0);
+        go(View::kSetupPinMode);
+      }
+      return;
+    case View::kSetupPinMode:
+    case View::kPinMode:
+      if (menu_.move(b)) { draw(); return; }
+      if (b == Btn::kBack) {
+        if (view_ == View::kPinMode) go(View::kSettings); else start_setup();
+        return;
+      }
+      if (b == Btn::kEnter) {
+        new_pin_long_ = menu_.sel() == 1U;
+        const View next_v = view_ == View::kSetupPinMode ? View::kSetupPin : View::kNewPin;
+        if (view_ == View::kPinMode || view_ == View::kSetupPinMode) {
+          // Length: 8..10 with long press, 10 without (D2).
+          menu_.clear();
+          for (std::size_t l = new_pin_long_ ? ui::kPinMinLen : ui::kPinMinLenShortOnly; l <= ui::kPinMaxLen; ++l) {
+            char t[ui::kCols + 1U];
+            std::snprintf(t, sizeof(t), "%u PRESSES", static_cast<unsigned>(l));
+            menu_.add(t, static_cast<std::uint16_t>(l));
+          }
+          msg_next_ = next_v;  // remembered for the length menu
+          go(View::kPinLen);
+        }
+      }
+      return;
+    case View::kPinLen:
+      if (menu_.move(b)) { draw(); return; }
+      if (b == Btn::kEnter) {
+        new_pin_len_ = menu_.sel();
+        start_pin_entry(msg_next_, new_pin_len_, new_pin_long_);
+      } else if (b == Btn::kBack) {
+        go(d_.session.unlocked() ? View::kSettings : View::kSetupMenu);
+        if (!d_.session.unlocked()) start_setup();
+      }
+      return;
+    case View::kSetupPin:
+    case View::kNewPin:
+    case View::kRestorePin:
+      if (pin_.press(b)) {
+        std::memcpy(pin_first_, pin_.buffer(), pin_.length());
+        const View v = view_ == View::kSetupPin ? View::kSetupPinConfirm
+                     : view_ == View::kNewPin   ? View::kNewPinConfirm
+                                                : View::kRestorePinConfirm;
+        start_pin_entry(v, new_pin_len_, new_pin_long_);
+      } else {
+        draw();
+      }
+      return;
+    case View::kSetupPinConfirm:
+    case View::kNewPinConfirm:
+    case View::kRestorePinConfirm: {
+      if (!pin_.press(b)) { draw(); return; }
+      const bool same = crypto::ct_equal(pin_first_, pin_.buffer(), pin_.length());
+      const View retry = view_ == View::kSetupPinConfirm ? View::kSetupPin
+                       : view_ == View::kNewPinConfirm   ? View::kNewPin
+                                                         : View::kRestorePin;
+      if (!same) {
+        crypto::wipe(pin_first_, sizeof(pin_first_));
+        pin_.start(new_pin_len_, new_pin_long_);
+        message("NO MATCH", "TRY AGAIN", retry);
+        return;
+      }
+      DeviceConfigRecord& c = d_.config.data();
+      c.pin_len = static_cast<std::uint8_t>(new_pin_len_);
+      c.ui_flags = static_cast<std::uint8_t>(new_pin_long_ ? (c.ui_flags & ~1U) : (c.ui_flags | 1U));
+      Status st = Status::kOk;
+      if (view_ == View::kSetupPinConfirm) {
+        // Make the Backup Key now; it is shown once, then checked.
+        if (!d_.trng.fill(setup_key_, sizeof(setup_key_))) {
+          message("RNG ERROR", "", View::kSetupMenu);
+          return;
+        }
+        bip39::key_to_words(setup_key_, setup_words_);
+        setup_page_ = 0;
+        go(View::kSetupWords);
+        return;  // PIN kept in pin_ until the quiz passes
+      }
+      if (view_ == View::kNewPinConfirm) {
+        st = d_.session.change_pin(pin_.buffer(), pin_.length());
+        if (st == Status::kOk) st = d_.config.save();
+        pin_.clear();
+        crypto::wipe(pin_first_, sizeof(pin_first_));
+        message(st == Status::kOk ? "PIN SAVED" : "NOT SAVED", st == Status::kLowBattery ? "LOW BATT" : "",
+                View::kSettings);
+        return;
+      }
+      // Restore: the one commit (D4).
+      st = restore_.commit(d_.session, pin_.buffer(), pin_.length());
+      pin_.clear();
+      crypto::wipe(pin_first_, sizeof(pin_first_));
+      if (st != Status::kOk) {
+        message("NOT SAVED", st == Status::kLowBattery ? "LOW BATT" : "TRY AGAIN", View::kRestorePin);
+        return;
+      }
+      after_restore(now_ms);
+      return;
+    }
+    case View::kSetupWords:
+      if (b == Btn::kEnter) {
+        if (++setup_page_ < 4U) { draw(); return; }
+        // Quiz: 3 distinct random positions, pick each word from 4 choices.
+        std::uint8_t r[3];
+        for (int i = 0; i < 3; ++i) {
+          do {
+            std::uint8_t v = 0;
+            if (!d_.trng.fill(&v, 1)) v = static_cast<std::uint8_t>(i * 7);
+            r[i] = static_cast<std::uint8_t>(v % 24U);
+          } while ((i > 0 && r[i] == r[0]) || (i > 1 && r[i] == r[1]));
+          quiz_pos_[i] = r[i];
+        }
+        quiz_i_ = 0;
+      } else if (b == Btn::kBack && setup_page_ > 0U) {
+        --setup_page_;
+        draw();
+        return;
+      } else {
+        return;
+      }
+      [[fallthrough]];
+    case View::kSetupQuiz:
+      if (view_ == View::kSetupQuiz) {
+        if (menu_.move(b)) { draw(); return; }
+        if (b == Btn::kBack) { setup_page_ = 0; go(View::kSetupWords); return; }
+        if (b != Btn::kEnter) return;
+        if (menu_.sel() != setup_words_[quiz_pos_[quiz_i_]]) {
+          setup_page_ = 0;
+          message("WRONG", "SEE WORDS", View::kSetupWords);
+          return;
+        }
+        if (++quiz_i_ == 3U) {
+          const Status st = d_.session.provision(pin_.buffer(), pin_.length(), setup_key_);
+          pin_.clear();
+          crypto::wipe(setup_key_, sizeof(setup_key_));
+          crypto::wipe(setup_words_, sizeof(setup_words_));
+          if (st == Status::kOk) {
+            // Setting up is a fresh start for the dead-man timer when the
+            // clock is known; otherwise the first Dock pairing sets it.
+            std::uint64_t tc = 0;
+            if (now_utc(tc)) {
+              d_.config.data().last_checkin_utc = tc;
+              d_.config.data().unlocks_since_checkin = 0;
+            }
+            (void)d_.config.save();
+          }
+          if (st != Status::kOk) {
+            message("SETUP FAIL", st == Status::kLowBattery ? "LOW BATT" : "", View::kSetupMenu);
+            return;
+          }
+          std::uint64_t t = 0;
+          usage_.reset(now_utc(t) ? t : 0U);
+          build_index();
+          build_home();
+          message("READY", "DOCK+PAIR", View::kHome);
+          return;
+        }
+      }
+      {
+        // 4 choices: the right word and 3 others, in a TRNG order.
+        const std::uint16_t right = setup_words_[quiz_pos_[quiz_i_]];
+        std::uint16_t c[4] = {right, 0, 0, 0};
+        for (int i = 1; i < 4; ++i) {
+          std::uint8_t v[2] = {};
+          (void)d_.trng.fill(v, 2);
+          c[i] = static_cast<std::uint16_t>(((v[0] << 8) | v[1]) % 2048);
+          if (c[i] == right) c[i] = static_cast<std::uint16_t>((c[i] + 1U) % 2048U);
+        }
+        std::uint8_t sh = 0;
+        (void)d_.trng.fill(&sh, 1);
+        const int rot = sh % 4;
+        menu_.clear();
+        for (int i = 0; i < 4; ++i) {
+          const std::uint16_t w = c[(i + rot) % 4];
+          char word[bip39::kMaxWordLen + 1U], up[bip39::kMaxWordLen + 1U];
+          bip39::word(w, word);
+          upper_copy(up, word, bip39::kMaxWordLen);
+          menu_.add(up, w);
+        }
+        go(View::kSetupQuiz);
+      }
+      return;
+
+    // ---------------------------------------------------------- locked
+    case View::kLocked: {
+      if (b == Btn::kBack && pin_.typed() == 0U) {
+        menu_.clear();
+        menu_.add("PIN", 0);
+        if (docked_) menu_.add("RESTORE", 1);
+        menu_.add("24 WORDS", 2);
+        go(View::kLockMenu);
+        return;
+      }
+      if (!pin_.press(b)) { draw(); return; }
+      const Status st = d_.session.unlock(pin_.buffer(), pin_.length());
+      pin_.start(pin_len_setting(), long_press_setting());
+      if (st == Status::kOk) {
+        after_unlock(now_ms);
+      } else if (st == Status::kWiped) {
+        full_wipe();
+        message("WIPED", "TOO MANY", View::kSetupMenu);
+      } else if (st == Status::kWrongPin) {
+        char l2[ui::kCols + 1U];
+        std::snprintf(l2, sizeof(l2), "%u LEFT", static_cast<unsigned>(d_.session.attempts_left()));
+        message("WRONG PIN", l2, View::kLocked);
+      } else {
+        message("NOT TRIED", st == Status::kLowBattery ? "LOW BATT" : "ERROR", View::kLocked);
+      }
+      return;
+    }
+    case View::kLockMenu:
+      if (menu_.move(b)) { draw(); return; }
+      if (b == Btn::kBack) { start_pin_entry(View::kLocked, pin_len_setting(), long_press_setting()); return; }
+      if (b != Btn::kEnter) return;
+      if (menu_.sel() == 1U) {
+        start_restore(now_ms);
+      } else if (menu_.sel() == 2U) {
+        words_.reset();
+        go(View::kOverrideWords);
+      } else {
+        start_pin_entry(View::kLocked, pin_len_setting(), long_press_setting());
+      }
+      return;
+    case View::kSoftLock:
+      if (menu_.move(b)) { draw(); return; }
+      if (b != Btn::kEnter) return;
+      if (menu_.sel() == 1U) {
+        start_checkin(now_ms);
+      } else if (menu_.sel() == 4U) {
+        if (docked_) start_pair(now_ms); else message("DOCK THE", "KEY FIRST", View::kSoftLock);
+      } else if (menu_.sel() == 2U) {
+        words_.reset();
+        go(View::kOverrideWords);
+      } else if (menu_.sel() == 3U) {
+        lock_now();
+      }
+      return;
+    case View::kOverrideWords:
+    case View::kRestoreWords: {
+      const bool restore = view_ == View::kRestoreWords;
+      if (b == Btn::kUp || b == Btn::kUpLong) words_.prev();
+      else if (b == Btn::kDown || b == Btn::kDownLong) words_.next();
+      else if (b == Btn::kEnter) words_.select();
+      else if (b == Btn::kBack && !words_.back()) {
+        words_.wipe();
+        if (restore) { restore_.cancel(); ir_rx(false); }
+        if (d_.session.unlocked()) go(View::kSoftLock); else start_pin_entry(View::kLocked, pin_len_setting(), long_press_setting());
+        if (restore && !d_.store.provisioned()) start_setup();
+        return;
+      }
+      if (words_.mode() != bip39::WordEntry::Mode::kDone) { draw(); return; }
+      std::uint8_t key[32];
+      if (!words_.key(key)) {
+        crypto::wipe(key, sizeof(key));
+        (void)words_.back();
+        message("TYPO?", "CHECK WORDS", view_);
+        return;
+      }
+      Status st;
+      if (restore) {
+        st = restore_.verify(key);
+      } else {
+        st = d_.session.unlock_with_backup_key(key);
+      }
+      crypto::wipe(key, sizeof(key));
+      words_.wipe();
+      if (restore) {
+        if (st == Status::kOk) {
+          menu_.clear();
+          menu_.add("NO", 0);
+          menu_.add("YES", 1);
+          if (d_.store.provisioned()) go(View::kRestoreReplace);
+          else start_pin_entry(View::kRestorePin, new_pin_len_ = ui::kPinMinLen, new_pin_long_ = true);
+        } else if (restore_.state() == RestoreReceiver::State::kFailed) {
+          ir_rx(false);
+          message("BAD FILE", "NOT RESTORED", d_.store.provisioned() ? View::kLocked : View::kSetupMenu);
+        } else {
+          message("WRONG", "WORDS", View::kRestoreWords);
+        }
+        return;
+      }
+      // D6: the 24 words lift a Soft Lock and restart the dead-man timer.
+      std::uint64_t t = 0;
+      if (st != Status::kOk) {
+        message("WRONG", "WORDS", View::kLocked);
+        return;
+      }
+      if (!now_utc(t)) {
+        d_.session.lock();
+        message("NO CLOCK", "DOCK FIRST", View::kLocked);
+        return;
+      }
+      (void)d_.config.note_checkin(t);
+      after_unlock(now_ms);
+      return;
+    }
+
+    // ---------------------------------------------------------- vault
+    case View::kHome:
+      if (menu_.move(b)) { draw(); return; }
+      if (b != Btn::kEnter) return;
+      switch (menu_.sel()) {
+        case 0xF000U: build_browse(true); break;
+        case 0xF001U: build_browse(false); break;
+        case 0xF002U: {
+          menu_.clear();
+          for (std::size_t r = 0; r < ui::kRecipeCount; ++r) {
+            menu_.add(ui::recipe_name(static_cast<ui::Recipe>(r)), static_cast<std::uint16_t>(r));
+          }
+          go(View::kNewRecipe);
+          break;
+        }
+        case 0xF003U: build_dock_menu(); break;
+        case 0xF004U: {
+          menu_.clear();
+          menu_.add("NEW PIN", 0);
+          char out[ui::kCols + 1U];
+          const std::uint8_t o = d_.config.data().output;
+          if (o >= 4U) std::snprintf(out, sizeof(out), "OUT: USB"); else std::snprintf(out, sizeof(out), "OUT: BLE%u", static_cast<unsigned>(o + 1U));
+          menu_.add(out, 1);
+          menu_.add("PAIR HOST", 2);
+          menu_.add("WIPE ALL", 3);
+          go(View::kSettings);
+          break;
+        }
+        case 0xF005U: lock_now(); break;
+        default: open_entry(menu_.sel()); break;
+      }
+      return;
+    case View::kBrowse:
+      if (menu_.move(b)) { draw(); return; }
+      if (b == Btn::kBack) { build_home(); return; }
+      if (b == Btn::kEnter && menu_.n > 0U) open_entry(menu_.sel());
+      return;
+    case View::kEntry:
+      if (menu_.move(b)) { draw(); return; }
+      if (b == Btn::kBack) { crypto::wipe(&cur_, sizeof(cur_)); build_home(); return; }
+      if (b != Btn::kEnter) return;
+      switch (menu_.sel()) {
+        case 0: type_entry(false, now_ms); break;
+        case 1: type_entry(true, now_ms); break;
+        case 2: go(View::kTotp); break;
+        case 3: {
+          cur_.entry_flags = static_cast<std::uint16_t>(cur_.entry_flags ^ kFlagFavorite);
+          cur_.usage_count = static_cast<std::uint16_t>(cur_.usage_count + usage_.pending(cur_slot_));
+          const Status st = d_.session.write_entry(cur_slot_, cur_);
+          if (st == Status::kOk) {
+            usage_.forget(cur_slot_);  // saved with the entry anyway (D1)
+            build_index();
+            build_entry_menu();
+            go(View::kEntry);
+          } else {
+            cur_.entry_flags = static_cast<std::uint16_t>(cur_.entry_flags ^ kFlagFavorite);
+            message("NOT SAVED", st == Status::kLowBattery ? "LOW BATT" : "", View::kEntry);
+          }
+          break;
+        }
+        case 4: confirm("DELETE?", Act::kDeleteEntry, View::kEntry); break;
+        default: break;
+      }
+      return;
+    case View::kTotp:
+      if (b == Btn::kBack) { build_entry_menu(); go(View::kEntry); return; }
+      if (b == Btn::kEnter) {
+        std::uint64_t t = 0;
+        if (!now_utc(t)) return;
+        char code[kTotpDigits];
+        format_code(totp(cur_.totp_seed, sizeof(cur_.totp_seed), t), kTotpDigits, code);
+        knd::proto::HidKeystroke keys[kTotpDigits];
+        bool ok = true;
+        for (std::size_t i = 0; i < kTotpDigits; ++i) ok = ascii_to_hid_us(code[i], keys[i]) && ok;
+        if (ok && ensure_comms(now_ms)) {
+          (void)d_.comms.type_keys(keys, kTotpDigits);
+          usage_.note_use(cur_slot_);
+        }
+        crypto::wipe(code, sizeof(code));
+        crypto::wipe(keys, sizeof(keys));
+      }
+      return;
+
+    // ---------------------------------------------------------- new entry
+    case View::kNewRecipe:
+      if (menu_.move(b)) { draw(); return; }
+      if (b == Btn::kBack) { build_home(); return; }
+      if (b != Btn::kEnter) return;
+      recipe_ = static_cast<ui::Recipe>(menu_.sel());
+      new_user_ = 0xFFU;
+      if (d_.preset_count > 0U) {
+        menu_.clear();
+        menu_.add("NO USER", 0xFFU);
+        for (std::size_t i = 0; i < d_.preset_count && i < Menu::kMax - 1U; ++i) {
+          menu_.add(d_.username_presets[i], static_cast<std::uint16_t>(i));
+        }
+        go(View::kNewUser);
+      } else {
+        picker_.start();
+        go(View::kNewLabel);
+      }
+      return;
+    case View::kNewUser:
+      if (menu_.move(b)) { draw(); return; }
+      if (b == Btn::kBack) { build_home(); return; }
+      if (b == Btn::kEnter) {
+        new_user_ = static_cast<std::uint8_t>(menu_.sel());
+        picker_.start();
+        go(View::kNewLabel);
+      }
+      return;
+    case View::kNewLabel:
+      if (b == Btn::kBack && picker_.text()[0] == '\0' && picker_.hi() - picker_.lo() == std::strlen(ui::SplitPicker::kCharset)) {
+        build_home();
+        return;
+      }
+      if (picker_.press(b)) {
+        std::memset(&cur_, 0, sizeof(cur_));
+        cur_.entry_flags = kFlagOccupied;
+        std::snprintf(cur_.label, sizeof(cur_.label), "%s", picker_.text());
+        if (new_user_ != 0xFFU) {
+          cur_.entry_flags = static_cast<std::uint16_t>(cur_.entry_flags | kFlagTypeUsername);
+          cur_.username[0] = 0xFFU;
+          cur_.username[1] = new_user_;
+        }
+        if (!ui::generate_password(recipe_, d_.trng, cur_.password)) {
+          message("RNG ERROR", "", View::kHome);
+          return;
+        }
+        cur_slot_ = 0xFFFFU;
+        menu_.clear();
+        menu_.add("INJECT", 0);
+        menu_.add("REGEN", 2);
+        menu_.add("SAVE", 3);
+        go(View::kNewPreview);
+        return;
+      }
+      draw();
+      return;
+    case View::kNewPreview:
+      if (menu_.move(b)) { draw(); return; }
+      if (b == Btn::kBack) { crypto::wipe(&cur_, sizeof(cur_)); build_home(); return; }
+      if (b != Btn::kEnter) return;
+      switch (menu_.sel()) {
+        case 0:
+          type_entry(false, now_ms);
+          menu_.clear();
+          menu_.add("AGAIN", 1);
+          menu_.add("REGEN", 2);
+          menu_.add("SAVE", 3);
+          go(View::kNewPreview);
+          break;
+        case 1: confirm("TYPE AGAIN", Act::kInjectAgain, View::kNewPreview); break;
+        case 2:
+          if (!ui::generate_password(recipe_, d_.trng, cur_.password)) message("RNG ERROR", "", View::kHome);
+          else draw();
+          break;
+        case 3: save_new_entry(); break;
+        default: break;
+      }
+      return;
+
+    // ---------------------------------------------------------- settings
+    case View::kSettings:
+      if (menu_.move(b)) { draw(); return; }
+      if (b == Btn::kBack) { build_home(); return; }
+      if (b != Btn::kEnter) return;
+      switch (menu_.sel()) {
+        case 0:
+          menu_.clear();
+          menu_.add("6 SYMBOLS", 1);
+          menu_.add("3 SYMBOLS", 0);
+          go(View::kPinMode);
+          break;
+        case 1: {
+          DeviceConfigRecord& c = d_.config.data();
+          c.output = static_cast<std::uint8_t>((c.output + 1U) % 5U);
+          (void)d_.config.save();
+          if (d_.comms.powered()) d_.comms.power_down();  // next inject uses the new output
+          comms_timer_ = false;
+          char out[ui::kCols + 1U];
+          if (c.output >= 4U) std::snprintf(out, sizeof(out), "OUT: USB"); else std::snprintf(out, sizeof(out), "OUT: BLE%c", static_cast<char>('1' + c.output));
+          std::snprintf(menu_.text[1], sizeof(menu_.text[1]), "%s", out);
+          draw();
+          break;
+        }
+        case 2: {
+          if (d_.config.data().output >= 4U) { message("USB MODE", "NO PAIRING", View::kSettings); break; }
+          char pk[6];
+          if (!make_passkey(d_.trng, pk)) { message("RNG ERROR", "", View::kSettings); break; }
+          d_.comms.power_up(false);
+          const Status st = d_.comms.pair(d_.config.data().output, pk);
+          comms_timer_ = true;
+          comms_off_at_ = now_ms + kCommsOffMs * 3U;  // time to type it on the host
+          std::snprintf(msg_[0], sizeof(msg_[0]), "%.3s %.3s", pk, pk + 3);
+          crypto::wipe(pk, sizeof(pk));
+          if (st != Status::kOk) { message("COMMS ERR", "", View::kSettings); break; }
+          go(View::kBlePair);
+          break;
+        }
+        case 3: confirm("WIPE ALL?", Act::kWipeAll, View::kSettings); break;
+        default: break;
+      }
+      return;
+    case View::kBlePair:
+      if (b == Btn::kBack || b == Btn::kEnter) {
+        crypto::wipe(msg_[0], sizeof(msg_[0]));
+        go(View::kSettings);
+      }
+      return;
+
+    // ---------------------------------------------------------- dock
+    case View::kDock:
+      if (menu_.move(b)) { draw(); return; }
+      if (b == Btn::kBack) { build_home(); return; }
+      if (b != Btn::kEnter) return;
+      switch (menu_.sel()) {
+        case 0: start_checkin(now_ms); break;
+        case 1: start_backup(); break;
+        case 2: start_restore(now_ms); break;
+        case 3: start_pair(now_ms); break;
+        default: break;
+      }
+      return;
+    case View::kCheckin:
+      if (b == Btn::kBack) { checkin_.cancel(); ir_rx(false); build_dock_menu(); }
+      return;
+    case View::kBackup:
+      if (b == Btn::kBack) {
+        exporter_ = nullptr;
+        build_dock_menu();
+      }
+      return;
+    case View::kPair:
+      if (b == Btn::kBack) { pairing_.cancel(); ir_rx(false); build_dock_menu(); }
+      return;
+    case View::kRestoreRx:
+      if (b == Btn::kBack) {
+        restore_.cancel();
+        ir_rx(false);
+        if (d_.session.unlocked()) build_dock_menu();
+        else if (d_.store.provisioned()) start_pin_entry(View::kLocked, pin_len_setting(), long_press_setting());
+        else start_setup();
+      }
+      return;
+    case View::kRestoreCode:
+      if (b == Btn::kBack) {
+        restore_.cancel();
+        ir_rx(false);
+        message("STOPPED", "", d_.session.unlocked() ? View::kHome : (d_.store.provisioned() ? View::kLocked : View::kSetupMenu));
+        return;
+      }
+      if (b != Btn::kEnter) return;
+      ir_rx(false);  // transfer is over
+      if (restore_.state() == RestoreReceiver::State::kKeyReady && restore_.verify(nullptr) == Status::kOk) {
+        menu_.clear();
+        menu_.add("NO", 0);
+        menu_.add("YES", 1);
+        if (d_.store.provisioned()) go(View::kRestoreReplace);
+        else { new_pin_len_ = ui::kPinMinLen; new_pin_long_ = true; start_pin_entry(View::kRestorePin, new_pin_len_, new_pin_long_); }
+        return;
+      }
+      if (restore_.state() == RestoreReceiver::State::kFailed) {
+        message("BAD FILE", "NOT RESTORED", d_.session.unlocked() ? View::kHome : View::kLocked);
+        return;
+      }
+      words_.reset();  // the Dock sent no key, or wrong words: type them here
+      go(View::kRestoreWords);
+      return;
+    case View::kRestoreReplace:
+      if (menu_.move(b)) { draw(); return; }
+      if (b == Btn::kEnter && menu_.sel() == 1U) {
+        new_pin_len_ = ui::kPinMinLen;
+        new_pin_long_ = true;
+        start_pin_entry(View::kRestorePin, new_pin_len_, new_pin_long_);
+      } else if (b == Btn::kEnter || b == Btn::kBack) {
+        restore_.cancel();
+        message("KEPT OLD", "VAULT", d_.session.unlocked() ? View::kHome : View::kLocked);
+      }
+      return;
+
+    // ---------------------------------------------------------- generic
+    case View::kConfirm:
+      if (menu_.move(b)) { draw(); return; }
+      if (b == Btn::kBack || (b == Btn::kEnter && menu_.sel() == 0U)) {
+        if (confirm_back_ == View::kEntry) build_entry_menu();
+        if (confirm_back_ == View::kNewPreview) {
+          menu_.clear();
+          menu_.add("AGAIN", 1);
+          menu_.add("REGEN", 2);
+          menu_.add("SAVE", 3);
+        }
+        if (confirm_back_ == View::kSettings) {
+          menu_.clear();
+          menu_.add("NEW PIN", 0);
+          menu_.add("OUTPUT", 1);
+          menu_.add("PAIR HOST", 2);
+          menu_.add("WIPE ALL", 3);
+        }
+        go(confirm_back_);
+        return;
+      }
+      if (b == Btn::kEnter) do_act(act_, now_ms);
+      return;
+    case View::kMessage:
+      if (b == Btn::kEnter || b == Btn::kBack) {
+        switch (msg_next_) {
+          case View::kHome: build_home(); break;
+          case View::kSettings:
+            menu_.clear();
+            menu_.add("NEW PIN", 0);
+            menu_.add("OUTPUT", 1);
+            menu_.add("PAIR HOST", 2);
+            menu_.add("WIPE ALL", 3);
+            go(View::kSettings);
+            break;
+          case View::kSetupMenu: start_setup(); break;
+          case View::kLocked: start_pin_entry(View::kLocked, pin_len_setting(), long_press_setting()); break;
+          case View::kEntry: build_entry_menu(); go(View::kEntry); break;
+          case View::kDock: build_dock_menu(); break;
+          case View::kSetupPin:
+          case View::kNewPin:
+          case View::kRestorePin: start_pin_entry(msg_next_, new_pin_len_, new_pin_long_); break;
+          case View::kSetupWords: setup_page_ = 0; go(View::kSetupWords); break;
+          case View::kRestoreWords: words_.reset(); go(View::kRestoreWords); break;
+          case View::kOverrideWords: go(View::kOverrideWords); break;
+          case View::kSoftLock: go(View::kSoftLock); break;
+          default: go(msg_next_); break;
+        }
+      }
+      return;
+  }
+}
+
+void App::do_act(Act a, std::uint32_t now_ms) noexcept {
+  switch (a) {
+    case Act::kDeleteEntry: {
+      const Status st = d_.session.delete_entry(cur_slot_);
+      usage_.forget(cur_slot_);
+      crypto::wipe(&cur_, sizeof(cur_));
+      build_index();
+      message(st == Status::kOk ? "DELETED" : "NOT DONE", st == Status::kLowBattery ? "LOW BATT" : "", View::kHome);
+      break;
+    }
+    case Act::kInjectAgain:
+      type_entry(false, now_ms);
+      menu_.clear();
+      menu_.add("AGAIN", 1);
+      menu_.add("REGEN", 2);
+      menu_.add("SAVE", 3);
+      go(View::kNewPreview);
+      break;
+    case Act::kWipeAll:
+      full_wipe();
+      message("WIPED", "", View::kSetupMenu);
+      break;
+    default:
+      build_home();
+      break;
+  }
+}
+
+// ------------------------------------------------------------------ unlock / lock
+
+void App::after_unlock(std::uint32_t now_ms) noexcept {
+  (void)now_ms;
+  std::uint64_t t = 0;
+  const bool tv = now_utc(t);
+  (void)d_.config.note_unlock();
+  const DeadManLevel lvl = evaluate_dead_man(d_.policy, d_.config.dead_man(), t, tv);
+  if (lvl == DeadManLevel::kHardWipe) {
+    full_wipe();
+    message("WIPED", "NO CHECK-IN", View::kSetupMenu);
+    return;
+  }
+  usage_.reset(tv ? t : 0U);
+  soft_ = lvl == DeadManLevel::kSoftLock;
+  if (soft_) {
+    // Unlocked, but the vault stays closed until a check-in or the 24 words.
+    show_soft_lock();
+    return;
+  }
+  build_index();
+  if (docked_) {
+    build_dock_menu();
+    start_checkin(now_ms);  // docked while locked: check in now that K_DOCK can be opened
+    return;
+  }
+  build_home();
+}
+
+void App::show_soft_lock() noexcept {
+  menu_.clear();
+  menu_.add("DOCK REQ.", 0);
+  menu_.add("CHECK-IN", 1);
+  menu_.add("24 WORDS", 2);
+  menu_.add("LOCK", 3);
+  // A Key that never had a Dock (new, or just restored) may pair from here:
+  // pairing ends with a check-in, so it proves a Dock is present too.
+  if (d_.config.data().dock_paired == 0U) menu_.add("PAIR DOCK", 4);
+  menu_.cursor = 1;
+  go(View::kSoftLock);
+}
+
+void App::lock_now() noexcept {
+  soft_ = false;
+  flush_usage();
+  checkin_.cancel();
+  pairing_.cancel();
+  exporter_ = nullptr;
+  if (restore_.state() != RestoreReceiver::State::kIdle) restore_.cancel();
+  ir_rx(false);
+  if (d_.comms.powered()) d_.comms.power_down();
+  comms_timer_ = false;
+  d_.session.lock();
+  crypto::wipe(index_, sizeof(index_));
+  n_index_ = 0;
+  crypto::wipe(&cur_, sizeof(cur_));
+  words_.wipe();
+  pin_.clear();
+  if (!d_.store.provisioned()) {
+    start_setup();
+  } else {
+    start_pin_entry(View::kLocked, pin_len_setting(), long_press_setting());
+  }
+}
+
+void App::flush_usage() noexcept {
+  if (!d_.session.unlocked()) return;
+  std::uint64_t t = 0;
+  if (now_utc(t) && usage_.due(t)) (void)usage_.flush(d_.session, t);
+}
+
+void App::full_wipe() noexcept {
+  // Hard Wipe (project_spec.md §5.1): Comms bonds, vault, strike log, config.
+  d_.comms.power_up(false);
+  (void)d_.comms.wipe_bonds();
+  d_.comms.power_down();
+  comms_timer_ = false;
+  (void)d_.session.wipe();
+  (void)d_.config.erase_all();
+  d_.config.load();
+  (void)d_.config.ensure_key_id(d_.trng);
+  crypto::wipe(index_, sizeof(index_));
+  n_index_ = 0;
+  crypto::wipe(&cur_, sizeof(cur_));
+}
+
+// ------------------------------------------------------------------ vault index
+
+void App::build_index() noexcept {
+  crypto::wipe(index_, sizeof(index_));
+  n_index_ = 0;
+  for (std::uint16_t s = 0; s < kMaxIndex; ++s) {
+    if (!d_.store.slot_in_use(s)) continue;
+    EntryPlaintext e{};
+    if (d_.session.read_entry(s, e) != Status::kOk) continue;
+    IndexItem& it = index_[n_index_++];
+    it.slot = s;
+    it.flags = e.entry_flags;
+    it.count = static_cast<std::uint16_t>(e.usage_count + usage_.pending(s));
+    std::memcpy(it.label, e.label, sizeof(it.label));
+    it.label[sizeof(it.label) - 1U] = '\0';
+    crypto::wipe(&e, sizeof(e));
+  }
+}
+
+void App::build_home() noexcept {
+  if (soft_) { show_soft_lock(); return; }
+  menu_.clear();
+  // Top 5: favourites first, then most used.
+  bool taken[kMaxIndex] = {};
+  for (std::size_t k = 0; k < kTopN; ++k) {
+    int best = -1;
+    for (std::size_t i = 0; i < n_index_; ++i) {
+      if (taken[i]) continue;
+      const IndexItem& a = index_[i];
+      const std::uint16_t pc = static_cast<std::uint16_t>(a.count + usage_.pending(a.slot) - 0U);
+      if (best < 0) { best = static_cast<int>(i); continue; }
+      const IndexItem& b = index_[best];
+      const bool af = (a.flags & kFlagFavorite) != 0U, bf = (b.flags & kFlagFavorite) != 0U;
+      const std::uint16_t bc = static_cast<std::uint16_t>(b.count + usage_.pending(b.slot));
+      if ((af && !bf) || (af == bf && pc > bc)) best = static_cast<int>(i);
+    }
+    if (best < 0) break;
+    taken[best] = true;
+    char t[ui::kCols + 1U];
+    std::snprintf(t, sizeof(t), "%c%.9s", (index_[best].flags & kFlagFavorite) != 0U ? '*' : ' ', index_[best].label);
+    menu_.add(t, index_[best].slot);
+  }
+  menu_.add("[A-M]", 0xF000U);
+  menu_.add("[N-Z]", 0xF001U);
+  menu_.add("+ NEW", 0xF002U);
+  if (docked_) menu_.add("DOCK", 0xF003U);
+  menu_.add("SETTINGS", 0xF004U);
+  menu_.add("LOCK", 0xF005U);
+  go(View::kHome);
+}
+
+void App::build_browse(bool first_half) noexcept {
+  // Sorted by label (insertion sort over indices into index_).
+  std::uint16_t order[kMaxIndex];
+  std::size_t n = 0;
+  for (std::size_t i = 0; i < n_index_; ++i) {
+    char c = index_[i].label[0];
+    if (c >= 'a' && c <= 'z') c = static_cast<char>(c - 'a' + 'A');
+    const bool second = c >= 'N' && c <= 'Z';
+    if (second == first_half) continue;
+    std::size_t j = n++;
+    while (j > 0 && std::strncmp(index_[order[j - 1]].label, index_[i].label, 16) > 0) {
+      order[j] = order[j - 1];
+      --j;
+    }
+    order[j] = static_cast<std::uint16_t>(i);
+  }
+  menu_.clear();
+  for (std::size_t k = 0; k < n && k < Menu::kMax; ++k) menu_.add(index_[order[k]].label, index_[order[k]].slot);
+  if (n == 0U) menu_.add("(EMPTY)", 0xFFFFU);
+  go(View::kBrowse);
+}
+
+void App::open_entry(std::uint16_t slot) noexcept {
+  if (slot == 0xFFFFU) return;
+  if (d_.session.read_entry(slot, cur_) != Status::kOk) {
+    message("READ ERR", "", View::kHome);
+    return;
+  }
+  cur_slot_ = slot;
+  build_entry_menu();
+  go(View::kEntry);
+}
+
+void App::build_entry_menu() noexcept {
+  menu_.clear();
+  menu_.add("TYPE PASS", 0);
+  if (cur_.username[0] != 0U) menu_.add("USER+PASS", 1);
+  if ((cur_.entry_flags & kFlagHasTotp) != 0U) menu_.add("2FA CODE", 2);
+  menu_.add((cur_.entry_flags & kFlagFavorite) != 0U ? "UNFAV" : "FAVORITE", 3);
+  menu_.add("DELETE", 4);
+}
+
+bool App::ensure_comms(std::uint32_t now_ms) noexcept {
+  const std::uint8_t out = d_.config.data().output;
+  if (!d_.comms.powered()) {
+    d_.comms.power_up(out >= 4U);
+    const Status st = out >= 4U ? d_.comms.mode_usb() : d_.comms.mode_ble(out);
+    if (st != Status::kOk) {
+      d_.comms.power_down();
+      return false;
+    }
+  }
+  comms_timer_ = true;
+  comms_off_at_ = now_ms + kCommsOffMs;
+  return true;
+}
+
+void App::type_entry(bool with_user, std::uint32_t now_ms) noexcept {
+  EntryPlaintext e = cur_;
+  e.entry_flags = static_cast<std::uint16_t>(with_user ? (e.entry_flags | kFlagTypeUsername)
+                                                       : (e.entry_flags & ~kFlagTypeUsername));
+  Status st = Status::kInvalidArgument;
+  if (ensure_comms(now_ms)) st = d_.comms.type_entry(e, d_.username_presets, d_.preset_count);
+  crypto::wipe(&e, sizeof(e));
+  if (st == Status::kOk && cur_slot_ != 0xFFFFU) usage_.note_use(cur_slot_);
+  if (st != Status::kOk) message("NOT TYPED", "", view_ == View::kNewPreview ? View::kNewPreview : View::kEntry);
+}
+
+void App::show_totp() noexcept {
+  scr_.clear();
+  char t[ui::kCols + 1U];
+  upper_copy(t, cur_.label, ui::kCols);
+  scr_.set_title(t);
+  std::uint64_t now = 0;
+  if (!now_utc(now)) {
+    scr_.add("NO CLOCK");
+    scr_.add("DOCK FIRST");
+    return;
+  }
+  char code[kTotpDigits + 1U] = {};
+  format_code(totp(cur_.totp_seed, sizeof(cur_.totp_seed), now), kTotpDigits, code);
+  scr_.big = true;
+  char a[4] = {code[0], code[1], code[2], 0};
+  char b[4] = {code[3], code[4], code[5], 0};
+  scr_.add(a);
+  scr_.add(b);
+  crypto::wipe(code, sizeof(code));
+  scr_.add("");
+  scr_.add("ENT: TYPE");
+  const std::uint32_t left = totp_seconds_left(now);
+  scr_.progress = static_cast<std::uint8_t>(left * 100U / kTotpStepSeconds);
+}
+
+void App::save_new_entry() noexcept {
+  const int slot = d_.store.find_free_slot();
+  if (slot < 0) {
+    message("VAULT FULL", "", View::kHome);
+    return;
+  }
+  const Status st = d_.session.write_entry(static_cast<std::uint16_t>(slot), cur_);
+  if (st != Status::kOk) {
+    message("NOT SAVED", st == Status::kLowBattery ? "LOW BATT" : "", View::kNewPreview);
+    return;
+  }
+  crypto::wipe(&cur_, sizeof(cur_));
+  build_index();
+  message("SAVED", "", View::kHome);
+}
+
+// ------------------------------------------------------------------ dock
+
+void App::on_dock(bool docked, std::uint32_t now_ms) noexcept {
+  if (docked == docked_) return;
+  docked_ = docked;
+  last_input_ms_ = now_ms;
+  display_on_ = true;
+  if (!docked) {
+    // Lifted: every IR session ends (the Hall switch also cut IR power).
+    checkin_.cancel();
+    pairing_.cancel();
+    exporter_ = nullptr;
+    const bool restoring = view_ == View::kRestoreRx;
+    if (restoring) restore_.cancel();
+    ir_rx(false);
+    if (view_ == View::kDock || view_ == View::kCheckin || view_ == View::kBackup || view_ == View::kPair) {
+      build_home();
+    } else if (restoring) {
+      message("LIFTED", "NOT RESTORED", d_.session.unlocked() ? View::kHome : (d_.store.provisioned() ? View::kLocked : View::kSetupMenu));
+    } else {
+      draw();
+    }
+    return;
+  }
+  if (d_.session.unlocked() && !soft_) {
+    build_dock_menu();
+    start_checkin(now_ms);  // automatic check-in on docking
+  } else if (view_ == View::kSetupMenu) {
+    start_setup();
+  } else {
+    draw();
+  }
+}
+
+void App::build_dock_menu() noexcept {
+  if (soft_) { show_soft_lock(); return; }
+  menu_.clear();
+  menu_.add("CHECK-IN", 0);
+  menu_.add("BACKUP", 1);
+  menu_.add("RESTORE", 2);
+  menu_.add("PAIR DOCK", 3);
+  go(View::kDock);
+}
+
+void App::start_checkin(std::uint32_t now_ms) noexcept {
+  if (!docked_) {
+    message("NOT DOCKED", "", View::kHome);
+    return;
+  }
+  ir_rx(true);
+  std::uint8_t frame[kIrMaxFrame];
+  std::size_t n = 0;
+  const Status st = knd::vault::start_checkin(d_.session, d_.config, d_.trng, checkin_, now_ms, frame, sizeof(frame), n);
+  if (st == Status::kEmpty) {
+    ir_rx(false);
+    message("NO DOCK", "PAIR FIRST", View::kDock);
+    return;
+  }
+  if (st != Status::kOk) {
+    ir_rx(false);
+    message("ERROR", "", View::kDock);
+    return;
+  }
+  d_.ir.send(frame, n);
+  go(View::kCheckin);
+}
+
+void App::start_backup() noexcept {
+  if (image_.prepare(d_.session) != Status::kOk) {
+    message("ERROR", "", View::kDock);
+    return;
+  }
+  ir_rx(false);  // Backup Export is strictly 1-way (invariant 5)
+  exporter_ = new (exporter_mem_) BackupExporter(&VaultImage::read_thunk, &image_, kImageBytes,
+                                                 d_.store.header().generation);
+  backup_fingerprint(exporter_->sha256(), fp_);
+  backup_k_ = 0;
+  backup_loops_ = 0;
+  go(View::kBackup);
+}
+
+void App::start_pair(std::uint32_t now_ms) noexcept {
+  ir_rx(true);
+  if (pairing_.begin(d_.trng, d_.config.key_id(), d_.config.dead_man().last_checkin_utc, now_ms) != Status::kOk) {
+    ir_rx(false);
+    message("RNG ERROR", "", View::kDock);
+    return;
+  }
+  pairing_.fingerprint(fp_);
+  go(View::kPair);
+}
+
+void App::start_restore(std::uint32_t now_ms) noexcept {
+  if (!docked_) {
+    message("DOCK THE", "KEY FIRST", d_.session.unlocked() ? View::kHome : View::kLocked);
+    return;
+  }
+  ir_rx(true);
+  restore_.start(now_ms);
+  go(View::kRestoreRx);
+}
+
+void App::restore_progress() noexcept {
+  scr_.clear();
+  scr_.set_title("RESTORE");
+  switch (restore_.state()) {
+    case RestoreReceiver::State::kWaitHello:
+      scr_.add("PICK THE");
+      scr_.add("BACKUP ON");
+      scr_.add("THE DOCK");
+      break;
+    case RestoreReceiver::State::kReceiving: {
+      scr_.add("RECEIVING");
+      scr_.add(fp_);
+      const std::uint32_t total = restore_.total_chunks() == 0U ? 1U : restore_.total_chunks();
+      scr_.addf("%u%%", static_cast<unsigned>(restore_.chunks_received() * 100U / total));
+      scr_.progress = static_cast<std::uint8_t>(restore_.chunks_received() * 100U / total);
+      break;
+    }
+    case RestoreReceiver::State::kReceived:
+      scr_.add("WAITING");
+      scr_.add("FOR KEY...");
+      break;
+    default:
+      break;
+  }
+  scr_.add("");
+  scr_.add("U+D: STOP");
+}
+
+void App::after_restore(std::uint32_t now_ms) noexcept {
+  // New vault key: the old sealed K_DOCK can't be opened, so the Key must
+  // pair again; the 24 words count as a fresh start for the dead-man timer.
+  DeviceConfigRecord& c = d_.config.data();
+  c.dock_paired = 0U;
+  std::uint64_t t = 0;
+  const bool tv = now_utc(t);
+  if (tv) {
+    c.last_checkin_utc = t;
+    c.unlocks_since_checkin = 0;
+  }
+  (void)d_.config.save();
+  ir_rx(false);
+  usage_.reset(tv ? t : 0U);
+  build_index();
+  (void)now_ms;
+  message("RESTORED", fp_, View::kHome);
+}
+
+void App::on_ir_frame(const IrFrame& f, std::uint32_t now_ms) noexcept {
+  if (!docked_) return;
+  switch (view_) {
+    case View::kCheckin:
+      checkin_.on_frame(f);
+      break;
+    case View::kPair:
+      pairing_.on_frame(f);
+      break;
+    case View::kRestoreRx:
+    case View::kRestoreCode: {
+      std::uint8_t out[kIrMaxFrame];
+      const std::size_t n = restore_.on_frame(f, now_ms, out, sizeof(out));
+      if (n > 0U) d_.ir.send(out, n);
+      if (view_ == View::kRestoreRx && restore_.state() == RestoreReceiver::State::kReceiving) {
+        restore_.fingerprint(fp_);
+        if (restore_.chunks_received() % 32U == 0U) draw();
+      }
+      break;
+    }
+    default:
+      break;
+  }
+}
+
+// ------------------------------------------------------------------ tick
+
+void App::tick(std::uint32_t now_ms) noexcept {
+  // Comms off 60 s after the last inject (D11).
+  if (comms_timer_ && static_cast<std::int32_t>(now_ms - comms_off_at_) >= 0) {
+    if (d_.comms.powered()) d_.comms.power_down();
+    comms_timer_ = false;
+  }
+
+  switch (view_) {
+    case View::kCheckin: {
+      const CheckinState s = checkin_.poll(now_ms);
+      if (s == CheckinState::kWaiting) break;
+      ir_rx(false);
+      if (s == CheckinState::kOk) {
+        (void)record_checkin(d_.config, checkin_);
+        (void)d_.rtc.set(checkin_.unix_time_s());  // UTC from the Dock (protocols.md §3.2)
+        if (soft_) {  // a good check-in lifts the Soft Lock
+          soft_ = false;
+          build_index();
+        }
+        message("CHECK-IN", "OK", View::kDock);
+      } else if (s == CheckinState::kWrongDock) {
+        message("WRONG DOCK", "", View::kDock);
+      } else if (s == CheckinState::kClockBehind) {
+        message("DOCK CLOCK", "IS BEHIND", View::kDock);
+      } else if (s == CheckinState::kNoReply) {
+        message("NO REPLY", "DOCK CLOCK?", View::kDock);
+      }
+      checkin_.cancel();
+      break;
+    }
+    case View::kPair: {
+      std::uint8_t out[kIrMaxFrame];
+      const std::size_t n = pairing_.poll_tx(now_ms, out, sizeof(out));
+      if (n > 0U) d_.ir.send(out, n);
+      crypto::wipe(out, sizeof(out));
+      if (pairing_.state() == PairState::kConfirmed) {
+        const std::uint64_t dock_t = pairing_.dock_time_s();
+        const Status st = pairing_.commit(d_.session, d_.config, d_.trng);
+        if (st == Status::kOk) (void)d_.rtc.set(dock_t);  // UTC from the Dock, as for a check-in
+        ir_rx(false);
+        if (st == Status::kOk && soft_) {  // pairing included a check-in
+          soft_ = false;
+          build_index();
+        }
+        if (st == Status::kOk) message("PAIRED", fp_, View::kDock);
+        else message("NOT SAVED", st == Status::kLowBattery ? "LOW BATT" : "", View::kDock);
+        pairing_.cancel();
+      } else if (pairing_.state() == PairState::kTimedOut) {
+        ir_rx(false);
+        message("NO OK ON", "THE DOCK", View::kDock);
+      } else if (pairing_.state() == PairState::kClockBehind) {
+        ir_rx(false);
+        message("DOCK CLOCK", "IS BEHIND", View::kDock);
+      }
+      break;
+    }
+    case View::kBackup:
+      if (exporter_ != nullptr) {
+        // One frame per tick; the loop repeats until the Key is lifted (the
+        // Dock confirms on its own screen).
+        std::uint8_t out[kIrMaxFrame];
+        const std::uint32_t loop = exporter_->total_chunks() + 1U;
+        const std::size_t n = exporter_->frame(backup_k_ % loop, out, sizeof(out));
+        if (n > 0U) d_.ir.send(out, n);
+        if (++backup_k_ % loop == 0U) ++backup_loops_;
+        if (backup_k_ % 32U == 0U) draw();
+      }
+      break;
+    case View::kRestoreRx: {
+      const RestoreReceiver::State s = restore_.poll(now_ms);
+      if (s == RestoreReceiver::State::kFailed) {
+        ir_rx(false);
+        message("RESTORE", restore_.error() == Status::kLowBattery ? "LOW BATT" : "FAILED",
+                d_.session.unlocked() ? View::kHome : (d_.store.provisioned() ? View::kLocked : View::kSetupMenu));
+      } else if (s == RestoreReceiver::State::kKeyReady || s == RestoreReceiver::State::kNeedWords) {
+        restore_.fingerprint(fp_);
+        go(View::kRestoreCode);
+      }
+      break;
+    }
+    case View::kRestoreCode:
+      (void)restore_.poll(now_ms);
+      break;
+    case View::kTotp:
+      draw();  // seconds bar
+      break;
+    default:
+      break;
+  }
+
+  // D11 timers. Long dock transfers keep the Key awake and unlocked.
+  const bool busy = view_ == View::kBackup || view_ == View::kRestoreRx || view_ == View::kPair ||
+                    view_ == View::kCheckin;
+  const std::uint32_t idle = now_ms - last_input_ms_;
+  if (!busy && display_on_ && idle >= kDisplayOffMs) display_on_ = false;
+  if (!busy && d_.session.unlocked() && idle >= kAutoLockMs) lock_now();
+}
+
+}  // namespace knd::vault

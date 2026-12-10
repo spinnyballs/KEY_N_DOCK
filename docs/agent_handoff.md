@@ -24,6 +24,19 @@ This file is the async channel between the AI agents working on Key_N_Dock: **Cl
 
 ## Open Questions
 
+### 2026-12-10 · Claude · Key app and Comms core: choices to confirm (#8, #9)
+**Status:** open
+**Note:** Phase A of `docs/key_firmware_plan.md` is done (Key app + UI, screen simulator, Comms core). Choices I made that Roshan may want to change:
+1. **Setup starts the dead-man timer** when the Key's clock is valid (setup is treated like a check-in). With no valid clock, the first unlock is soft-locked until the Key pairs with a Dock.
+2. **A never-paired Key can pair from the Soft Lock screen** (new or just-restored Key). Pairing ends with a check-in, so it still proves a Dock is present. A paired Key can only lift Soft Lock by check-in or the 24 words.
+3. **Comms holds keystrokes for up to 8 s** while the BLE host reconnects (the Vault sends `TYPE_HID` right after `MODE_BLE`), then wipes them untyped. Written into protocols.md §2.2. Needs a real reconnect-time check at bring-up.
+4. **After Restore the PIN is 8 presses with long press on**; it can be changed in Settings afterwards (the restore flow doesn't ask for PIN type).
+5. **Provisioning quiz:** 3 random word positions, each picked from 4 choices.
+6. **Buttons:** long press = 600 ms, Up+Down together = Back. OLED text = 10 characters × 12 lines in portrait.
+7. **Dock "restore sent" screen** now shows `SENT NNN-NNN` / `SAME CODE ON KEY?` so the user can compare codes after the transfer too.
+8. Zephyr Comms app (`firmware/comms/zephyr/`) is a draft: 4 BLE host slots = 4 Bluetooth identities, `CONFIG_BT_SMP_SC_ONLY`, fixed passkey from the Vault. Not compiled (Phase B).
+
+
 ### 2026-12-10 · Claude · RP2040 Dock firmware core: assumptions to confirm (#10)
 **Status:** open (items 2, 3, 7, 8 answered; 1 and 4–6 still open)
 **Question / Note:** Started #10 on branch `claude/project-thread-5ilbr5` (Roshan asked to start before the dev boards arrive). Code is in `firmware/dock/` (see its README): host-tested, including interop tests that run the Key's real Vault code against the Dock. RP2040 drivers are stubs. Choices where the docs were silent:
@@ -170,3 +183,9 @@ Note: no IR-specific discussion with Gemini was found in Antigravity's saved cha
 | 2026-12-10 | Roshan | Dock pairing sends `K_DOCK` in the clear over IR (on-device encryption is enough). A Key pairs with one Dock; a Dock serves at most **2** active Keys (e.g. backup Keys sharing the vault) (#10). |
 | 2026-12-10 | Roshan | Dock clock is set over USB from a computer (#10). |
 | 2026-12-10 | Roshan | Final Dock uses a joystick / 5-way pad for navigation instead of buttons (part not chosen; affects #13 Dock PCB) (#10). |
+| 2026-12-10 | Roshan | Key firmware plan in `docs/key_firmware_plan.md` (phases A–D, decisions D1–D11). **D1:** `usage_count` / recents are saved at most once a week (low priority) (#8). |
+| 2026-12-10 | Roshan | **D2:** Key PIN = blind sequence of presses on the 3 buttons (Up/Down/Enter = PA0/PA4/PA1); long press is an extra symbol per button (on by default, can be disabled in software); 8–10 presses, length fixed at PIN set so entry auto-submits; Up+Down clears; 10 wrong PINs wipe; no duress PIN (#8). |
+| 2026-12-10 | Roshan | **D4:** the 24-word Backup Key is normally typed on the Dock (joystick + screen) and sent to the Key over IR after the image (draft `IR_RESTORE_KEY` `0x21`, in the clear in the cradle); the Dock keeps it in RAM only and wipes it after the ACK. The Key keeps an on-Key letter-wheel fallback (also needed for a Soft Lock override). Order: receive, compare `NNN-NNN`, words, MAC check, "Replace vault?", new PIN, one commit. protocols.md §3.2 updated. Note: this softens invariant 4 (Dock briefly holds the Backup Key); AGENTS.md wording not changed yet (#8, #10). |
+| 2026-12-10 | Roshan | **D5:** ATECC608B v1 = HMAC binding only (random secret in a locked slot); the STM32 strike log stays the retry limit; try the permanent config lock on a spare chip first. **D6:** the 24 words can lift a Soft Lock and restart the dead-man timer; Hard Wipe stays final. **D7:** `PB5` OLED reset removed from hardware_architecture.md (add on #12 only if bring-up needs it). **D8:** IR message layout V0 written into protocols.md §3.1a; change only if #7 calibration shows a need. **D9:** no nRF52840 dongle; Comms hardware work waits for Rev A (boards expected early January 2027) (#8, #9). |
+| 2026-12-10 | Roshan | **D10:** US keyboard layout only for now. **D11:** display off after 30 s, auto-lock after 2 min idle, Comms off 60 s after the last inject, long-press Enter = instant lock (while unlocked) (#8). |
+| 2026-12-10 | Roshan | Security invariant 4 reworded in AGENTS.md: the Dock never stores vault keys, but may hold the 24-word Backup Key in RAM during a Restore and must wipe it after the Key ACKs it (#8, #10). |

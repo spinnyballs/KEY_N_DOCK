@@ -88,6 +88,7 @@ void restore_clean_and_lossy() {
     fingerprint(e.sha, fp);
     CHECK(r.disp.l2 == std::string("GEN 9 ") + fp);  // newest first
     r.app->on_ui(UiEvent::kConfirm, r.now);
+    r.app->on_ui(UiEvent::kCancel, r.now);  // type the 24 words on the Key
     CHECK(r.app->mode() == DockApp::Mode::kRestoring);
     KeyRx k;
     if (mode == 1) k.drop_every = 5;
@@ -101,7 +102,7 @@ void restore_clean_and_lossy() {
     run(r, k, 1000000);
     CHECK(r.app->mode() == DockApp::Mode::kIdle);
     CHECK(r.app->restore().state() == RestoreSender::State::kDone);
-    CHECK(r.disp.l1 == "SENT - CHECK KEY");
+    CHECK(r.disp.l1.rfind("SENT ", 0) == 0 && r.disp.l2 == "SAME CODE ON KEY?");
     CHECK(k.file == e.img);
     CHECK_MEM(k.info.sha256, e.sha, 32);
     if (mode != 0) CHECK(r.app->restore().retries() > 0U);
@@ -115,6 +116,7 @@ void hello_waits_for_key_then_times_out() {
   put_snapshot(r, e);
   r.app->on_ui(UiEvent::kNext, r.now);
   r.app->on_ui(UiEvent::kConfirm, r.now);
+  r.app->on_ui(UiEvent::kCancel, r.now);  // type the 24 words on the Key
   KeyRx k;
   k.silent = true;
   run(r, k, RestoreSender::kHelloTimeoutMs - 1000);
@@ -131,6 +133,7 @@ void key_goes_silent_mid_restore() {
   put_snapshot(r, e);
   r.app->on_ui(UiEvent::kNext, r.now);
   r.app->on_ui(UiEvent::kConfirm, r.now);
+  r.app->on_ui(UiEvent::kCancel, r.now);  // type the 24 words on the Key
   KeyRx k;
   for (int i = 0; i < 100; ++i) {
     for (auto& rep : k.on_tx(r.tx.frames)) r.feed(rep);
@@ -165,6 +168,8 @@ void menu_edges() {
   // Cancel mid-restore.
   r.sd.files[name][1000] ^= 1U;
   r.app->on_ui(UiEvent::kConfirm, r.now);
+  CHECK(r.app->mode() == DockApp::Mode::kWordsChoice);
+  r.app->on_ui(UiEvent::kCancel, r.now);  // type the words on the Key
   CHECK(r.app->mode() == DockApp::Mode::kRestoring);
   r.app->on_ui(UiEvent::kCancel, r.now);
   CHECK(r.app->mode() == DockApp::Mode::kIdle);

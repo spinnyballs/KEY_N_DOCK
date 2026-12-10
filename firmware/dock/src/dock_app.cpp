@@ -4,6 +4,8 @@
 #include <cstring>
 
 #include "knd/vault/crypto.hpp"
+#include "knd/vault/vault_session.hpp"
+#include "knd/vault/vault_store.hpp"
 
 namespace knd::dock {
 
@@ -291,6 +293,67 @@ void DockApp::on_pair_offer(const RxMsg& m) noexcept {
   show_pair_prompt();
 }
 
+// ------------------------------------------------------------------ 24 words
+
+void DockApp::show_words() noexcept {
+  char l1[24];
+  char l2[24];
+  const unsigned n = static_cast<unsigned>(words_.words_done()) + 1U;
+  char typed[knd::bip39::kMaxWordLen + 1U];
+  std::size_t k = 0;
+  for (const char* p = words_.typed(); *p != '\0'; ++p) typed[k++] = static_cast<char>(*p - 'a' + 'A');
+  typed[k] = '\0';
+  if (words_.mode() == knd::bip39::WordEntry::Mode::kList) {
+    char w[knd::bip39::kMaxWordLen + 1U];
+    knd::bip39::word(static_cast<std::uint16_t>(words_.list_first() + words_.list_pos()), w);
+    for (char* p = w; *p != '\0'; ++p) *p = static_cast<char>(*p - 'a' + 'A');
+    std::snprintf(l1, sizeof(l1), "WORD %u/24 PICK", n);
+    std::snprintf(l2, sizeof(l2), "%s %u/%u", w, static_cast<unsigned>(words_.list_pos() + 1U),
+                  static_cast<unsigned>(words_.list_count()));
+  } else {
+    std::snprintf(l1, sizeof(l1), "WORD %u/24", n);
+    std::snprintf(l2, sizeof(l2), "%s<%c>", typed, static_cast<char>(words_.current_letter() - 'a' + 'A'));
+  }
+  d_.display.show(l1, l2);
+}
+
+void DockApp::words_finished(std::uint32_t now_ms) noexcept {
+  std::uint8_t key[32];
+  if (!words_.key(key)) {
+    knd::crypto::wipe(key, sizeof(key));
+    d_.display.show("WORDS WRONG", "BACK TO FIX");  // checksum: a typo somewhere
+    return;
+  }
+  // Check the words open this backup before sending anything: catches the
+  // wrong snapshot or wrong words now instead of after an 80 s transfer.
+  knd::vault::HeaderRecord hdr{};
+  bool ok = d_.sd.read(list_[list_i_].name, 0, reinterpret_cast<std::uint8_t*>(&hdr), sizeof(hdr)) ==
+            hal::FsResult::kOk;
+  std::uint8_t mvk[32] = {};
+  ok = ok && hdr.magic == knd::vault::kHeaderMagic && knd::vault::VaultSession::unwrap_backup(hdr.keys, key, mvk);
+  knd::crypto::wipe(mvk, sizeof(mvk));
+  if (!ok) {
+    knd::crypto::wipe(key, sizeof(key));
+    d_.display.show("WORDS DON'T FIT", "THIS BACKUP. BACK");
+    return;
+  }
+  start_restore(now_ms, key);
+  knd::crypto::wipe(key, sizeof(key));
+}
+
+void DockApp::leave_words() noexcept { words_.wipe(); }
+
+void DockApp::start_restore(std::uint32_t now_ms, const std::uint8_t* backup_key) noexcept {
+  leave_words();
+  if (!sender_.start(list_[list_i_].name, restore_sha_, now_ms, backup_key)) {
+    mode_ = Mode::kIdle;
+    d_.display.show("SD ERROR", "");
+    return;
+  }
+  mode_ = Mode::kRestoring;
+  show_fp("SEND", restore_sha_, "START RESTORE ON KEY");
+}
+
 void DockApp::end_prompt() noexcept {
   knd::crypto::wipe(pending_k_, sizeof(pending_k_));
   pending_time_ = 0;
@@ -398,18 +461,41 @@ void DockApp::on_ui(UiEvent e, std::uint32_t now_ms) noexcept {
         list_i_ = (list_i_ + list_n_ - 1U) % list_n_;
         show_menu();
       } else if (e == UiEvent::kConfirm && list_n_ > 0) {
-        std::uint8_t sha[32];
-        if (snaps_.check(list_[list_i_].name, sha) != SnapshotStore::Result::kOk) {
+        if (snaps_.check(list_[list_i_].name, restore_sha_) != SnapshotStore::Result::kOk) {
           d_.display.show("BACKUP DAMAGED", "PICK ANOTHER");
           return;
         }
-        if (!sender_.start(list_[list_i_].name, sha, now_ms)) {
-          d_.display.show("SD ERROR", "");
+        mode_ = Mode::kWordsChoice;
+        d_.display.show("TYPE 24 WORDS", "OK=HERE BACK=KEY");
+      }
+      break;
+    case Mode::kWordsChoice:
+      if (e == UiEvent::kConfirm) {
+        words_.reset();
+        mode_ = Mode::kWordEntry;
+        show_words();
+      } else if (e == UiEvent::kCancel) {
+        start_restore(now_ms, nullptr);  // words typed on the Key instead
+      }
+      break;
+    case Mode::kWordEntry:
+      if (e == UiEvent::kNext) {
+        words_.next();
+      } else if (e == UiEvent::kPrev) {
+        words_.prev();
+      } else if (e == UiEvent::kConfirm) {
+        words_.select();
+        if (words_.mode() == knd::bip39::WordEntry::Mode::kDone) {
+          words_finished(now_ms);
           return;
         }
-        mode_ = Mode::kRestoring;
-        show_fp("SEND", sha, "START RESTORE ON KEY");
+      } else if (e == UiEvent::kCancel && !words_.back()) {
+        leave_words();
+        mode_ = Mode::kRestoreMenu;
+        show_menu();
+        return;
       }
+      show_words();
       break;
     case Mode::kRestoring:
       if (e == UiEvent::kCancel) {
@@ -479,7 +565,7 @@ void DockApp::tick(std::uint32_t now_ms) noexcept {
     sender_.tick(now_ms);
     if (sender_.state() == RestoreSender::State::kDone) {
       mode_ = Mode::kIdle;
-      d_.display.show("SENT - CHECK KEY", "RESTORED?");
+      show_fp("SENT", restore_sha_, "SAME CODE ON KEY?");
     } else if (sender_.state() == RestoreSender::State::kFailed) {
       mode_ = Mode::kIdle;
       d_.display.show("RESTORE FAILED", "TRY AGAIN");

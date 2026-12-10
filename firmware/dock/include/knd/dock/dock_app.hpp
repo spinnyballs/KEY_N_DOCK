@@ -28,6 +28,7 @@
 #include "knd/dock/restore.hpp"
 #include "knd/dock/snapshots.hpp"
 #include "knd/dock/storage.hpp"
+#include "knd/vault/bip39.hpp"
 
 namespace knd::dock {
 
@@ -48,7 +49,9 @@ struct DockDeps {
 class DockApp {
  public:
   enum class Mode : std::uint8_t {
-    kIdle, kConfirmOverwrite, kConfirmPair, kRestoreMenu, kRestoring, kConfirmClock
+    kIdle, kConfirmOverwrite, kConfirmPair, kRestoreMenu, kRestoring, kConfirmClock,
+    kWordsChoice,  // "type the 24 words here?" (OK) or on the Key (back)
+    kWordEntry,    // letter wheel; the words stay in RAM only
   };
 
   // No IR traffic for this long = the Key was lifted: prompts expire and a
@@ -90,6 +93,10 @@ class DockApp {
   void show_fp(const char* prefix, const std::uint8_t sha[32], const char* line2) noexcept;
   void show_pair_prompt() noexcept;
   void end_prompt() noexcept;
+  void show_words() noexcept;
+  void words_finished(std::uint32_t now_ms) noexcept;
+  void start_restore(std::uint32_t now_ms, const std::uint8_t* backup_key) noexcept;
+  void leave_words() noexcept;
 
   DockDeps d_;
   BackupStaging staging_;
@@ -122,6 +129,9 @@ class DockApp {
   std::size_t list_n_ = 0;
   std::size_t list_i_ = 0;
   std::uint32_t checkins_ = 0;
+
+  knd::bip39::WordEntry words_;        // kWordEntry
+  std::uint8_t restore_sha_[32] = {};  // snapshot picked for Restore
 };
 
 }  // namespace knd::dock

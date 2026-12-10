@@ -169,6 +169,31 @@ Status VaultSession::change_pin(const std::uint8_t* new_pin, std::size_t new_pin
   return s;
 }
 
+Status VaultSession::finish_restore(const KeyBlock& image_keys, const std::uint8_t mvk[32],
+                                    std::uint32_t image_generation, const std::uint8_t* pin,
+                                    std::size_t pin_len) noexcept {
+  if (pin == nullptr || pin_len == 0U || pin_len > kMaxPinBytes || image_keys.kdf_iterations == 0U) {
+    return Status::kInvalidArgument;
+  }
+  lock();
+  std::memcpy(mvk_, mvk, sizeof(mvk_));
+  KeyBlock kb = image_keys;  // salt, iterations and backup_wrap as exported
+  std::uint8_t kek[32];
+  Status s = derive_kek_pin(pin, pin_len, kb, kek);
+  if (s == Status::kOk) s = wrap(kek, kb, kPurposePin, kb.pin_wrap);
+  crypto::wipe(kek, sizeof(kek));
+  // Slots in the image were sealed with generations up to the image header's,
+  // and read_entry rejects a slot newer than the header: jump past it.
+  if (s == Status::kOk) s = store_.commit_restore(kb, image_generation + 1U);
+  if (s != Status::kOk) {
+    lock();
+    return s;
+  }
+  (void)strikes_.record_success();  // fresh counter for the restored vault
+  unlocked_ = true;
+  return Status::kOk;
+}
+
 void VaultSession::lock() noexcept {
   crypto::wipe(mvk_, sizeof(mvk_));
   unlocked_ = false;

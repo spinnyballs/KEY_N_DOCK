@@ -13,7 +13,7 @@ add_library(knd_dock_core STATIC
   src/board_rev_a.cpp
 )
 target_include_directories(knd_dock_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
-target_link_libraries(knd_dock_core PUBLIC knd_shared knd_crypto)
+target_link_libraries(knd_dock_core PUBLIC knd_shared knd_vault_core)
 
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
   target_compile_options(knd_dock_core PRIVATE -Wall -Wextra -Wpedantic -Wshadow -Wconversion
@@ -32,7 +32,7 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
 endif()
 
 if(KND_BUILD_HOST_TESTS)
-  foreach(t test_ir test_storage test_backup test_restore test_checkin_pair test_interop)
+  foreach(t test_ir test_storage test_backup test_restore test_checkin_pair test_interop test_key_pairing test_key_app)
     add_executable(dock_${t} tests/${t}.cpp)
     target_include_directories(dock_${t} PRIVATE tests ${CMAKE_CURRENT_SOURCE_DIR}/../vault/tests)
     target_link_libraries(dock_${t} PRIVATE knd_dock_core)
@@ -40,4 +40,6 @@ if(KND_BUILD_HOST_TESTS)
   endforeach()
   # The interop test also links the Key firmware.
   target_link_libraries(dock_test_interop PRIVATE knd_vault_core)
+  target_link_libraries(dock_test_key_pairing PRIVATE knd_vault_core)
+  target_link_libraries(dock_test_key_app PRIVATE knd_vault_core)
 endif()

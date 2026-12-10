@@ -166,7 +166,7 @@ The Dock PCB (**`62.0 × 40.0 × 1.6 mm`**, 4-layer FR4, 100% Economic single-si
 | **940 nm IR TX** | `PA2` | `USART2_TX` (`TXINV=1`) | Drives `BSS138` gate for `XYC-IR26C-LX4` (`C2693592`) (idle = LOW = LED OFF). |
 | **940 nm IR RX** | `PA3` | `USART2_RX` (**Analog when off**) | Output of `TLV3201AIDCKR` (`IN+ = KEY_IR_ANA`, `IN- = VREF`, non-inverted UART RX); power-gated by Hall + `IR_RX_EN`. **Set `PA3` to Analog (no PU) whenever `IR_RX_PWR = 0 V`.** |
 | **OLED + RTC + SE I2C** | `PB6` / `PB7` | `I2C1_SCL` / `I2C1_SDA` | Shared bus: `SSD1306` (`0x3C`), `RV-3028-C7` (`0x52`), populated `ATECC608B` (`0x60`). |
-| **OLED Reset** | `PB5` | GPIO Out | Hardware reset for bare FPC OLED (routed to `F.Cu` `OLED_FPC` pads). |
+| ~~**OLED Reset**~~ | ~~`PB5`~~ | — | **Removed 2026-12-10 (Roshan, D7):** Rev A has no OLED reset net and the OLED module resets itself at power-on. `PB5` is unused; add a reset line on the final Key PCB (#12) only if Rev A bring-up shows the OLED needs it. |
 | **Button UP / SELECT / DOWN** | `PA0` / `PA1` / `PA4` | GPIO In (`EXTI`, `WKUP`) | Active-LOW with internal pull-up + `100 nF` Basic debounce + **`1 kΩ` ESD series R (`R_B1..3`)**; `PA0`/`PA1` wake from STOP2. |
 | **Comms Power (`COMMS_EN`)** | `PB1` | GPIO Out (100k Basic PD) | Controls `TPS22919 #1` (`COMMS_3V3`, `QOD` tied to `VOUT`). Hardware default `0.00 V` at reset. |
 | **USB Gate (`USB_EN`)** | `PB2` | GPIO Out (100k Basic PD) | Controls `TPS22919 #2` (`COMMS_VBUS`, `QOD` tied to `VOUT`) and `TS3USB221` (`OE#` inverted via `BSS138`). |

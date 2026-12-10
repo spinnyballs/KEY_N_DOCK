@@ -1,0 +1,149 @@
+# Key Firmware Plan: what is left after PR #18, #19, #20
+
+Status: all decisions D1–D11 settled by Roshan on 2026-12-10. Written by Claude. Covers issue #8 (STM32L431 Vault) and #9 (nRF52840 Comms), and the Key side of #10 (Dock interop).
+Based on `main` at `b868313` (PR #20 merged). All 12 host test suites pass there.
+
+---
+
+## 1. Where the Key firmware stands
+
+**Done and host-tested (`firmware/vault/`):** ChaCha20-Poly1305 / SHA-256 / HMAC / PBKDF2, power-loss-safe record log, PIN strike log, A/B vault store (496 slots), `VaultSession` (provision, PIN unlock, Backup-Key unlock, PIN change, wipe), TOTP, 1-way Comms frames and pacing, IR frame codec, Backup Export stream, check-in verify, `vault.enc` builder, dead-man policy and device config record (sealed `K_DOCK`), Rev A pin map with safe pin state.
+
+**Written but never run:** STM32L431 GPIO/flash/TRNG/UART register drivers (`target/stm32l431/`, compile-checked only).
+
+**Missing:**
+
+| Area | What is missing |
+| :--- | :--- |
+| Pairing (Key side) | `key_id`, docking mode, sending `PAIR_OFFER`, one-Dock rule, accepting up to 2 `CHECKIN_RESP` |
+| Restore | IR receiver with ACK/NACK, staging in flash, 24-word entry (BIP-39), streaming verify, commit, "set PIN" screen |
+| Provisioning | First-boot flow: PIN, show 24 words once, confirm, `key_id` |
+| App and UI | Screens, 3-button input, PIN entry, entry list, new-password flow, TOTP screen, settings, dead-man screens, lock/sleep policy |
+| Comms (nRF52840) | Everything: UART parser, BLE HID LESC L4, USB HID, bond wipe (no code in the repo yet) |
+| Drivers | Clock tree, startup, linker script, ADC (PA6), I2C1, SSD1306, RV-3028-C7, ATECC608B, USART2 IR with TXINV, STOP2 + wake, ECC NMI, BOR, RDP |
+| Open handoff items | Storage details, `usage_count` batching, PIN policy/KDF, PB5, ECC NMI, final IR layout |
+
+---
+
+## 2. Phase A: build and test on a PC now (no boards, no ARM toolchain)
+
+Everything here is plain C++17 in the existing host test setup, and where it talks to the Dock it gets an interop test against the real `firmware/dock/` code, like `dock_test_interop` does today. Rough order by dependency; A1 and A6 can run in parallel with the rest.
+
+### A1. Protocol paperwork (small, do first) — done 2026-12-10 (local)
+- Add `PAIR_OFFER = 0x20` (`key_id[8] + k_dock[32]`) to `protocols.md` §3 and `protocols.hpp`, and write the frame type IDs `0x01..0x11` into protocols.md (they only exist in the header today).
+- Write the current draft layout (HELLO/ACK/CHECKIN widths, handoff #8 item 7) into protocols.md as "V0, may change at bring-up", so the Key and Dock share one written contract.
+- Record the decided handoff items (see §5) and fix `hardware_architecture.md` §5.1 PB5 if Roshan agrees.
+
+### A2. Key side of pairing and check-in — done 2026-12-10 (local, `firmware/vault` `dock_link`, test `dock_test_key_pairing`)
+- `key_id`: 8 random bytes, made at first boot, kept in the device config record (it has 36 spare bytes). Kept across Restore so the Dock re-pairs it into its own slot.
+- Docking mode: Hall sensor says docked, Key is unlocked, user picks **Dock > Pair**. Key makes a new `K_DOCK` from the TRNG, sends `PAIR_OFFER` a few times, shows `PAIR NNN-NNN`, then runs a check-in to prove the Dock stored it. Only then is the new `K_DOCK` sealed into config (so a failed pairing leaves the old Dock working).
+- One Dock per Key: pairing a new Dock replaces the old `K_DOCK` after an on-screen confirm.
+- Check-in: the Key collects every `CHECKIN_RESP` for ~1 s (the Dock sends one per paired Key) and keeps the one whose MAC verifies.
+- Auto check-in when docked and unlocked. When docked while locked, show "Unlock to check in" (the `K_DOCK` seal needs the vault key).
+- Tests: interop with `DockApp` (pair, re-pair, 3rd Key, wrong Dock, Dock with 2 Keys), power cuts during the config write.
+
+### A3. Restore receiver and "set PIN after restore" — done 2026-12-10 (`restore_receiver`, `VaultStore` staging + `commit_restore`, tests `vault_test_restore`, `dock_test_interop`)
+This is the biggest piece. Design points:
+- **RAM:** the L431 has 64 KB SRAM and the image is 63,712 B, so the current `verify_image()` (whole image in RAM) can't be used on the chip. Rework it to read the staged image from flash in pieces: SHA-256 is checked while receiving, and the file HMAC is computed from flash once the Backup Key arrives (this also covers the "read back and verify" step).
+- **Where it goes while unverified:** the non-live copy of each data page. The store already erases superseded copies after every commit, so these 31 pages are free. The live vault stays untouched until the final commit, which matches "keep unfinished data in flash, overwrite only after the user confirms". Receive buffers one 2 KB page (32 chunks) in RAM, then erase + program + read back. Page erase (~25 ms) fits inside the Dock's 150 ms ACK timeout.
+- **Order of screens (D4, decided):** the user types the 24 words on the Dock first (joystick + screen; the Dock checks the checksum and that the words open the chosen snapshot). Then Restore menu on the Key (enables IR RX) > receive (progress, then `NNN-NNN` to compare with the Dock) > Dock sends the Backup Key in a draft `IR_RESTORE_KEY` frame (`0x21`, `backup_key[32]`) after the last chunk > Key re-reads the staged pages and checks the MAC > "Replace vault on this Key?" > set new PIN > one atomic header commit with both wraps. One commit means a power cut can never leave a vault with no PIN wrap. If no key frame comes within 2 s, the Key asks for the words on its own screen (fallback). Spelled out in protocols.md §3.2.
+- **Dock side (#10 follow-up):** BIP-39 list and the joystick word-entry screen on the Dock, the `IR_RESTORE_KEY` send with ACK/retry in `RestoreSender`, the Backup Key kept in RAM only and wiped after the ACK or a cancel, and a test that scans the Dock's flash and card for it.
+- **Generation numbers:** slot AAD carries the generation that committed it, and the store rejects a slot newer than the header. The restore commit must set the header generation to `max(local, image) + 1`. `RecordLog` needs a way to jump its sequence number for this.
+- **After restore:** strike log cleared, the old sealed `K_DOCK` can't be opened (new vault key), so the Key shows "Pair with Dock" next time it is docked. Dead-man counters start fresh (the 24 words are stronger proof than a check-in).
+- Interrupted transfer: no resume on the Key side, it restarts from HELLO (the Dock re-sends everything anyway). Lifting the Key leaves the live vault as it was.
+- Tests: interop with the Dock's `RestoreSender` (clean, lossy, NACK, lifted, wrong words, wrong file), power cut at every flash operation of receive and commit, restoring onto a blank Key and onto a Key with a different vault.
+
+### A4. 24-word Backup Key (BIP-39) and provisioning — done 2026-12-10 (`bip39`, Dock word entry, provisioning screens in `app`)
+- BIP-39 English list (2048 words, ~13 KB of flash, packed). 24 words = 256-bit key + 8-bit checksum, so a typo is caught before any crypto runs.
+- Word entry is mainly on the Dock (D4). The Key keeps a fallback with 3 buttons: a letter wheel (Up/Down scroll, Enter picks), and after 2–3 letters it lists the matching words; the first 4 letters are unique in BIP-39, so no word needs more than 4. The Key also needs this for the Soft Lock override (D6), which has no Dock.
+- Provisioning: set PIN > show the 24 words once (4 screens of 6) > ask for 3 random words back > provision.
+- Tests: BIP-39 official vectors, checksum rejection.
+
+### A5. App core and UI (host simulator) — done 2026-12-10 (`app`, `ui/screen`, `ui/input`, tests `vault_test_app`, `dock_test_key_app`, screens in `docs/ui_screens/`)
+- A UI state machine that draws into a 128×64 1-bit framebuffer and takes button events (short, long, Up+Down = Back). No display driver needed to test it.
+- **Host simulator:** a small test tool that runs scripted button presses and saves each screen as a PNG, so Roshan can review the UX before boards arrive.
+- Screens: lock/PIN entry, recents + favourites Top 5, A–M / N–Z jump, entry view (Type password, Type user+Tab+pass, Show TOTP), new password (recipes 20 full / 16 alnum / passphrase / PIN, username preset, label, Inject / Inject again / Regenerate / Save), edit/delete, Settings (PIN change, keyboard layout, BLE host slots and pairing passkey, USB mode), Dock menu (Check-in / Backup / Restore / Pair), dead-man warning banner, Soft Lock screen, low battery.
+- Password generator: TRNG with rejection sampling (no modulo bias). Passphrase recipe can reuse the BIP-39 list.
+- Hard Wipe orchestration: send `CMD_WIPE_BONDS`, wipe vault, strike log and config.
+- `usage_count` batching (see decision D1).
+- Keyboard layouts: table-driven, US first.
+- Lock and sleep policy as testable timers (display off, auto-lock, Comms off).
+
+### A6. nRF52840 Comms core (portable part of #9) — done 2026-12-10 (`firmware/comms/`, test `comms_test_core`; Zephyr app drafted, not built)
+- New `firmware/comms/`: the 1-way UART frame parser (512 B ring, CRC-16, resync) and the command dispatcher (`PING`, `MODE_BLE`, `MODE_USB`, `PAIR`, `TYPE_HID`, `WIPE_BONDS`) written in plain C against a tiny interface (`ble_*`, `usb_*`, `led_*`), so it builds on the host.
+- Rules in the dispatcher: `TYPE_HID` only when USB is enumerated or the BLE link is LESC L4 encrypted, payload zeroed right after use, no logging of keystrokes.
+- Interop test: the Vault's real `CommsLink` encoder into the Comms parser, plus random-byte fuzz tests (g++ ASan works in the cloud container).
+- The Zephyr glue (BLE HID service, `bt_passkey_set`, USB HID, settings wipe) is written here too but can only be built in Phase B.
+
+### Phase A result (2026-12-10)
+
+All of A1–A6 is in the repo and host-tested: 17 test suites pass with gcc + ASan/UBSan and with clang. What came out of it:
+
+- **Key app** (`firmware/vault/src/app.cpp`): first-boot setup (PIN type and length, PIN twice, 24 words on 4 pages, 3-word quiz), PIN lock screen with tries left, Top 5 home (favourites, then most used), A–M / N–Z lists, entry view (type password, user + password, 2FA code, favourite, delete), new password (4 recipes, username preset, name on the split picker, inject / inject again / regenerate / save), settings (new PIN, output BLE 1–4 / USB, BLE pairing passkey, wipe all), Dock menu (check-in, backup, restore, pair), Soft Lock screen, 24-word override, Restore screens, D11 timers.
+- **Screen simulator:** `tests/sim_app.hpp` renders each screen to PNG when `KND_SCREENS=<dir>` is set. A sheet of the current screens is in `docs/ui_screens/key_screens_v0.png`.
+- **Whole-system test** `dock_test_key_app`: the Key app driven by button presses against the Dock core over the simulated IR link (pair, check-in, backup, Soft Lock lifted by check-in, restore to blank Keys with words on the Dock and on the Key).
+- **Comms core** (`firmware/comms/`): C11 parser + dispatcher, fed by the Vault's real `CommsLink` in the tests, fuzzed with 200k random rounds. Zephyr BLE/USB HID glue and devicetree overlay are drafted for Phase B.
+- Small choices made along the way are listed for review in `docs/agent_handoff.md` (2026-12-10 · Claude · Key app and Comms core).
+
+Not done in Phase A (small, can follow): editing an entry's name or password after saving (only favourite / delete today), a battery level icon (low battery shows as "LOW BATT" when a write is refused), a keyboard-layout setting (US only per D10), adding TOTP seeds on the Key (needs a way to enter a base32 seed; the Dock/USB is the likely route).
+
+---
+
+## 3. Phase B: PC with toolchains, still no boards
+
+Needs the laptop (the cloud container has no `arm-none-eabi-gcc`, Zephyr or nRF Connect SDK).
+- STM32 build: startup file, linker script (code must stay inside pages 0..59, 120 KB), clock tree, CMake toolchain file. Check the size budget: core + BIP-39 list + font + UI should fit, but measure it early.
+- nRF52840: nRF Connect SDK build for the MDBT50Q (custom board definition from the Rev A netlist: `P0.08` RX, `P0.13` LED).
+- Optional, if Roshan wants BLE work before Rev A arrives: an nRF52840 USB dongle or DK (see decision D9) lets the Comms firmware pair with real phones and PCs now, fed from a USB-serial adapter in place of the Vault.
+
+## 4. Phase C: needs Rev A boards (#5, #6, #7)
+
+| Driver / task | Notes |
+| :--- | :--- |
+| Clock, SysTick, BOR | BOR level from the spec (~2.2–2.4 V) |
+| ADC1 on PA6 | Gate for every flash write (≥ 1050 mV) |
+| I2C1 + SSD1306 | Display power use when idle to be measured |
+| RV-3028-C7 | Trickle charger for `C_VB1..4`, UTC read/set, clock-lost flag → Soft Lock |
+| ATECC608B | Config + lock (irreversible per chip, see D5), HMAC binding for `IHardwareBinder` |
+| USART2 IR, TXINV | Restore and check-in RX via PB10 open-drain / PA3 analog rules |
+| STOP2 + wake | Up/Select wake, 800 ms hold, RAM kept for recents |
+| Flash ECC NMI | Clear `FLASH_ECCR.ECCD` and treat the torn record as invalid (handoff #8 item 9); test by pulling the AAA mid-write (#11) |
+| PBKDF2 timing | Measure 16384 iterations; adjust so unlock stays ≤ ~1 s |
+| Final IR layout | After IR calibration (#7); swap `DraftLayoutV0` only if the bench shows a need |
+| Comms on hardware | BLE LESC L4 with real hosts, USB HID with `USB_EN` gating, 0 V idle check |
+
+## 5. Phase D: final Key PCB and production (#11, #12, #16)
+- Pin changes from the final 22.5 × 52 mm Key PCB (#12), e.g. OLED power switch like `Q_OLED` on the #17 carrier.
+- RDP Level 1 (Level 2 later), nRF `APPROTECT`, Secure Boot, no OTA/DFU.
+- Security invariant and power-cut audit on hardware (#11), battery life (#16).
+
+---
+
+## 6. Decisions for Roshan (each with a recommendation)
+
+| # | Question | Recommendation |
+| :--- | :--- | :--- |
+| D1 | When to save `usage_count` (recents)? Saving on every inject is ~7,000 page erases a year. | **Decided (Roshan, 2026-12-10): low priority, saving once a week is fine.** Keep counts in RAM (survives STOP2) and save them with the next write that happens anyway, or at most once a week. |
+| D2 | PIN policy | **Decided (Roshan, 2026-12-10):** PIN = a blind sequence of button presses (Up / Down / Enter; each has its own GPIO on Rev A: PA0, PA4, PA1). Long press of each button is a 4th–6th symbol, on by default and switchable off in software. Length 8–10 presses, fixed when the PIN is set, so entry submits itself at the last press (no OK button needed). Up+Down together clears a half-typed PIN without costing a try. 10 wrong PINs wipe the vault, no duress PIN. With long press on, 8 presses = 6^8 ≈ 1.7 M combinations; with it off, require 10 presses (3^10 ≈ 59 k). |
+| D3 | PIN stretching (KDF) | Keep PBKDF2-SHA256, 16384 iterations for now, and set the final count on Rev A so unlock takes about 1 s. The ATECC608B binding is the real brute-force barrier. |
+| D4 | Restore screen order and where the 24 words are typed | **Decided (Roshan, 2026-12-10):** words typed on the Dock (joystick + screen) and sent to the Key over IR; on-Key letter wheel as fallback. Key order: receive, compare `NNN-NNN`, get the Backup Key, MAC check, "Replace vault on this Key?", new PIN, one commit. The Dock now briefly holds the Backup Key in RAM, which softens security invariant 4. |
+| D5 | ATECC608B setup (locking its config is permanent per chip) | **Decided (Roshan, 2026-12-10):** v1 uses it only for the HMAC binding with a random secret in a locked slot. The strike log in STM32 flash stays the retry limit. Try the config on one spare chip first. |
+| D6 | Soft Lock "emergency override" from the spec | **Decided:** the 24 words can lift a Soft Lock and restart the dead-man timer. Hard Wipe stays final. |
+| D7 | `PB5` (OLED reset in hardware_architecture.md, no such net on Rev A) | **Decided, done:** removed from hardware_architecture.md; add it on the final Key PCB only if the bench shows the OLED needs it. |
+| D8 | Freeze the IR message layout now? | **Decided, done:** V0 written into protocols.md §3.1a; change only if IR calibration on Rev A shows a problem. |
+| D9 | Buy an nRF52840 dongle/DK to start BLE work early? | **Decided: no.** Comms hardware work waits for the Rev A boards (expected early January 2027). The portable Comms core (A6) can still be done on the PC. |
+| D10 | Keyboard layouts | **Decided (Roshan, 2026-12-10):** US only for now; other layouts are one table each if needed later. |
+| D11 | Timers | **Decided:** display off after 30 s, auto-lock after 2 min idle, Comms off 60 s after the last inject, long-press Select (Enter) = instant lock. Note: with long press as PIN symbols (D2), instant lock only applies while unlocked. |
+
+No decision needed (just do it): handoff storage details (#8 item 2, as implemented), ECC NMI handling (Phase C), pairing details in A2.
+
+---
+
+## 7. Suggested PR order
+
+1. A1 protocol paperwork + decisions from §6
+2. A2 pairing and multi-reply check-in (small, closes the Dock gap from PR #20)
+3. A4 BIP-39 + A3 Restore receiver
+4. A5 UI core + PNG screen simulator (can split into 2–3 PRs)
+5. A6 Comms core (any time, independent)
+6. Phase B toolchain builds on the laptop, then Phase C drivers when Rev A arrives

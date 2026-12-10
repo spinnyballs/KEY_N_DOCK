@@ -32,14 +32,15 @@ Status VaultStore::load() noexcept {
   return Status::kOk;
 }
 
-Status VaultStore::commit_header(std::uint32_t new_live_map, const KeyBlock& keys) noexcept {
+Status VaultStore::commit_header(std::uint32_t new_live_map, const KeyBlock& keys,
+                                 std::uint32_t min_generation) noexcept {
   HeaderRecord rec{};
   std::memset(&rec, 0, sizeof(rec));
   rec.format_version = kFormatVersion;
   rec.record_bytes = sizeof(HeaderRecord);
   rec.live_map = new_live_map;
   rec.keys = keys;
-  if (!log_.append(reinterpret_cast<std::uint8_t*>(&rec))) return Status::kFlashError;
+  if (!log_.append(reinterpret_cast<std::uint8_t*>(&rec), min_generation)) return Status::kFlashError;
   header_ = rec;  // append() filled magic, generation (seq) and crc
   provisioned_ = true;
   return Status::kOk;
@@ -176,6 +177,50 @@ bool VaultStore::wipe() noexcept {
   provisioned_ = false;
   std::memset(&header_, 0, sizeof(header_));
   return ok;
+}
+
+// ------------------------------------------------------------------ Restore staging
+
+namespace {
+constexpr std::uint32_t kDataPagesMask = (1U << (kPagesPerBank - 1U)) - 1U;  // bits for pages 1..31
+}
+
+std::uint32_t VaultStore::staging_page(std::uint32_t p) const noexcept {
+  const std::uint32_t live_map = provisioned_ ? header_.live_map : 0U;
+  const bool live_b = ((live_map >> (p - 1U)) & 1U) != 0U;
+  return data_page_index(p, !live_b);
+}
+
+Status VaultStore::stage_page(std::uint32_t p, const std::uint8_t data[2048]) noexcept {
+  if (p < 1U || p >= kPagesPerBank) return Status::kInvalidArgument;
+  if (!battery_ok()) return Status::kLowBattery;
+  const std::uint32_t page = staging_page(p);
+  if (!page_blank(page) && !flash_.erase_page(page)) return Status::kFlashError;
+  if (!program_bytes(flash_, knd::hw::kFlashBaseAddr + page * knd::hw::kFlashPageBytes, data,
+                     knd::hw::kFlashPageBytes)) {
+    return Status::kFlashError;
+  }
+  return Status::kOk;
+}
+
+Status VaultStore::commit_restore(const KeyBlock& keys, std::uint32_t min_generation) noexcept {
+  if (!battery_ok()) return Status::kLowBattery;
+  const std::uint32_t old_map = provisioned_ ? header_.live_map : 0U;
+  const std::uint32_t new_map = (~old_map) & kDataPagesMask;
+  const Status st = commit_header(new_map, keys, min_generation);
+  if (st != Status::kOk) return st;
+  // Scrub the replaced vault's pages (they are the new staging copies).
+  for (std::uint32_t p = 1; p < kPagesPerBank; ++p) {
+    (void)flash_.erase_page(data_page_index(p, ((old_map >> (p - 1U)) & 1U) != 0U));
+  }
+  return Status::kOk;
+}
+
+void VaultStore::discard_staging() noexcept {
+  for (std::uint32_t p = 1; p < kPagesPerBank; ++p) {
+    const std::uint32_t page = staging_page(p);
+    if (!page_blank(page)) (void)flash_.erase_page(page);
+  }
 }
 
 }  // namespace knd::vault

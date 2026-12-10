@@ -18,6 +18,7 @@ endif()
 
 add_subdirectory(vault)
 add_subdirectory(dock)
+add_subdirectory(comms)
 
 if(KND_BUILD_HOST_TESTS)
   enable_testing()

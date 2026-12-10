@@ -27,7 +27,13 @@ ctest --test-dir firmware/build --output-on-failure
 | `comms_link` | 1-way UART frames to the nRF52840, 250 ms / 15 ms pacing, PA9 sequencing, US HID keymap, passkeys |
 | `ir_link` | 940 nm frame codec + parser, backup fingerprint, Backup Export stream, check-in verify |
 | `backup_image` | `vault.enc` image (header + live pages + file MAC) and Restore-side verification |
-| `dead_man` | Dead-man policy and the device config record (pages 62..63, sealed `K_DOCK`) |
+| `dead_man` | Dead-man policy and the device config record (pages 62..63, sealed `K_DOCK`, `key_id`) |
+| `dock_link` | Key side of check-in (keeps the one verifying reply of up to 2) and pairing (`PAIR_OFFER` + check-in until the Dock confirms, then one config write; one Dock per Key) |
+| `bip39` | 24-word Backup Key (BIP-39 English list, checksum) and the 3-button letter-wheel word entry |
+| `restore_receiver` | Key side of Restore: receives `vault.enc` into the non-live page copies, ACK/NACK, waits for the Dock's `IR_RESTORE_KEY` (or the words typed on the Key), verifies the file MAC from flash, then one commit with the new PIN |
+| `ui/screen` | What the 64×128 portrait OLED shows (title + 12 lines of 10 characters), 5×7 font, SSD1306 page layout |
+| `ui/input` | Button decoder (short, long 600 ms, Up+Down = Back), press-sequence PIN entry, binary-split text picker, password generator (rejection sampling), weekly recents counter |
+| `app` | The Key's screens and flows: setup, lock, home, entries, new password, settings, Dock menu, Soft Lock, Restore, timers |
 | `board_rev_a` | U1 pin map from `docs/pin_connections_netlist.md` §A3 and the safe power-on pin state |
 | `hal.hpp` | Interfaces the core uses: GPIO, flash, TRNG, clock, UART TX, battery ADC, secure element |
 
@@ -45,6 +51,18 @@ ctest --test-dir firmware/build --output-on-failure
 - **PA6 ≥ 1050 mV:** every flash write path (vault, strike log, config) checks
   the battery first and refuses with `kLowBattery`.
 
+## Screen simulator
+
+`tests/sim_app.hpp` runs the whole Key (`App` on simulated flash, RTC, IR and
+Comms UART) from scripted button presses. With `KND_SCREENS=<dir>` set, the
+app tests save each snapped screen as a PNG (4x scale):
+
+```bash
+mkdir -p /tmp/screens && KND_SCREENS=/tmp/screens firmware/build/vault/vault_test_app
+```
+
+`docs/ui_screens/key_screens_v0.png` is a sheet of these screens.
+
 ## Power-loss testing
 
 `tests/sim_hal.hpp` emulates STM32L4 flash rules (erase = 2 KB page, program =
@@ -59,7 +77,7 @@ fewer strikes than before.
 - Clock tree, startup code and linker script; ADC1 for PA6; I2C1 drivers for
   SSD1306, RV-3028-C7 (trickle charger) and ATECC608B; STOP2; RDP option bytes.
 - ECC double-error NMI handling for torn flash writes (see `Flash::read`).
-- OLED UI, 3-button navigation and PIN entry UX.
-- Restore (writing a received image into the inactive bank) and the 24-word
-  BIP-39 encoding of the Backup Key.
+- SSD1306 / buttons / Hall / RTC drivers that feed `App` on the chip.
+- Editing a saved entry, battery icon, TOTP seed entry (see
+  `docs/key_firmware_plan.md`, "Phase A result").
 - Open questions are tracked in `docs/agent_handoff.md`.

@@ -25,7 +25,7 @@ namespace knd::vault {
 
 inline constexpr std::size_t kIrHeaderBytes = sizeof(knd::proto::IrHeader);  // 8
 inline constexpr std::size_t kIrMaxFrame = kIrHeaderBytes + knd::proto::kIrChunkBytes + 4U;
-inline constexpr std::uint16_t kIrSeqHello = 0xFFFFU;
+inline constexpr std::uint16_t kIrSeqHello = knd::proto::kIrSeqHello;
 
 struct IrFrame {
   knd::proto::IrFrameType type;

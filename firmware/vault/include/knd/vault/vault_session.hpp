@@ -86,6 +86,14 @@ class VaultSession {
   // sealed K_DOCK in the device config). Requires unlocked().
   [[nodiscard]] Status derive_subkey(const char* label, std::uint8_t out[32]) noexcept;
 
+  // Last step of a Restore: adopts the restored image's key block (salt,
+  // iterations and Backup-Key wrap kept), adds a PIN wrap for `pin` bound to
+  // THIS Key's secure element, and makes the staged pages live in one header
+  // commit. Clears the PIN strike counter and leaves the vault unlocked.
+  [[nodiscard]] Status finish_restore(const KeyBlock& image_keys, const std::uint8_t mvk[32],
+                                      std::uint32_t image_generation, const std::uint8_t* pin,
+                                      std::size_t pin_len) noexcept;
+
   // Unwraps an MVK from any key block with the Backup Key (Restore path).
   [[nodiscard]] static bool unwrap_backup(const KeyBlock& kb,
                                           const std::uint8_t backup_key[kBackupKeyBytes],

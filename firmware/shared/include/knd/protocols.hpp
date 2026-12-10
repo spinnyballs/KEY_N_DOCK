@@ -58,7 +58,14 @@ enum class IrFrameType : std::uint8_t {
   kNack         = 0x05U,
   kCheckinReq   = 0x10U,
   kCheckinResp  = 0x11U,
+  kPairOffer    = 0x20U,  // key_id[8] + k_dock[32]; protocols.md §3.1a
+  kRestoreKey   = 0x21U,  // DRAFT: backup_key[32], SEQ = kIrSeqRestoreKey; protocols.md §3.2
 };
+
+// Message layout V0 (protocols.md §3.1a).
+inline constexpr std::uint16_t kIrSeqHello      = 0xFFFFU;
+inline constexpr std::uint16_t kIrSeqRestoreKey = 0xFFFEU;
+inline constexpr std::size_t kIrKeyIdBytes      = 8U;
 
 #pragma pack(push, 1)
 struct IrHeader {
