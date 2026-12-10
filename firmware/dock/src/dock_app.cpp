@@ -565,7 +565,7 @@ void DockApp::tick(std::uint32_t now_ms) noexcept {
     sender_.tick(now_ms);
     if (sender_.state() == RestoreSender::State::kDone) {
       mode_ = Mode::kIdle;
-      d_.display.show("SENT - CHECK KEY", "RESTORED?");
+      show_fp("SENT", restore_sha_, "SAME CODE ON KEY?");
     } else if (sender_.state() == RestoreSender::State::kFailed) {
       mode_ = Mode::kIdle;
       d_.display.show("RESTORE FAILED", "TRY AGAIN");

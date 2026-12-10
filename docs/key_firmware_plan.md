@@ -42,7 +42,7 @@ Everything here is plain C++17 in the existing host test setup, and where it tal
 - Auto check-in when docked and unlocked. When docked while locked, show "Unlock to check in" (the `K_DOCK` seal needs the vault key).
 - Tests: interop with `DockApp` (pair, re-pair, 3rd Key, wrong Dock, Dock with 2 Keys), power cuts during the config write.
 
-### A3. Restore receiver and "set PIN after restore"
+### A3. Restore receiver and "set PIN after restore" — done 2026-12-10 (`restore_receiver`, `VaultStore` staging + `commit_restore`, tests `vault_test_restore`, `dock_test_interop`)
 This is the biggest piece. Design points:
 - **RAM:** the L431 has 64 KB SRAM and the image is 63,712 B, so the current `verify_image()` (whole image in RAM) can't be used on the chip. Rework it to read the staged image from flash in pieces: SHA-256 is checked while receiving, and the file HMAC is computed from flash once the Backup Key arrives (this also covers the "read back and verify" step).
 - **Where it goes while unverified:** the non-live copy of each data page. The store already erases superseded copies after every commit, so these 31 pages are free. The live vault stays untouched until the final commit, which matches "keep unfinished data in flash, overwrite only after the user confirms". Receive buffers one 2 KB page (32 chunks) in RAM, then erase + program + read back. Page erase (~25 ms) fits inside the Dock's 150 ms ACK timeout.
@@ -53,13 +53,13 @@ This is the biggest piece. Design points:
 - Interrupted transfer: no resume on the Key side, it restarts from HELLO (the Dock re-sends everything anyway). Lifting the Key leaves the live vault as it was.
 - Tests: interop with the Dock's `RestoreSender` (clean, lossy, NACK, lifted, wrong words, wrong file), power cut at every flash operation of receive and commit, restoring onto a blank Key and onto a Key with a different vault.
 
-### A4. 24-word Backup Key (BIP-39) and provisioning
+### A4. 24-word Backup Key (BIP-39) and provisioning — done 2026-12-10 (`bip39`, Dock word entry, provisioning screens in `app`)
 - BIP-39 English list (2048 words, ~13 KB of flash, packed). 24 words = 256-bit key + 8-bit checksum, so a typo is caught before any crypto runs.
 - Word entry is mainly on the Dock (D4). The Key keeps a fallback with 3 buttons: a letter wheel (Up/Down scroll, Enter picks), and after 2–3 letters it lists the matching words; the first 4 letters are unique in BIP-39, so no word needs more than 4. The Key also needs this for the Soft Lock override (D6), which has no Dock.
 - Provisioning: set PIN > show the 24 words once (4 screens of 6) > ask for 3 random words back > provision.
 - Tests: BIP-39 official vectors, checksum rejection.
 
-### A5. App core and UI (host simulator)
+### A5. App core and UI (host simulator) — done 2026-12-10 (`app`, `ui/screen`, `ui/input`, tests `vault_test_app`, `dock_test_key_app`, screens in `docs/ui_screens/`)
 - A UI state machine that draws into a 128×64 1-bit framebuffer and takes button events (short, long, Up+Down = Back). No display driver needed to test it.
 - **Host simulator:** a small test tool that runs scripted button presses and saves each screen as a PNG, so Roshan can review the UX before boards arrive.
 - Screens: lock/PIN entry, recents + favourites Top 5, A–M / N–Z jump, entry view (Type password, Type user+Tab+pass, Show TOTP), new password (recipes 20 full / 16 alnum / passphrase / PIN, username preset, label, Inject / Inject again / Regenerate / Save), edit/delete, Settings (PIN change, keyboard layout, BLE host slots and pairing passkey, USB mode), Dock menu (Check-in / Backup / Restore / Pair), dead-man warning banner, Soft Lock screen, low battery.
@@ -69,11 +69,23 @@ This is the biggest piece. Design points:
 - Keyboard layouts: table-driven, US first.
 - Lock and sleep policy as testable timers (display off, auto-lock, Comms off).
 
-### A6. nRF52840 Comms core (portable part of #9)
+### A6. nRF52840 Comms core (portable part of #9) — done 2026-12-10 (`firmware/comms/`, test `comms_test_core`; Zephyr app drafted, not built)
 - New `firmware/comms/`: the 1-way UART frame parser (512 B ring, CRC-16, resync) and the command dispatcher (`PING`, `MODE_BLE`, `MODE_USB`, `PAIR`, `TYPE_HID`, `WIPE_BONDS`) written in plain C against a tiny interface (`ble_*`, `usb_*`, `led_*`), so it builds on the host.
 - Rules in the dispatcher: `TYPE_HID` only when USB is enumerated or the BLE link is LESC L4 encrypted, payload zeroed right after use, no logging of keystrokes.
 - Interop test: the Vault's real `CommsLink` encoder into the Comms parser, plus random-byte fuzz tests (g++ ASan works in the cloud container).
 - The Zephyr glue (BLE HID service, `bt_passkey_set`, USB HID, settings wipe) is written here too but can only be built in Phase B.
+
+### Phase A result (2026-12-10)
+
+All of A1–A6 is in the repo and host-tested: 17 test suites pass with gcc + ASan/UBSan and with clang. What came out of it:
+
+- **Key app** (`firmware/vault/src/app.cpp`): first-boot setup (PIN type and length, PIN twice, 24 words on 4 pages, 3-word quiz), PIN lock screen with tries left, Top 5 home (favourites, then most used), A–M / N–Z lists, entry view (type password, user + password, 2FA code, favourite, delete), new password (4 recipes, username preset, name on the split picker, inject / inject again / regenerate / save), settings (new PIN, output BLE 1–4 / USB, BLE pairing passkey, wipe all), Dock menu (check-in, backup, restore, pair), Soft Lock screen, 24-word override, Restore screens, D11 timers.
+- **Screen simulator:** `tests/sim_app.hpp` renders each screen to PNG when `KND_SCREENS=<dir>` is set. A sheet of the current screens is in `docs/ui_screens/key_screens_v0.png`.
+- **Whole-system test** `dock_test_key_app`: the Key app driven by button presses against the Dock core over the simulated IR link (pair, check-in, backup, Soft Lock lifted by check-in, restore to blank Keys with words on the Dock and on the Key).
+- **Comms core** (`firmware/comms/`): C11 parser + dispatcher, fed by the Vault's real `CommsLink` in the tests, fuzzed with 200k random rounds. Zephyr BLE/USB HID glue and devicetree overlay are drafted for Phase B.
+- Small choices made along the way are listed for review in `docs/agent_handoff.md` (2026-12-10 · Claude · Key app and Comms core).
+
+Not done in Phase A (small, can follow): editing an entry's name or password after saving (only favourite / delete today), a battery level icon (low battery shows as "LOW BATT" when a write is refused), a keyboard-layout setting (US only per D10), adding TOTP seeds on the Key (needs a way to enter a base32 seed; the Dock/USB is the likely route).
 
 ---
 

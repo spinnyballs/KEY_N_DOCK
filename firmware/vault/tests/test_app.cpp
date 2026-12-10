@@ -1,0 +1,609 @@
+// Key UI building blocks (buttons, PIN, text picker, generator, recents,
+// renderer) and the App state machine driven by simulated button presses.
+// Set KND_SCREENS=<dir> to save every snapped screen as a PNG.
+#include <cstring>
+#include <string>
+#include <vector>
+
+#include "check.hpp"
+#include "knd/vault/bip39.hpp"
+#include "sim_app.hpp"
+
+using namespace knd::vault;
+using knd::ui::Btn;
+using View = App::View;
+namespace bip39 = knd::bip39;
+namespace ui = knd::ui;
+
+namespace {
+
+// ------------------------------------------------------------------ parts
+
+void buttons() {
+  ui::ButtonDecoder d;
+  Btn out[2];
+  std::uint32_t t = 0;
+  // Short press: fires on release.
+  CHECK_EQ(d.update(true, false, false, t, out), 0U);
+  t += 100;
+  CHECK_EQ(d.update(false, false, false, t, out), 1U);
+  CHECK(out[0] == Btn::kUp);
+  // Bounce shorter than the debounce time: nothing.
+  CHECK_EQ(d.update(false, true, false, t, out), 0U);
+  CHECK_EQ(d.update(false, false, false, t + 5, out), 0U);
+  // Long press: fires once while held, nothing on release.
+  t += 1000;
+  CHECK_EQ(d.update(false, false, true, t, out), 0U);
+  CHECK_EQ(d.update(false, false, true, t + 599, out), 0U);
+  CHECK_EQ(d.update(false, false, true, t + 600, out), 1U);
+  CHECK(out[0] == Btn::kEnterLong);
+  CHECK_EQ(d.update(false, false, true, t + 2000, out), 0U);
+  CHECK_EQ(d.update(false, false, false, t + 2100, out), 0U);
+  // Chord Up+Down = Back once; the single presses are dropped, no long press.
+  t += 5000;
+  CHECK_EQ(d.update(true, false, false, t, out), 0U);
+  CHECK_EQ(d.update(true, true, false, t + 40, out), 1U);
+  CHECK(out[0] == Btn::kBack);
+  CHECK_EQ(d.update(true, true, false, t + 1500, out), 0U);
+  CHECK_EQ(d.update(false, true, false, t + 1600, out), 0U);
+  CHECK_EQ(d.update(false, false, false, t + 1700, out), 0U);
+  // And it works again afterwards.
+  CHECK_EQ(d.update(false, true, false, t + 2000, out), 0U);
+  CHECK_EQ(d.update(false, false, false, t + 2100, out), 1U);
+  CHECK(out[0] == Btn::kDown);
+}
+
+void pin_entry() {
+  ui::PinEntry p;
+  p.start(8, true);
+  const Btn seq[] = {Btn::kUp, Btn::kUpLong, Btn::kDown, Btn::kDownLong, Btn::kEnter, Btn::kEnterLong, Btn::kUp};
+  for (Btn b : seq) CHECK(!p.press(b));
+  CHECK_EQ(p.typed(), 7U);
+  CHECK(p.press(Btn::kDown));
+  CHECK_MEM(p.buffer(), "UuDdEeUD", 8);
+  // Back clears without submitting.
+  p.start(8, true);
+  CHECK(!p.press(Btn::kUp));
+  CHECK(!p.press(Btn::kBack));
+  CHECK_EQ(p.typed(), 0U);
+  // Long press off: long presses are ignored, not turned into short ones.
+  p.start(10, false);
+  CHECK(!p.press(Btn::kUpLong));
+  CHECK_EQ(p.typed(), 0U);
+  for (int i = 0; i < 9; ++i) CHECK(!p.press(Btn::kEnter));
+  CHECK(p.press(Btn::kDown));
+  // Length is clamped to 8..10.
+  p.start(3, true);
+  CHECK_EQ(p.length(), 8U);
+  p.start(30, true);
+  CHECK_EQ(p.length(), 10U);
+}
+
+// Presses for SplitPicker to add character `c`.
+std::string split_presses(char c) {
+  const char* cs = ui::SplitPicker::kCharset;
+  const std::size_t idx = static_cast<std::size_t>(std::strchr(cs, c) - cs);
+  std::size_t lo = 0, hi = std::strlen(cs);
+  std::string s;
+  while (hi - lo > 1U) {
+    const std::size_t mid = lo + (hi - lo + 1U) / 2U;
+    if (idx < mid) { s += 'U'; hi = mid; } else { s += 'D'; lo = mid; }
+  }
+  return s;
+}
+
+void split_picker() {
+  ui::SplitPicker p;
+  p.start();
+  CHECK(!p.press(Btn::kEnter));  // empty: Enter does nothing
+  std::size_t max_presses = 0;
+  for (const char* c = ui::SplitPicker::kCharset; *c; ++c) {
+    max_presses = std::max(max_presses, split_presses(*c).size());
+  }
+  CHECK(max_presses <= 6U);  // 41 characters: at most 6 halvings each
+  for (char c : std::string("GIT HUB")) {
+    for (char b : split_presses(c)) CHECK(!p.press(b == 'U' ? Btn::kUp : Btn::kDown));
+  }
+  CHECK(std::strcmp(p.text(), "GIT HUB") == 0);
+  // Back mid-choice restarts the character; Back at the start deletes one.
+  CHECK(!p.press(Btn::kUp));
+  CHECK(!p.press(Btn::kBack));
+  CHECK(std::strcmp(p.text(), "GIT HUB") == 0);
+  CHECK(!p.press(Btn::kBack));
+  CHECK(std::strcmp(p.text(), "GIT HU") == 0);
+  CHECK(p.press(Btn::kEnter));
+  // Length cap.
+  p.start();
+  for (int i = 0; i < 20; ++i) {
+    for (char b : split_presses('A')) (void)p.press(b == 'U' ? Btn::kUp : Btn::kDown);
+  }
+  CHECK_EQ(std::strlen(p.text()), ui::SplitPicker::kMaxLen);
+}
+
+void generator() {
+  sim::SimTrng trng;
+  char pw[28];
+  // Charset and length of every recipe, over many draws; rough uniformity.
+  int counts[128] = {};
+  for (int n = 0; n < 2000; ++n) {
+    CHECK(ui::generate_password(ui::Recipe::kFull20, trng, pw));
+    CHECK_EQ(std::strlen(pw), 20U);
+    for (int i = 0; i < 20; ++i) {
+      CHECK(pw[i] >= '!' && pw[i] <= '~');
+      ++counts[static_cast<int>(pw[i])];
+    }
+  }
+  int lo = 1 << 30, hi = 0;
+  for (int c = '!'; c <= '~'; ++c) {
+    lo = std::min(lo, counts[c]);
+    hi = std::max(hi, counts[c]);
+  }
+  // 40000 draws over 94 symbols: ~425 each. A modulo bias would show here.
+  CHECK(lo > 340 && hi < 520);
+
+  CHECK(ui::generate_password(ui::Recipe::kAlnum16, trng, pw));
+  CHECK_EQ(std::strlen(pw), 16U);
+  for (int i = 0; i < 16; ++i) CHECK(std::isalnum(static_cast<unsigned char>(pw[i])) != 0);
+
+  CHECK(ui::generate_password(ui::Recipe::kPassphrase, trng, pw));
+  CHECK(std::strlen(pw) >= 19U && std::strlen(pw) <= 24U);
+  int dashes = 0;
+  for (std::size_t i = 0; pw[i]; ++i) dashes += pw[i] == '-';
+  CHECK_EQ(dashes, 4);
+  CHECK(pw[0] >= 'A' && pw[0] <= 'Z');
+
+  CHECK(ui::generate_password(ui::Recipe::kPin6, trng, pw));
+  CHECK_EQ(std::strlen(pw), 6U);
+  for (int i = 0; i < 6; ++i) CHECK(pw[i] >= '0' && pw[i] <= '9');
+
+  trng.fail = true;
+  CHECK(!ui::generate_password(ui::Recipe::kFull20, trng, pw));
+  for (char c : pw) CHECK_EQ(c, '\0');  // nothing half-made is left behind
+}
+
+void renderer() {
+  ui::Screen s;
+  s.set_title("TITLE IS TOO LONG");
+  CHECK(std::strcmp(s.title, "TITLE IS T") == 0);
+  for (int i = 0; i < 14; ++i) s.addf("LINE %d", i);
+  CHECK_EQ(s.n_lines, ui::kLines);
+  CHECK(s.contains("LINE 11") && !s.contains("LINE 12"));
+  s.cursor = 0;
+  ui::Framebuffer fb;
+  ui::render(s, fb);
+  // Title row has pixels, the divider is a full line, the cursor row is inverted.
+  bool title_px = false;
+  for (std::size_t x = 0; x < ui::kWidth; ++x) {
+    for (std::size_t y = 1; y < 9; ++y) title_px = title_px || fb.get(x, y);
+  }
+  CHECK(title_px);
+  for (std::size_t x = 0; x < ui::kWidth; ++x) CHECK(fb.get(x, 10));
+  CHECK(fb.get(0, 13));  // inverted background at the left margin
+  CHECK(!fb.get(0, 13 + 9));
+  // Portrait mapping: logical (0, 0) is panel row 63, column 0.
+  fb.clear();
+  fb.set(0, 0, true);
+  CHECK_EQ(fb.panel()[7 * 128 + 0], 0x80);
+  fb.set(63, 127, true);
+  CHECK_EQ(fb.panel()[0 * 128 + 127], 0x01);
+}
+
+// ------------------------------------------------------------------ App
+
+constexpr const char* kPin = "UuDdEUDE";  // 8 presses, long press on
+constexpr const char* kWrongPin = "UUUUUUUU";
+
+std::string lower(const char* s) {
+  std::string o;
+  for (; *s; ++s) o += static_cast<char>(*s >= 'A' && *s <= 'Z' ? *s - 'A' + 'a' : *s);
+  return o;
+}
+
+// Fresh Key -> NEW VAULT -> PIN -> 24 words -> quiz -> home. Returns the words.
+std::vector<std::string> setup_key(sim::KeyRig& k, const char* pin = kPin, bool snap = false) {
+  std::vector<std::string> words;
+  CHECK(k.view() == View::kSetupMenu);
+  if (snap) k.snap("setup_menu");
+  CHECK(k.pick("NEW VAULT"));
+  CHECK(k.view() == View::kSetupPinMode);
+  CHECK(k.pick("6 SYMBOLS"));
+  CHECK(k.view() == View::kPinLen);
+  if (snap) k.snap("pin_length");
+  CHECK(k.pick("8 PRESSES"));
+  CHECK(k.view() == View::kSetupPin);
+  k.presses("UuDd");
+  if (snap) k.snap("new_pin");
+  k.presses(pin + 4);
+  CHECK(k.view() == View::kSetupPinConfirm);
+  k.presses(pin);
+  CHECK(k.view() == View::kSetupWords);
+  for (int page = 0; page < 4; ++page) {
+    if (snap && page == 0) k.snap("setup_words");
+    for (int i = 0; i < 6; ++i) {
+      const char* l = k.scr().lines[i];
+      const char* w = l + 2;
+      if (*w == ' ') ++w;
+      words.push_back(lower(w));
+    }
+    k.press(Btn::kEnter);
+  }
+  CHECK_EQ(words.size(), 24U);
+  for (int q = 0; q < 3; ++q) {
+    CHECK(k.view() == View::kSetupQuiz);
+    if (snap && q == 0) k.snap("quiz");
+    unsigned pos = 0;
+    CHECK(std::sscanf(k.scr().title, "WORD %u?", &pos) == 1);
+    std::string up = words[pos - 1];
+    for (auto& c : up) c = static_cast<char>(c - 'a' + 'A');
+    CHECK(k.pick(up.c_str()));
+  }
+  CHECK(k.view() == View::kMessage);
+  CHECK(k.shows("READY"));
+  k.press(Btn::kEnter);
+  CHECK(k.view() == View::kHome);
+  CHECK(k.session.unlocked());
+  return words;
+}
+
+// Types the 24 words through the app with a mirrored WordEntry (Down = next
+// letter / word, Enter = select), like a user would.
+void type_words_on_key(sim::KeyRig& k, const std::vector<std::string>& words) {
+  bip39::WordEntry we;
+  for (const auto& target : words) {
+    std::size_t i = 0;
+    while (we.mode() == bip39::WordEntry::Mode::kLetters) {
+      while (we.current_letter() != target[i]) { we.next(); k.press(Btn::kDown, 100); }
+      we.select();
+      k.press(Btn::kEnter, 100);
+      ++i;
+    }
+    char w[9];
+    for (int guard = 0; guard < 64; ++guard) {
+      bip39::word(static_cast<std::uint16_t>(we.list_first() + we.list_pos()), w);
+      if (target == w) break;
+      we.next();
+      k.press(Btn::kDown, 100);
+    }
+    we.select();
+    k.press(Btn::kEnter, 100);
+  }
+}
+
+void unlock(sim::KeyRig& k, const char* pin = kPin) {
+  CHECK(k.view() == View::kLocked);
+  k.presses(pin);
+}
+
+// Adds an entry: + NEW -> recipe -> username -> name on the split picker -> SAVE.
+void add_entry(sim::KeyRig& k, const char* recipe, const char* user, const char* name, bool snap = false) {
+  CHECK(k.view() == View::kHome);
+  CHECK(k.pick("+ NEW"));
+  CHECK(k.pick(recipe));
+  CHECK(k.view() == View::kNewUser);
+  CHECK(k.pick(user));
+  CHECK(k.view() == View::kNewLabel);
+  for (const char* c = name; *c; ++c) {
+    for (char b : split_presses(*c)) k.press(b == 'U' ? Btn::kUp : Btn::kDown);
+    if (snap && c == name) k.snap("new_name");
+  }
+  k.press(Btn::kEnter);
+  CHECK(k.view() == View::kNewPreview);
+  if (snap) k.snap("new_preview");
+  CHECK(k.pick("SAVE"));
+  CHECK(k.shows("SAVED"));
+  k.press(Btn::kEnter);
+  CHECK(k.view() == View::kHome);
+}
+
+void app_setup_and_entries() {
+  sim::KeyRig k(1);
+  const auto words = setup_key(k, kPin, true);
+  k.snap("home_empty");
+  CHECK_EQ(k.config.data().pin_len, 8U);
+  CHECK((k.config.data().ui_flags & 1U) == 0U);
+  CHECK(k.config.has_key_id());
+  // Setup with a valid clock starts the dead-man timer.
+  CHECK_EQ(k.config.data().last_checkin_utc, k.rtc.utc);
+  // The words decode to the vault's Backup Key.
+  std::uint16_t idx[24];
+  for (int i = 0; i < 24; ++i) idx[i] = static_cast<std::uint16_t>(bip39::find(words[i].c_str()));
+  std::uint8_t key[32];
+  CHECK(bip39::words_to_key(idx, key));
+  k.session.lock();
+  CHECK(k.session.unlock_with_backup_key(key) == Status::kOk);
+
+  add_entry(k, "16 ALNUM", "NO USER", "GITHUB", true);
+  add_entry(k, "PHRASE", "me@exampl", "BANK");
+  add_entry(k, "20 FULL", "NO USER", "ZOO");
+  CHECK_EQ(k.a().index_size(), 3U);
+  k.snap("home");
+  CHECK(k.shows(" GITHUB") && k.shows(" BANK") && k.shows(" ZOO"));
+
+  // Type a password: Comms powers up, frames go out, then it powers off 60 s later.
+  CHECK(k.pick("GITHUB"));
+  CHECK(k.view() == View::kEntry);
+  k.snap("entry");
+  const std::size_t before = k.uart.bytes.size();
+  CHECK(k.pick("TYPE PASS"));
+  CHECK(k.comms.powered());
+  CHECK(k.uart.bytes.size() > before + 16U);
+  CHECK_EQ(k.gpio.invariant2_violations, 0);
+  CHECK_EQ(k.uart.bytes_without_af, 0);
+  k.advance(59000, 1000);
+  CHECK(k.comms.powered());
+  k.advance(2000, 1000);
+  CHECK(!k.comms.powered());
+  CHECK_EQ(k.gpio.invariant2_violations, 0);
+  // Display went off at 30 s; the next press only wakes it.
+  CHECK(!k.a().display_on());
+  k.press(Btn::kDown);
+  CHECK(k.a().display_on());
+  CHECK(k.view() == View::kEntry);
+
+  // Favourite: moves to the top of home.
+  CHECK(k.pick("FAVORITE"));
+  CHECK(k.view() == View::kEntry);
+  k.press(Btn::kBack);
+  CHECK(k.view() == View::kHome);
+  CHECK(std::strcmp(k.scr().lines[0], "*GITHUB") == 0);
+
+  // Browse halves.
+  CHECK(k.pick("[N-Z]"));
+  CHECK(k.view() == View::kBrowse);
+  CHECK(k.shows("ZOO") && !k.shows("BANK"));
+  k.press(Btn::kBack);
+  CHECK(k.pick("[A-M]"));
+  CHECK(k.shows("BANK") && k.shows("GITHUB") && !k.shows("ZOO"));
+  k.press(Btn::kBack);
+
+  // Delete with confirmation.
+  CHECK(k.pick("ZOO"));
+  CHECK(k.pick("DELETE"));
+  CHECK(k.view() == View::kConfirm);
+  CHECK(k.pick("NO"));
+  CHECK(k.view() == View::kEntry);
+  CHECK(k.pick("DELETE"));
+  CHECK(k.pick("YES"));
+  CHECK(k.shows("DELETED"));
+  k.press(Btn::kEnter);
+  CHECK_EQ(k.a().index_size(), 2U);
+
+  // Auto-lock after 2 minutes idle; RAM index wiped.
+  k.advance(App::kAutoLockMs + 1000, 1000);
+  CHECK(k.view() == View::kLocked);
+  CHECK(!k.session.unlocked());
+  CHECK_EQ(k.a().index_size(), 0U);
+  k.press(Btn::kUp);  // wake
+  k.snap("locked");
+  unlock(k);
+  CHECK(k.view() == View::kHome);
+  CHECK_EQ(k.a().index_size(), 2U);
+
+  // Long-press Enter locks at once.
+  k.press(Btn::kEnterLong);
+  CHECK(k.view() == View::kLocked && !k.session.unlocked());
+
+  // Survives a power cycle.
+  k.boot();
+  CHECK(k.view() == View::kLocked);
+  unlock(k);
+  CHECK(k.view() == View::kHome);
+  CHECK_EQ(k.a().index_size(), 2U);
+}
+
+void app_usage_weekly() {
+  sim::KeyRig k(2);
+  (void)setup_key(k);
+  add_entry(k, "PIN 6", "NO USER", "A");
+  add_entry(k, "PIN 6", "NO USER", "B");
+  // Use B three times: it rises above A on home without any flash write.
+  for (int i = 0; i < 3; ++i) {
+    CHECK(k.pick(" B"));
+    CHECK(k.pick("TYPE PASS"));
+    k.press(Btn::kBack);
+  }
+  CHECK(std::strcmp(k.scr().lines[0], " B") == 0);
+  EntryPlaintext e{};
+  CHECK(k.session.read_entry(1, e) == Status::kOk);
+  CHECK_EQ(e.usage_count, 0U);  // not saved yet (D1)
+  // Lock before a week: still not saved.
+  k.press(Btn::kEnterLong);
+  unlock(k);
+  CHECK(k.session.read_entry(1, e) == Status::kOk);
+  CHECK_EQ(e.usage_count, 0U);
+  // Note: RAM counts are lost on unlock in this build (reset); a week later
+  // the counts saved at lock time are what persists.
+  for (int i = 0; i < 2; ++i) {
+    CHECK(k.pick(" B"));
+    CHECK(k.pick("TYPE PASS"));
+    k.press(Btn::kBack);
+  }
+  k.rtc.utc += 8U * 86400U;
+  k.press(Btn::kEnterLong);  // lock: a week has passed, counts are written
+  CHECK(k.session.unlock(reinterpret_cast<const std::uint8_t*>("UuDdEUDE"), 8) == Status::kOk);
+  CHECK(k.session.read_entry(1, e) == Status::kOk);
+  CHECK_EQ(e.usage_count, 2U);
+}
+
+void app_wrong_pins_wipe() {
+  sim::KeyRig k(3);
+  (void)setup_key(k);
+  add_entry(k, "PIN 6", "NO USER", "X");
+  k.press(Btn::kEnterLong);
+  k.presses(kWrongPin);
+  CHECK(k.shows("WRONG PIN") && k.shows("9 LEFT"));
+  k.snap("wrong_pin");
+  k.press(Btn::kEnter);
+  // Back clears a half-typed PIN without costing a try.
+  k.presses("UUU");
+  k.press(Btn::kBack);
+  CHECK(k.view() == View::kLocked);
+  CHECK_EQ(k.session.attempts_left(), 9U);
+  // A power cut doesn't reset the count.
+  k.boot();
+  CHECK_EQ(k.session.attempts_left(), 9U);
+  for (int i = 0; i < 8; ++i) {
+    k.presses(kWrongPin);
+    k.press(Btn::kEnter);
+  }
+  CHECK_EQ(k.session.attempts_left(), 1U);
+  k.presses(kWrongPin);
+  CHECK(k.shows("WIPED"));
+  k.press(Btn::kEnter);
+  CHECK(k.view() == View::kSetupMenu);
+  CHECK(!k.store.provisioned());
+  // Comms bonds were wiped too (Comms powered for it, then off again).
+  CHECK(!k.comms.powered());
+  CHECK_EQ(k.gpio.invariant2_violations, 0);
+}
+
+void app_change_pin_and_settings() {
+  sim::KeyRig k(4);
+  (void)setup_key(k);
+  CHECK(k.pick("SETTINGS"));
+  k.snap("settings");
+  // Output cycles BLE1..4, USB.
+  CHECK(k.pick("OUT: BLE1"));
+  CHECK(k.shows("OUT: BLE2"));
+  CHECK_EQ(k.config.data().output, 1U);
+  // New PIN with long press off: 10 presses only.
+  CHECK(k.pick("NEW PIN"));
+  CHECK(k.pick("3 SYMBOLS"));
+  CHECK(!k.shows("8 PRESSES"));
+  CHECK(k.pick("10 PRESSES"));
+  CHECK(k.view() == View::kNewPin);
+  k.presses("UDEUDEUDEU");
+  CHECK(k.view() == View::kNewPinConfirm);
+  k.presses("UDEUDEUDED");  // mismatch
+  CHECK(k.shows("NO MATCH"));
+  k.press(Btn::kEnter);
+  CHECK(k.view() == View::kNewPin);
+  k.presses("UDEUDEUDEU");
+  k.presses("UuDEUDEUDEU");  // the long press is ignored when switched off
+  CHECK(k.shows("PIN SAVED"));
+  k.press(Btn::kEnter);
+  CHECK_EQ(k.config.data().pin_len, 10U);
+  CHECK((k.config.data().ui_flags & 1U) == 1U);
+  k.press(Btn::kEnterLong);
+  k.presses(kPin);  // old PIN: 8 presses don't even submit (length is 10)
+  CHECK(k.view() == View::kLocked);
+  k.press(Btn::kBack);
+  k.presses("UDEUDEUDEU");
+  CHECK(k.view() == View::kHome);
+
+  // BLE host pairing shows a 6-digit passkey.
+  CHECK(k.pick("SETTINGS"));
+  CHECK(k.pick("PAIR HOST"));
+  CHECK(k.view() == View::kBlePair);
+  k.snap("ble_pair");
+  CHECK(k.comms.powered());
+  k.press(Btn::kEnter);
+  CHECK(k.view() == View::kSettings);
+  k.advance(3 * App::kCommsOffMs + 1000, 1000);
+  CHECK(!k.comms.powered());
+
+  // Wipe all from settings.
+  CHECK(k.view() == View::kLocked);  // 3 min idle also auto-locked
+  k.press(Btn::kUp);                  // wakes the display only
+  k.presses("UDEUDEUDEU");
+  CHECK(k.pick("SETTINGS"));
+  CHECK(k.pick("WIPE ALL"));
+  CHECK(k.pick("YES"));
+  CHECK(k.shows("WIPED"));
+  CHECK(!k.store.provisioned());
+}
+
+void app_soft_lock_words() {
+  sim::KeyRig k(5);
+  const auto words = setup_key(k);
+  add_entry(k, "PIN 6", "NO USER", "MAIL");
+  k.press(Btn::kEnterLong);
+  // 31 days without a check-in: Soft Lock after the PIN.
+  k.rtc.utc += 31U * 86400U;
+  unlock(k);
+  CHECK(k.view() == View::kSoftLock);
+  CHECK(k.a().soft_locked());
+  CHECK_EQ(k.a().index_size(), 0U);
+  k.snap("soft_lock");
+  // Not docked: check-in can't run, and the vault stays closed.
+  CHECK(k.pick("CHECK-IN"));
+  CHECK(k.shows("NOT DOCKED"));
+  k.press(Btn::kEnter);
+  CHECK(k.view() == View::kSoftLock);
+  CHECK(k.shows("PAIR DOCK"));  // never paired
+  // The 24 words lift it and restart the timer (D6).
+  CHECK(k.pick("24 WORDS"));
+  CHECK(k.view() == View::kOverrideWords);
+  k.snap("words_entry");
+  type_words_on_key(k, words);
+  CHECK(k.view() == View::kHome);
+  CHECK(!k.a().soft_locked());
+  CHECK_EQ(k.a().index_size(), 1U);
+  CHECK_EQ(k.config.data().last_checkin_utc, k.rtc.utc);
+  // 61 days: Hard Wipe on the next unlock.
+  k.press(Btn::kEnterLong);
+  k.rtc.utc += 61U * 86400U;
+  unlock(k);
+  CHECK(k.shows("WIPED"));
+  CHECK(!k.store.provisioned());
+}
+
+void app_words_from_lock_menu() {
+  sim::KeyRig k(6);
+  const auto words = setup_key(k);
+  k.press(Btn::kEnterLong);
+  // Forgot the PIN: Back on the empty PIN screen opens the menu.
+  k.press(Btn::kBack);
+  CHECK(k.view() == View::kLockMenu);
+  CHECK(!k.shows("RESTORE"));  // only when docked
+  CHECK(k.pick("24 WORDS"));
+  // A wrong word: checksum fails, the last word is taken back to fix.
+  auto bad = words;
+  bad[23] = bad[23] == "zoo" ? "abandon" : "zoo";
+  type_words_on_key(k, bad);
+  CHECK(k.shows("TYPO?") || k.shows("WRONG"));
+}
+
+void screens_sample() {
+  // A few extra screens for the PNG gallery.
+  sim::KeyRig k(7);
+  k.rtc.valid = false;
+  (void)setup_key(k);
+  CHECK_EQ(k.config.data().last_checkin_utc, 0U);  // no clock: dead-man not started
+  add_entry(k, "PIN 6", "NO USER", "CODE");
+  k.press(Btn::kEnterLong);
+  unlock(k);
+  CHECK(k.view() == View::kSoftLock);  // never checked in, no clock
+  k.rtc.valid = true;
+  k.press(Btn::kEnterLong);
+  ui::Screen s;
+  s.set_title("GITHUB");
+  s.big = true;
+  s.add("492");
+  s.add("013");
+  s.add("");
+  s.add("ENT: TYPE");
+  s.progress = 60;
+  const char* dir = std::getenv("KND_SCREENS");
+  if (dir != nullptr && *dir != '\0') {
+    CHECK(sim::save_screen_png(s, (std::string(dir) + "/99_totp.png").c_str()));
+  }
+}
+
+}  // namespace
+
+int main() {
+  buttons();
+  pin_entry();
+  split_picker();
+  generator();
+  renderer();
+  app_setup_and_entries();
+  app_usage_weekly();
+  app_wrong_pins_wipe();
+  app_change_pin_and_settings();
+  app_soft_lock_words();
+  app_words_from_lock_menu();
+  screens_sample();
+  return check::finish("test_app");
+}

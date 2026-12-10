@@ -57,7 +57,7 @@ Physically unidirectional (`STM32 PA9` → `SN74LVC1G125` → `nRF52840 P0.08`).
 | `0x10` | `CMD_MODE_BLE` | `u8 host_slot (0..3)` | Start directed/bonded BLE HID advertising for `host_slot` (LESC Level 4 only). |
 | `0x11` | `CMD_MODE_USB` | *(empty)* | Enable USB HID keyboard endpoint (`USBD`). |
 | `0x12` | `CMD_PAIR` | `u8 host_slot`, `char passkey[6]` | Call `bt_passkey_set()` with Vault TRNG 6-digit passkey and advertise for LESC L4 bonding. |
-| `0x20` | `CMD_TYPE_HID` | `u8 count`, `struct { u8 mod; u8 key; } pairs[count]` | Inject keystroke press+release pairs **only if** USB is enumerated OR BLE link is actively LESC L4 encrypted. Zero payload buffer in RAM immediately after TX. |
+| `0x20` | `CMD_TYPE_HID` | `u8 count`, `struct { u8 mod; u8 key; } pairs[count]` | Inject keystroke press+release pairs **only if** USB is enumerated OR BLE link is actively LESC L4 encrypted. Keys that arrive before the chosen link is ready wait in RAM for at most `8 s`, then are wiped untyped; with no `MODE_*` received yet they are refused. Zero payload buffer in RAM immediately after TX. |
 | `0x30` | `CMD_WIPE_BONDS` | `u32 magic (0xDEAD_BEEF)` | Erase all BLE bonding keys from `nRF52840` settings flash immediately. |
 
 ---

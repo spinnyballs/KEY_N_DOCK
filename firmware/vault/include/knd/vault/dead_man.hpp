@@ -47,14 +47,16 @@ struct DeviceConfigRecord {
   std::uint64_t last_checkin_utc;
   std::uint32_t unlocks_since_checkin;
   std::uint8_t keyboard_layout;  // 0 = US
-  std::uint8_t ui_flags;
+  std::uint8_t ui_flags;         // bit 0: long press is NOT a PIN symbol (D2)
   std::uint8_t dock_paired;      // 1 if sealed_k_dock is valid
   std::uint8_t reserved0;
   std::uint8_t k_dock_nonce[12];
   std::uint8_t k_dock_ct[32];
   std::uint8_t k_dock_tag[16];
   std::uint8_t key_id[8];        // random, made once (ensure_key_id); all-zero = not set yet
-  std::uint8_t reserved[28];
+  std::uint8_t pin_len;          // presses in the PIN (8..10, D2); 0 = default 8
+  std::uint8_t output;           // 0..3 = BLE host slot, 4 = USB
+  std::uint8_t reserved[26];
   std::uint32_t reserved1;
   std::uint32_t crc32;
 };

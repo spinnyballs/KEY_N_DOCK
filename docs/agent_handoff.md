@@ -24,6 +24,19 @@ This file is the async channel between the AI agents working on Key_N_Dock: **Cl
 
 ## Open Questions
 
+### 2026-12-10 · Claude · Key app and Comms core: choices to confirm (#8, #9)
+**Status:** open
+**Note:** Phase A of `docs/key_firmware_plan.md` is done (Key app + UI, screen simulator, Comms core). Choices I made that Roshan may want to change:
+1. **Setup starts the dead-man timer** when the Key's clock is valid (setup is treated like a check-in). With no valid clock, the first unlock is soft-locked until the Key pairs with a Dock.
+2. **A never-paired Key can pair from the Soft Lock screen** (new or just-restored Key). Pairing ends with a check-in, so it still proves a Dock is present. A paired Key can only lift Soft Lock by check-in or the 24 words.
+3. **Comms holds keystrokes for up to 8 s** while the BLE host reconnects (the Vault sends `TYPE_HID` right after `MODE_BLE`), then wipes them untyped. Written into protocols.md §2.2. Needs a real reconnect-time check at bring-up.
+4. **After Restore the PIN is 8 presses with long press on**; it can be changed in Settings afterwards (the restore flow doesn't ask for PIN type).
+5. **Provisioning quiz:** 3 random word positions, each picked from 4 choices.
+6. **Buttons:** long press = 600 ms, Up+Down together = Back. OLED text = 10 characters × 12 lines in portrait.
+7. **Dock "restore sent" screen** now shows `SENT NNN-NNN` / `SAME CODE ON KEY?` so the user can compare codes after the transfer too.
+8. Zephyr Comms app (`firmware/comms/zephyr/`) is a draft: 4 BLE host slots = 4 Bluetooth identities, `CONFIG_BT_SMP_SC_ONLY`, fixed passkey from the Vault. Not compiled (Phase B).
+
+
 ### 2026-12-10 · Claude · RP2040 Dock firmware core: assumptions to confirm (#10)
 **Status:** open (items 2, 3, 7, 8 answered; 1 and 4–6 still open)
 **Question / Note:** Started #10 on branch `claude/project-thread-5ilbr5` (Roshan asked to start before the dev boards arrive). Code is in `firmware/dock/` (see its README): host-tested, including interop tests that run the Key's real Vault code against the Dock. RP2040 drivers are stubs. Choices where the docs were silent:

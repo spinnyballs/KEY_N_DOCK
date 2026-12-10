@@ -102,7 +102,7 @@ void restore_clean_and_lossy() {
     run(r, k, 1000000);
     CHECK(r.app->mode() == DockApp::Mode::kIdle);
     CHECK(r.app->restore().state() == RestoreSender::State::kDone);
-    CHECK(r.disp.l1 == "SENT - CHECK KEY");
+    CHECK(r.disp.l1.rfind("SENT ", 0) == 0 && r.disp.l2 == "SAME CODE ON KEY?");
     CHECK(k.file == e.img);
     CHECK_MEM(k.info.sha256, e.sha, 32);
     if (mode != 0) CHECK(r.app->restore().retries() > 0U);

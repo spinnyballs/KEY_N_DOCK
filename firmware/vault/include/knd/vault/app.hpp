@@ -1,0 +1,198 @@
+#pragma once
+// The Key's application: screens, button handling, and the glue between the
+// vault, the 1-way Comms link and the Dock (IR) sessions. Hardware-free: the
+// main loop feeds button levels, IR frames, the Hall (docked) state and the
+// time; the app fills a ui::Screen and calls the HAL/core classes it was given.
+//
+// Decisions it implements (docs/key_firmware_plan.md §6):
+//   D1 recents saved at most weekly (ui::UsageTracker)
+//   D2 PIN = blind press sequence, 8..10 presses, long press optional
+//   D4 Restore: receive -> compare code -> words (from the Dock, or typed here)
+//      -> "replace vault?" -> new PIN -> one commit
+//   D6 the 24 words lift a Soft Lock and restart the dead-man timer
+//   D11 display off 30 s, auto-lock 2 min, Comms off 60 s after the last
+//      inject, long-press Enter in menus locks at once
+
+#include <cstddef>
+#include <cstdint>
+
+#include "knd/vault/backup_image.hpp"
+#include "knd/vault/bip39.hpp"
+#include "knd/vault/comms_link.hpp"
+#include "knd/vault/dead_man.hpp"
+#include "knd/vault/dock_link.hpp"
+#include "knd/vault/hal.hpp"
+#include "knd/vault/restore_receiver.hpp"
+#include "knd/vault/ui/input.hpp"
+#include "knd/vault/ui/screen.hpp"
+#include "knd/vault/vault_session.hpp"
+
+namespace knd::vault {
+
+struct AppDeps {
+  VaultSession& session;
+  VaultStore& store;
+  DeviceConfig& config;
+  hal::IFlash& flash;
+  hal::ITrng& trng;
+  hal::IRtc& rtc;
+  hal::IIrPort& ir;
+  CommsLink& comms;
+  const char* const* username_presets = nullptr;  // e.g. the user's e-mail addresses
+  std::size_t preset_count = 0;
+  DeadManPolicy policy{};
+};
+
+class App {
+ public:
+  static constexpr std::uint32_t kDisplayOffMs = 30000U;   // D11
+  static constexpr std::uint32_t kAutoLockMs = 120000U;    // D11
+  static constexpr std::uint32_t kCommsOffMs = 60000U;     // D11
+  static constexpr std::size_t kMaxIndex = 496U;
+  static constexpr std::size_t kTopN = 5U;
+
+  enum class View : std::uint8_t {
+    kSetupMenu, kSetupPinMode, kSetupPin, kSetupPinConfirm, kSetupWords, kSetupQuiz,
+    kLocked, kLockMenu, kSoftLock, kOverrideWords,
+    kHome, kBrowse, kEntry, kTotp,
+    kNewRecipe, kNewUser, kNewLabel, kNewPreview,
+    kSettings, kPinMode, kPinLen, kNewPin, kNewPinConfirm, kBlePair,
+    kDock, kCheckin, kBackup, kPair,
+    kRestoreRx, kRestoreCode, kRestoreWords, kRestoreReplace, kRestorePin, kRestorePinConfirm,
+    kConfirm, kMessage,
+  };
+
+  explicit App(const AppDeps& d) noexcept;
+  ~App();
+  App(const App&) = delete;
+  App& operator=(const App&) = delete;
+
+  void begin(std::uint32_t now_ms) noexcept;
+  void on_button(ui::Btn b, std::uint32_t now_ms) noexcept;
+  void on_dock(bool docked, std::uint32_t now_ms) noexcept;
+  void on_ir_frame(const IrFrame& f, std::uint32_t now_ms) noexcept;
+  void tick(std::uint32_t now_ms) noexcept;
+
+  const ui::Screen& screen() const noexcept { return scr_; }
+  bool display_on() const noexcept { return display_on_; }
+  View view() const noexcept { return view_; }
+  bool docked() const noexcept { return docked_; }
+  std::size_t index_size() const noexcept { return n_index_; }
+  bool soft_locked() const noexcept { return soft_; }
+
+ private:
+  struct IndexItem {
+    std::uint16_t slot;
+    std::uint16_t flags;
+    std::uint16_t count;  // stored + pending
+    char label[16];
+  };
+  struct Menu {
+    static constexpr std::size_t kMax = 24U;
+    const char* items[kMax] = {};
+    char text[kMax][ui::kCols + 1U] = {};
+    std::uint16_t value[kMax] = {};
+    std::size_t n = 0;
+    std::size_t cursor = 0;
+    void clear() noexcept { n = 0; cursor = 0; }
+    void add(const char* t, std::uint16_t v = 0) noexcept;
+    bool move(ui::Btn b) noexcept;  // Up/Down (long = page); true if handled
+    std::uint16_t sel() const noexcept { return value[cursor]; }
+  };
+  enum class Act : std::uint8_t { kNone, kDeleteEntry, kInjectAgain, kWipeAll, kReplaceVault };
+
+  // views
+  void go(View v) noexcept;
+  void draw() noexcept;
+  void draw_menu(const char* title, const Menu& m) noexcept;
+  void message(const char* l1, const char* l2, View next) noexcept;
+  void confirm(const char* q, Act a, View back) noexcept;
+  void handle(ui::Btn b, std::uint32_t now_ms) noexcept;
+
+  // flows
+  void start_setup() noexcept;
+  void start_pin_entry(View v, std::size_t len, bool long_press) noexcept;
+  void after_unlock(std::uint32_t now_ms) noexcept;
+  void lock_now() noexcept;
+  void show_soft_lock() noexcept;
+  void full_wipe() noexcept;
+  void build_index() noexcept;
+  void build_home() noexcept;
+  void build_browse(bool first_half) noexcept;
+  void open_entry(std::uint16_t slot) noexcept;
+  void build_entry_menu() noexcept;
+  void type_entry(bool with_user, std::uint32_t now_ms) noexcept;
+  bool ensure_comms(std::uint32_t now_ms) noexcept;
+  void show_totp() noexcept;
+  void build_dock_menu() noexcept;
+  void start_checkin(std::uint32_t now_ms) noexcept;
+  void start_backup() noexcept;
+  void start_pair(std::uint32_t now_ms) noexcept;
+  void start_restore(std::uint32_t now_ms) noexcept;
+  void restore_progress() noexcept;
+  void after_restore(std::uint32_t now_ms) noexcept;
+  void words_screen(const char* title) noexcept;
+  void save_new_entry() noexcept;
+  void do_act(Act a, std::uint32_t now_ms) noexcept;
+  bool now_utc(std::uint64_t& t) noexcept;
+  void ir_rx(bool on) noexcept;
+  void flush_usage() noexcept;
+  std::size_t pin_len_setting() const noexcept;
+  bool long_press_setting() const noexcept;
+
+  AppDeps d_;
+  ui::Screen scr_;
+  View view_ = View::kLocked;
+  View msg_next_ = View::kHome;
+  View confirm_back_ = View::kHome;
+  Act act_ = Act::kNone;
+  char msg_[2][ui::kCols + 1U] = {};
+  char confirm_q_[ui::kCols + 1U] = {};
+  Menu menu_;
+  bool display_on_ = true;
+  bool docked_ = false;
+  bool rx_on_ = false;
+  bool soft_ = false;  // Soft Lock: unlocked for check-in / words only
+  std::uint32_t last_input_ms_ = 0;
+  std::uint32_t comms_off_at_ = 0;
+  bool comms_timer_ = false;
+
+  // vault index (RAM, wiped on lock)
+  IndexItem index_[kMaxIndex] = {};
+  std::size_t n_index_ = 0;
+  ui::UsageTracker usage_;
+
+  // entry being viewed / created
+  EntryPlaintext cur_{};
+  std::uint16_t cur_slot_ = 0xFFFFU;
+  ui::Recipe recipe_ = ui::Recipe::kFull20;
+  std::uint8_t new_user_ = 0xFFU;
+  ui::SplitPicker picker_;
+
+  // PIN entry
+  ui::PinEntry pin_;
+  std::uint8_t pin_first_[ui::kPinMaxLen] = {};
+  std::size_t new_pin_len_ = 8U;
+  bool new_pin_long_ = true;
+
+  // setup
+  std::uint8_t setup_key_[32] = {};
+  std::uint16_t setup_words_[24] = {};
+  std::size_t setup_page_ = 0;
+  std::uint8_t quiz_pos_[3] = {};
+  std::size_t quiz_i_ = 0;
+
+  // dock sessions
+  CheckinSession checkin_;
+  PairingSession pairing_;
+  RestoreReceiver restore_;
+  bip39::WordEntry words_;
+  VaultImage image_;
+  BackupExporter* exporter_ = nullptr;
+  alignas(BackupExporter) std::uint8_t exporter_mem_[sizeof(BackupExporter)] = {};
+  std::uint32_t backup_k_ = 0;
+  std::uint32_t backup_loops_ = 0;
+  char fp_[8] = {};
+};
+
+}  // namespace knd::vault

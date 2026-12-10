@@ -111,4 +111,28 @@ class IHardwareBinder {
   ~IHardwareBinder() = default;
 };
 
+// ------------------------------------------------------------------ UTC clock (U11 RV-3028-C7)
+// Kept running from VBACKUP_RTC across AAA swaps. now() returns false when
+// the clock lost power (PORF): the dead-man logic then treats time as unknown.
+class IRtc {
+ public:
+  [[nodiscard]] virtual bool now(std::uint64_t& unix_s) noexcept = 0;
+  [[nodiscard]] virtual bool set(std::uint64_t unix_s) noexcept = 0;
+
+ protected:
+  ~IRtc() = default;
+};
+
+// ------------------------------------------------------------------ 940 nm IR port (USART2)
+// rx_enable() goes through board::ir_rx_enable/disable (PB10 open-drain, PA3
+// analog when off); send() is blocking at 9600 baud.
+class IIrPort {
+ public:
+  [[nodiscard]] virtual bool rx_enable(bool on) noexcept = 0;
+  virtual void send(const std::uint8_t* data, std::size_t len) noexcept = 0;
+
+ protected:
+  ~IIrPort() = default;
+};
+
 }  // namespace knd::hal
