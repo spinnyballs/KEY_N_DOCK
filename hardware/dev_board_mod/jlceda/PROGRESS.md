@@ -22,6 +22,8 @@ Native JLC EDA design (not a KiCad import). Resume from here if a session ends.
 | `rip_via.js` | Deletes vias by id + their track stubs (for a keep-mode reroute) | `{board, vias}` |
 | `rip_lines.js` | Deletes copper lines by id | `{board, ids}` |
 | `moat_check.js` | Key half: vault-only nets must have no copper at x > 72, comms-only none at x < 67; lists nets with pads on both sides | `{board}` |
+| `socket_check.js` | Matches a breakout's J1/J2 pads to its carrier sockets by position (IC side up, no flip) and lists net pairs | `{pairs}` |
+| `pour_clear.js` | Deletes all pours on a board | `{board}` |
 | `pcb_outline.js` | Carrier outline with Rev A seam, mouse bites, M3 holes | `spec/carrier_outline.json` |
 | `mk_carrier_place.mjs` | Builds `spec/carrier_place.json` from Rev A positions + moves around the sockets (node) | — |
 | `render.sh` | Board preview PNG (geometry -> SVG -> headless Chrome) | `SESSION=<id> ./render.sh <board> <w> <h> <png>` |
@@ -46,8 +48,11 @@ Run: `lceda-pro invoke --session <id> --code-file <script> --args "$(cat spec/x.
 
 - 2026-12-12: U2 PCB: the 2-layer board would not route (fast engine stalled at 20 %, the completion engine reached 10 % in 30 min) because of the MDBT50Q inner pad rows. **Made U2 4-layer** with JLC's published multilayer limits (`pcb_rules_jlc4.js`); the fast engine then routed it in ~30 s. GND pours on all 4 layers up to y 48.2 (antenna keep-out above). **DRC 0.** DNP out of BOM. Exports in `exports/u2/`.
 - 2026-12-12: Carrier PCB: imported (139 parts), 4 layers + JLC multilayer limits, Rev A outline (seam slot y 45..47, tabs with 0.55 mm mouse bites, 8 × M3 holes), seam keep-out y 44.3..47.7, placement from `spec/carrier_place.json` (U1 module centre 56.3,74; U2 module centre 84,74; Pico centre 32,12.5 with USB to the left edge; optics D1/Q1/D101/Q101 at Rev A x). Routing with GND everywhere stalled at 20 %; with In1 poured as GND (Key) / DOCK_GND (Dock) first and the fast engine on layers 1/2/In2 with GND nets ignored, it routed in ~1 min (199 vias, 1533 lines). Two hand fixes at J1 (VBUS track 0.1 mm off the GND pad, a stray In1 GND line through the shell slot). GND pours on all layers. **DRC 0. Moat check clean**: no net has pads on both sides; vault/comms only meet through U7..U10/Q3. Exports in `exports/carrier/`.
+- 2026-12-12: Header review (Roshan's 3D check): J1/J2 on both breakouts moved to the bottom side (pins point down into the carrier; pad positions unchanged, `socket_check.js` 40/40 on both, no mirroring). U2: SWD header J4 moved off the USB-C to a vertical spot at (16.6, 8) (R3 -> 14.2,9.5; R1/D1 up 1.5 mm), P1 header J3 down to y 19.4 to clear C7; rerouted, DRC 0. All three boards DRC 0 and re-exported.
 
 ## Gotchas
+- After moving footprints between layers (or reopening a session) DRC can report an "Import Changes" netlist mismatch; `pcb_import.js` clears it without moving parts, then re-run `pcb_dnp.js`.
+- The headless session can vanish (SESSION_NOT_FOUND); reopen with `lceda-pro open --headless true --path ...` and wait a few seconds before `getAllBoardsInfo` returns boards.
 - DRC result fields `minDistance`/`clearance` are in units of 10 mil (0.3937 = 0.1 mm).
 - `pcb_dnp.js` sets every part not in the list back into the BOM: always pass the full DNP list.
 - The fast autorouter stalls at 20 % on dense boards; fix by more layers or by pre-pouring ground planes and ignoring the ground nets.
