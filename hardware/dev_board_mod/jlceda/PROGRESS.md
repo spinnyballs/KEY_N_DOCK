@@ -20,6 +20,8 @@ Native JLC EDA design (not a KiCad import). Resume from here if a session ends.
 | `pcb_pour.js` / `pcb_region.js` | GND pours (rebuild + DRC summary) / keep-out regions | `{board, pours}` |
 | `pcb_dnp.js` / `pcb_export.js` | DNP parts out of BOM / gerber+BOM+CPL+PDF into `projects/<dir>` (dir must start with `KND dev_board_mod/`) | |
 | `rip_via.js` | Deletes vias by id + their track stubs (for a keep-mode reroute) | `{board, vias}` |
+| `rip_lines.js` | Deletes copper lines by id | `{board, ids}` |
+| `moat_check.js` | Key half: vault-only nets must have no copper at x > 72, comms-only none at x < 67; lists nets with pads on both sides | `{board}` |
 | `pcb_outline.js` | Carrier outline with Rev A seam, mouse bites, M3 holes | `spec/carrier_outline.json` |
 | `mk_carrier_place.mjs` | Builds `spec/carrier_place.json` from Rev A positions + moves around the sockets (node) | — |
 | `render.sh` | Board preview PNG (geometry -> SVG -> headless Chrome) | `SESSION=<id> ./render.sh <board> <w> <h> <png>` |
@@ -43,11 +45,15 @@ Run: `lceda-pro invoke --session <id> --code-file <script> --args "$(cat spec/x.
 - `sync_to_repo.sh` copies the project into `hardware/dev_board_mod/jlceda/project/` and exports into `hardware/dev_board_mod/exports/` for the laptop.
 
 - 2026-12-12: U2 PCB: the 2-layer board would not route (fast engine stalled at 20 %, the completion engine reached 10 % in 30 min) because of the MDBT50Q inner pad rows. **Made U2 4-layer** with JLC's published multilayer limits (`pcb_rules_jlc4.js`); the fast engine then routed it in ~30 s. GND pours on all 4 layers up to y 48.2 (antenna keep-out above). **DRC 0.** DNP out of BOM. Exports in `exports/u2/`.
+- 2026-12-12: Carrier PCB: imported (139 parts), 4 layers + JLC multilayer limits, Rev A outline (seam slot y 45..47, tabs with 0.55 mm mouse bites, 8 × M3 holes), seam keep-out y 44.3..47.7, placement from `spec/carrier_place.json` (U1 module centre 56.3,74; U2 module centre 84,74; Pico centre 32,12.5 with USB to the left edge; optics D1/Q1/D101/Q101 at Rev A x). Routing with GND everywhere stalled at 20 %; with In1 poured as GND (Key) / DOCK_GND (Dock) first and the fast engine on layers 1/2/In2 with GND nets ignored, it routed in ~1 min (199 vias, 1533 lines). Two hand fixes at J1 (VBUS track 0.1 mm off the GND pad, a stray In1 GND line through the shell slot). GND pours on all layers. **DRC 0. Moat check clean**: no net has pads on both sides; vault/comms only meet through U7..U10/Q3. Exports in `exports/carrier/`.
 
 ## Gotchas
+- DRC result fields `minDistance`/`clearance` are in units of 10 mil (0.3937 = 0.1 mm).
+- `pcb_dnp.js` sets every part not in the list back into the BOM: always pass the full DNP list.
+- The fast autorouter stalls at 20 % on dense boards; fix by more layers or by pre-pouring ground planes and ignoring the ground nets.
 - Don't switch the active document (open a schematic page, create pages) while an autoroute job runs: the job handle disappears. Source-API schematic writes are fine meanwhile.
 - netlist doc §A1 lists ETA7014 pins as IN 5 / VCC 6 / GND 4; the KiCad netlist and the LCSC symbol agree on GND 6 / VCC 5 / IN 4 (+pin 5 tied to IN). The carrier follows the KiCad netlist.
 
 ## Next
-1. Carrier PCB: import changes, `pcb_rules_jlc4.js` (4 layers), `pcb_outline.js` (Rev A seam: Key y 47..100, Dock y 0..45, slot y 45..47, tabs x 15..21 / 47..53 / 79..85), `pcb_place.js` with `spec/carrier_place.json` (probe socket rotations first; `mk_carrier_place.mjs` reads `spec/socket_rot.json`), then pours (GND key / DOCK_GND dock), route, DRC, exports.
-2. Roshan review: U1 width 21 mm, module pinouts, carrier drop list, U2 now 4-layer.
+1. Roshan review: U1 width 21 mm, module pinouts, carrier drop list, U2 now 4-layer, carrier placement (preview `exports/carrier/carrier_preview.png`).
+2. Before ordering: open each board in JLC EDA (GUI) for a visual 3D check, set black solder mask at order time, run the repo's DFM/stock scripts on the exported BOMs.
