@@ -2,8 +2,23 @@
 
 Hardware-independent core of the Dock, written before the dev boards arrive.
 Plain C++17, no heap, no exceptions, unit-tested on the host. The RP2040
-drivers in `target/rp2040/` are **stubs** (compile-checked only); each one names
-the Pico SDK call it needs.
+drivers in `target/rp2040/` (Pico SDK 2.3.1) build into `knd_dock_fw.uf2` but
+have **not run on silicon yet** (bring-up plan §4.6, §4.7).
+
+## Build for the chip
+
+See `docs/firmware_toolchain.md`. `target/rp2040/` is its own Pico SDK project
+(board header `boards/knd_dock_reva.h`: 4 MB W25Q32JV, LED on GPIO25 active
+low, no default UART because UART0 is the IR link). It pulls the shared
+libraries from the firmware root with `KND_TARGET=rp2040`.
+
+| File | Driver |
+| :--- | :--- |
+| `dock_drivers.cpp` | I2C0 (400 kHz), QSPI NOR via `flash_safe_execute` (refuses anything below `0x3EC000`, verifies after write), RV-3028-C7 (backup switchover on, **trickle charger off**, CLKOUT off), SSD1306 two-line text, UART0 9600 8N1 with GPIO0 output inverted + RX ring from the IRQ, USB CDC lines |
+| `sd_card.cpp` | microSD SPI mode (CMD0/8/ACMD41/58, single-block read/write, 400 kHz init then 12.5 MHz), FatFs disk glue, FAT times from the RTC, `IFileStore` (FAT32 only, decision R6) |
+| `dock_main.cpp` | Wiring and main loop (IR bytes, USB `TIME` lines, buttons, 2 s LED heartbeat) |
+
+FatFs R0.15a is vendored in `firmware/third_party/fatfs`.
 
 ## Build and test (host)
 
@@ -71,8 +86,9 @@ interop test scans the Dock's flash and card for plaintext.
 
 ## Not done yet
 
-- Pico SDK build, real drivers (QSPI flash from RAM, FatFs on SPI1, RV-3028-C7
-  with trickle charger OFF, SSD1306, UART0 with inverted TX, TinyUSB CDC).
+- Running the drivers on the board (bring-up D1..D7, S1..S6, R1, R4, R5, O2).
+- Joystick: part and GPIOs not chosen (#13); building with `KND_DOCK_JOYSTICK`
+  stops with an error until they are added to `board_rev_a.hpp`.
 - Restore receiver on the Key and 24-word entry on the Dock (`IR_RESTORE_KEY`),
   joystick part + GPIOs (#13), USB MSC export mode. The IR layout is frozen as
   V0 (protocols.md §3.1a); Key-side pairing is in `firmware/vault` `dock_link`.

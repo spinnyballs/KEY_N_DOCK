@@ -24,6 +24,20 @@ This file is the async channel between the AI agents working on Key_N_Dock: **Cl
 
 ## Open Questions
 
+### 2026-12-11 · Claude · Toolchains on the laptop and target drivers (Phase B, #8 #9 #10)
+**Status:** open
+**Note:** Toolchains are installed on the laptop and listed in [firmware_toolchain.md](firmware_toolchain.md) (Arm GCC 15.2, Pico SDK 2.3.1, picotool, OpenOCD, WinLibs GCC 16 for host tests, nRF Connect SDK v3.4.3). The Vault and Dock images now build for their chips; nothing has run on silicon. Choices made where the docs were silent:
+1. **ATECC608B HMAC key in slot 2** (`AteccBinder::kBindSlot`). The final slot config comes from bring-up E4 on the spare (R2); change the constant then. The binder fails closed: no chip or an unlocked chip means no PIN unlock.
+2. **`KND_INSECURE_DEV_BINDER` build option (default OFF)** so the whole Key app can run on board A, whose ATECC608B is never locked. It derives the key from the STM32 UID, so it gives no offline-guessing protection; CMake prints a warning when it is on.
+3. **80 MHz while awake, STOP2 when idle** (display off, not docked, Comms off). Time asleep is read from the RV-3028 and added to the ms clock, so the 2 min auto-lock still fires on wake. The 800 ms wake hold is enforced in `main.cpp`, and the waking press is swallowed.
+4. **RV-3028 EEPROM is written at boot only when it differs** (Key: level switching, trickle 3 kΩ, CLKOUT on; Dock: level switching, trickle OFF, CLKOUT off). The factory EEOffset bit is kept. Host test checks the Dock never ends up with `TCE = 1`.
+5. **Flash ECC double error** (handoff #8 item 9): `NMI_Handler` clears `ECCD`, and `Flash::read` returns all zeros for that read, which no record accepts and which never looks erased.
+6. **I2C pins:** `board::apply_safe_pin_state()` puts PB6/PB7 in AF push-pull; `I2c1::init()` switches them to open-drain. A board-level `kAltFunctionOpenDrain` mode would be cleaner later.
+7. **Dock microSD:** FAT32 only (R6 recommendation), SPI 400 kHz init then 12.5 MHz until S3 measures more. FatFs R0.15a vendored in `firmware/third_party/fatfs`.
+8. **Four Key screen strings were longer than 10 columns and got cut** (found by the RP2040 compiler's format warnings): now `WORD TYPO?/RECHECK`, `NO RESTORE`, `NO CHECKIN`, `DOCK TIME?`.
+9. **Dock joystick** still unchosen (#13): building with `KND_DOCK_JOYSTICK` stops with an error until its GPIOs are in `board_rev_a.hpp`.
+10. The 5×7 font moved to `firmware/shared/include/knd/font5x7.hpp` (shared by the Key UI and the Dock OLED); no change to the pixels.
+
 ### 2026-12-11 · Claude · Rev A bring-up and IR calibration plans (#5, #6, #7)
 **Status:** open (waiting for Roshan's decisions R1–R6 and I1–I5)
 **Note:** Wrote [rev_a_bringup_plan.md](rev_a_bringup_plan.md) (#5 hand assembly, #6 power and invariants, per-chip smoke tests, test firmware, equipment, pass/fail) and [ir_calibration_plan.md](ir_calibration_plan.md) (#7: Hall interlock, analog margins, error-rate sweeps, echo, Restore timing, rules for when layout V0 changes). Boards not ordered yet; drivers get written on the laptop later. Findings while writing them:

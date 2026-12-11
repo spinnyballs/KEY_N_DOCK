@@ -3,6 +3,7 @@
 #include <cstring>
 
 #include "knd/hw_config.hpp"
+#include "knd/vault/board_rev_a.hpp"
 #include "regs.hpp"
 
 namespace knd::stm32 {
@@ -11,7 +12,73 @@ std::uint32_t port_base(hal::Port p) noexcept {
   return kGpioABase + 0x400U * static_cast<std::uint32_t>(p);  // H = 7 -> 0x48001C00
 }
 volatile std::uint32_t g_ticks = 0;
+std::uint32_t g_core_hz = 4000000U;  // MSI 4 MHz after reset
+
+// DWT cycle counter (Cortex-M4) for microsecond delays.
+constexpr std::uint32_t kDemcr = 0xE000EDFCU;
+constexpr std::uint32_t kDwtCtrl = 0xE0001000U;
+constexpr std::uint32_t kDwtCyccnt = 0xE0001004U;
+
+template <typename Pred>
+bool spin_until(Pred p, std::uint32_t max_loops = 2000000U) noexcept {
+  for (std::uint32_t i = 0; i < max_loops; ++i) {
+    if (p()) return true;
+  }
+  return false;
+}
 }  // namespace
+
+// ------------------------------------------------------------------ clocks
+namespace {
+bool pll_on_and_switch() noexcept {
+  reg(kRccCr) &= ~kRccCrPllon;
+  if (!spin_until([] { return (reg(kRccCr) & kRccCrPllrdy) == 0U; })) return false;
+  // PLLSRC = HSI16 (10), PLLM = /1 (000), PLLN = 10, PLLREN = 1, PLLR = /2 (00): 80 MHz.
+  reg(kRccPllcfgr) = 2U | (0U << 4) | (10U << 8) | (1U << 24) | (0U << 25);
+  reg(kRccCr) |= kRccCrPllon;
+  if (!spin_until([] { return (reg(kRccCr) & kRccCrPllrdy) != 0U; })) return false;
+  // SYSCLK = PLL, AHB/APB1/APB2 /1, wake from STOP on HSI16.
+  reg(kRccCfgr) = (reg(kRccCfgr) & ~(kRccCfgrSwMask | 0xFFF0U)) | 3U | kRccCfgrStopwuck;
+  return spin_until([] { return ((reg(kRccCfgr) >> kRccCfgrSwsShift) & 3U) == 3U; });
+}
+}  // namespace
+
+void clock_init_80mhz() noexcept {
+  reg(kScbCpacr) |= (0xFU << 20);  // FPU CP10/CP11 full access
+  reg(kRccApb1Enr1) |= kRccApb1Pwr;
+  readback(kRccApb1Enr1);
+  // Voltage range 1 is the reset default (PWR_CR1.VOS = 01); wait until stable.
+  (void)spin_until([] { return (reg(kPwrSr2) & (1U << 10)) == 0U; });
+  // 4 wait states for 80 MHz in range 1 (RM0394 Table 9), caches + prefetch on.
+  reg(kFlashAcr) = (reg(kFlashAcr) & ~kFlashAcrLatencyMask) | 4U | kFlashAcrPrften | kFlashAcrIcen |
+                   kFlashAcrDcen;
+  (void)spin_until([] { return (reg(kFlashAcr) & kFlashAcrLatencyMask) == 4U; });
+  reg(kRccCr) |= kRccCrHsion;
+  (void)spin_until([] { return (reg(kRccCr) & kRccCrHsirdy) != 0U; });
+  if (pll_on_and_switch()) g_core_hz = kCoreHz;
+  // Cycle counter for delay_us().
+  reg(kDemcr) |= 1U << 24;  // TRCENA
+  reg(kDwtCyccnt) = 0U;
+  reg(kDwtCtrl) |= 1U;
+}
+
+void clock_restore_after_stop() noexcept {
+  // STOPWUCK = 1: we woke on HSI16 with the PLL off.
+  reg(kRccCr) |= kRccCrHsion;
+  (void)spin_until([] { return (reg(kRccCr) & kRccCrHsirdy) != 0U; });
+  g_core_hz = pll_on_and_switch() ? kCoreHz : 16000000U;
+}
+
+bool lse_bypass_start() noexcept {
+  reg(kPwrCr1) |= kPwrCr1Dbp;  // backup-domain write access
+  reg(kRccBdcr) |= kRccBdcrLsebyp;
+  reg(kRccBdcr) |= kRccBdcrLseon;
+  const bool ok = spin_until([] { return (reg(kRccBdcr) & kRccBdcrLserdy) != 0U; }, 8000000U);
+  reg(kPwrCr1) &= ~kPwrCr1Dbp;
+  return ok;
+}
+
+std::uint32_t dev_id() noexcept { return reg(kDbgmcuIdcode) & 0xFFFU; }
 
 // ------------------------------------------------------------------ GPIO
 void Gpio::enable_clocks() noexcept {
@@ -55,6 +122,9 @@ bool Gpio::read(hal::PinId pin) noexcept {
 
 // ------------------------------------------------------------------ Flash
 namespace {
+volatile bool g_ecc_hit = false;
+volatile std::uint32_t g_ecc_count = 0;
+
 bool flash_wait() noexcept {
   while ((reg(kFlashSr) & kFlashSrBsy) != 0U) {
   }
@@ -77,13 +147,19 @@ void flush_data_cache() noexcept {
 }
 }  // namespace
 
-// TODO(#6 bring-up): a power cut during programming can leave a double-word
-// with an ECC double error; reading it raises NMI (FLASH_ECCR.ECCD). The NMI
-// handler must clear ECCD and let the read continue so the storage layer sees
-// a corrupt record (CRC/MAC fail) instead of a hard fault. Not implemented yet.
 void Flash::read(std::uint32_t addr, std::uint8_t* out, std::size_t len) noexcept {
-  std::memcpy(out, reinterpret_cast<const void*>(static_cast<std::uintptr_t>(addr)), len);
+  g_ecc_hit = false;
+  const auto* src = reinterpret_cast<const volatile std::uint8_t*>(static_cast<std::uintptr_t>(addr));
+  for (std::size_t i = 0; i < len; ++i) out[i] = src[i];
+  if (g_ecc_hit) {
+    // A torn double-word (ECC double error). All zeros fails every record
+    // check and is never mistaken for erased flash.
+    std::memset(out, 0, len);
+    g_ecc_hit = false;
+  }
 }
+
+std::uint32_t Flash::ecc_errors() noexcept { return g_ecc_count; }
 
 bool Flash::erase_page(std::uint32_t page) noexcept {
   if (page < kFirstWritablePage || page >= knd::hw::kFlashTotalBytes / knd::hw::kFlashPageBytes) {
@@ -133,6 +209,12 @@ bool Trng::enable_clock() noexcept {
   return true;
 }
 
+void Trng::disable_clock() noexcept {
+  reg(kRngCr) &= ~kRngCrEn;
+  reg(kRccAhb2Enr) &= ~kRccAhb2Rng;
+  reg(kRccCrrcr) &= ~1U;
+}
+
 bool Trng::next(std::uint32_t& v) noexcept {
   for (std::uint32_t spin = 0; spin < 100000U; ++spin) {
     const std::uint32_t sr = reg(kRngSr);
@@ -174,12 +256,20 @@ void SysTickClock::start(std::uint32_t core_hz) noexcept {
   reg(kSysTickCvr) = 0U;
   reg(kSysTickCsr) = 7U;  // CLKSOURCE = core, TICKINT, ENABLE
 }
+void SysTickClock::stop() noexcept { reg(kSysTickCsr) = 0U; }
 std::uint32_t SysTickClock::now_ms() noexcept { return g_ticks; }
 void SysTickClock::delay_ms(std::uint32_t ms) noexcept {
   const std::uint32_t start = g_ticks;
   while (g_ticks - start < ms) {
   }
 }
+void SysTickClock::delay_us(std::uint32_t us) noexcept {
+  const std::uint32_t cycles = us * (g_core_hz / 1000000U);
+  const std::uint32_t start = reg(kDwtCyccnt);
+  while (reg(kDwtCyccnt) - start < cycles) {
+  }
+}
+void SysTickClock::advance(std::uint32_t ms) noexcept { g_ticks = g_ticks + ms; }
 
 // ------------------------------------------------------------------ USART TX
 UsartTx::UsartTx(std::uint32_t base, std::uint32_t pclk_hz, std::uint32_t baud, bool txinv) noexcept
@@ -205,6 +295,339 @@ void UsartTx::flush() noexcept {
   }
 }
 
+// ------------------------------------------------------------------ I2C1
+namespace {
+constexpr std::uint32_t kI2c = kI2c1Base;
+constexpr std::uint32_t kPinScl = 6U, kPinSda = 7U;  // PB6 / PB7 (board::kI2cScl/Sda)
+constexpr std::uint32_t kGpioB = kGpioABase + 0x400U;
+
+void i2c_set_timing(std::uint32_t t) noexcept {
+  reg(kI2c + kI2cCr1) &= ~kI2cCr1Pe;
+  reg(kI2c + kI2cTimingr) = t;
+  reg(kI2c + kI2cCr1) |= kI2cCr1Pe;
+}
+}  // namespace
+
+void I2c1::init() noexcept {
+  reg(kRccApb1Enr1) |= kRccApb1I2c1;
+  readback(kRccApb1Enr1);
+  // board::apply_safe_pin_state() put PB6/PB7 in AF4; I2C needs them
+  // open-drain (the 4.7k pull-ups are on the board).
+  reg(kGpioB + kGpioOtyper) |= (1U << kPinScl) | (1U << kPinSda);
+  reg(kRccCcipr) &= ~(3U << 12);  // I2C1SEL = PCLK1 (80 MHz)
+  reg(kI2c + kI2cCr1) = 0U;
+  reg(kI2c + kI2cTimingr) = kI2cTiming400k;
+  reg(kI2c + kI2cCr1) = kI2cCr1Pe;
+}
+
+void I2c1::recover() noexcept {
+  reg(kI2c + kI2cCr1) = 0U;
+  // SCL as open-drain GPIO, clock 9 pulses so a stuck slave lets go of SDA.
+  const std::uint32_t moder = reg(kGpioB + kGpioModer);
+  reg(kGpioB + kGpioBsrr) = 1U << kPinScl;
+  reg(kGpioB + kGpioModer) = (moder & ~(3U << (2U * kPinScl))) | (1U << (2U * kPinScl));
+  for (int i = 0; i < 9; ++i) {
+    reg(kGpioB + kGpioBsrr) = 1U << (kPinScl + 16U);
+    SysTickClock::delay_us(5U);
+    reg(kGpioB + kGpioBsrr) = 1U << kPinScl;
+    SysTickClock::delay_us(5U);
+  }
+  reg(kGpioB + kGpioModer) = moder;  // back to AF4
+  init();
+}
+
+bool I2c1::wait(std::uint32_t flag) noexcept {
+  for (std::uint32_t i = 0; i < 400000U; ++i) {  // ~ several ms at 80 MHz
+    const std::uint32_t isr = reg(kI2c + kI2cIsr);
+    if ((isr & (kI2cIsrNackf | kI2cIsrBerr | kI2cIsrArlo)) != 0U) return false;
+    if ((isr & flag) != 0U) return true;
+  }
+  return false;
+}
+
+bool I2c1::finish() noexcept {
+  // AUTOEND sends STOP after the last byte, and also after a NACK.
+  bool stopped = false;
+  for (std::uint32_t i = 0; i < 400000U && !stopped; ++i) {
+    stopped = (reg(kI2c + kI2cIsr) & kI2cIsrStopf) != 0U;
+  }
+  const bool ok = stopped && (reg(kI2c + kI2cIsr) & (kI2cIsrNackf | kI2cIsrBerr | kI2cIsrArlo)) == 0U;
+  reg(kI2c + kI2cIcr) = kI2cIcrAll;
+  if (!stopped) recover();
+  return ok;
+}
+
+bool I2c1::start(std::uint8_t addr, std::size_t n, bool rd, bool autoend) noexcept {
+  if (n > 255U) return false;
+  reg(kI2c + kI2cIcr) = kI2cIcrAll;
+  reg(kI2c + kI2cCr2) = (static_cast<std::uint32_t>(addr) << 1) | (rd ? kI2cCr2RdWrn : 0U) |
+                        (static_cast<std::uint32_t>(n) << kI2cCr2NbytesShift) |
+                        (autoend ? kI2cCr2Autoend : 0U) | kI2cCr2Start;
+  return true;
+}
+
+bool I2c1::write(std::uint8_t addr, const std::uint8_t* data, std::size_t len) noexcept {
+  const bool wake_pulse = addr == 0x00U;
+  if (wake_pulse) i2c_set_timing(kI2cTiming100k);
+  bool ok = start(addr, len, false, true);
+  for (std::size_t i = 0; ok && i < len; ++i) {
+    ok = wait(kI2cIsrTxis);
+    if (ok) reg(kI2c + kI2cTxdr) = data[i];
+  }
+  ok = finish() && ok;
+  if (wake_pulse) i2c_set_timing(kI2cTiming400k);
+  return ok;
+}
+
+bool I2c1::read(std::uint8_t addr, std::uint8_t* out, std::size_t len) noexcept {
+  if (len == 0U) return false;
+  bool ok = start(addr, len, true, true);
+  for (std::size_t i = 0; ok && i < len; ++i) {
+    ok = wait(kI2cIsrRxne);
+    if (ok) out[i] = static_cast<std::uint8_t>(reg(kI2c + kI2cRxdr));
+  }
+  return finish() && ok;
+}
+
+bool I2c1::write_read(std::uint8_t addr, const std::uint8_t* w, std::size_t wlen, std::uint8_t* out,
+                      std::size_t rlen) noexcept {
+  if (wlen == 0U || rlen == 0U) return false;
+  bool ok = start(addr, wlen, false, false);
+  for (std::size_t i = 0; ok && i < wlen; ++i) {
+    ok = wait(kI2cIsrTxis);
+    if (ok) reg(kI2c + kI2cTxdr) = w[i];
+  }
+  ok = ok && wait(kI2cIsrTc);
+  if (!ok) {
+    reg(kI2c + kI2cCr2) |= kI2cCr2Stop;
+    (void)finish();
+    return false;
+  }
+  ok = start(addr, rlen, true, true);  // repeated START
+  for (std::size_t i = 0; ok && i < rlen; ++i) {
+    ok = wait(kI2cIsrRxne);
+    if (ok) out[i] = static_cast<std::uint8_t>(reg(kI2c + kI2cRxdr));
+  }
+  return finish() && ok;
+}
+
+// ------------------------------------------------------------------ ADC1 battery
+bool Battery::power_up() noexcept {
+  reg(kRccAhb2Enr) |= kRccAhb2Adc;
+  readback(kRccAhb2Enr);
+  reg(kAdcCcr) = kAdcCcrCkmodeHclkDiv2 | kAdcCcrVrefen;  // 40 MHz synchronous clock
+  reg(kAdcCr) = 0U;                                       // leave deep power-down
+  reg(kAdcCr) = kAdcCrAdvregen;
+  SysTickClock::delay_us(25U);  // tADCVREG_STUP 20 us (+ VREFINT start-up 12 us)
+  reg(kAdcCr) = kAdcCrAdvregen | kAdcCrAdcal;  // single-ended calibration
+  if (!spin_until([] { return (reg(kAdcCr) & kAdcCrAdcal) == 0U; })) return false;
+  SysTickClock::delay_us(2U);
+  reg(kAdcIsr) = kAdcIsrAdrdy;
+  reg(kAdcCr) = kAdcCrAdvregen | kAdcCrAden;
+  if (!spin_until([] { return (reg(kAdcIsr) & kAdcIsrAdrdy) != 0U; })) return false;
+  reg(kAdcCfgr) = 0U;  // 12-bit, right aligned, single conversion, software trigger
+  // Longest sample time (640.5 cycles = 16 us): VREFINT needs >= 4 us, and
+  // the 10k R_ADC source wants a long one too.
+  reg(kAdcSmpr1) = 7U << (3U * kAdcChVrefint);
+  reg(kAdcSmpr2) = 7U << (3U * (kChannelAaa - 10U));
+  return true;
+}
+
+void Battery::power_down() noexcept {
+  if ((reg(kAdcCr) & kAdcCrAden) != 0U) {
+    reg(kAdcCr) = kAdcCrAdvregen | kAdcCrAden | kAdcCrAddis;
+    (void)spin_until([] { return (reg(kAdcCr) & kAdcCrAden) == 0U; });
+  }
+  reg(kAdcCr) = 0U;
+  reg(kAdcCr) = kAdcCrDeeppwd;
+  reg(kAdcCcr) = 0U;
+  reg(kRccAhb2Enr) &= ~kRccAhb2Adc;
+}
+
+std::uint16_t Battery::convert(std::uint8_t ch) noexcept {
+  reg(kAdcSqr1) = static_cast<std::uint32_t>(ch) << 6;  // L = 0: one conversion, SQ1 = ch
+  std::uint32_t sum = 0;
+  for (int i = 0; i < 4; ++i) {
+    reg(kAdcCr) = kAdcCrAdvregen | kAdcCrAden | kAdcCrAdstart;
+    if (!spin_until([] { return (reg(kAdcIsr) & kAdcIsrEoc) != 0U; })) return 0U;
+    sum += reg(kAdcDr) & 0xFFFU;  // reading DR clears EOC
+  }
+  return static_cast<std::uint16_t>(sum / 4U);
+}
+
+std::uint16_t Battery::aaa_millivolts() noexcept {
+  if (!power_up()) {
+    power_down();
+    return 0U;  // reads as "too low": flash writes are refused (fail closed)
+  }
+  const std::uint16_t vref_raw = convert(kAdcChVrefint);
+  const std::uint16_t aaa_raw = convert(kChannelAaa);
+  power_down();
+  const std::uint32_t cal = reg16(kVrefintCalAddr);
+  if (vref_raw == 0U || cal == 0U || cal == 0xFFFFU) return 0U;
+  const std::uint32_t vdda = kVrefintCalMv * cal / vref_raw;
+  vdda_mv_ = static_cast<std::uint16_t>(vdda);
+  return static_cast<std::uint16_t>(static_cast<std::uint32_t>(aaa_raw) * vdda / 4095U);
+}
+
+// ------------------------------------------------------------------ IR port (USART2)
+namespace {
+constexpr std::size_t kIrRing = 256U;  // power of two
+volatile std::uint8_t g_ir_ring[kIrRing];
+volatile std::uint32_t g_ir_head = 0;
+volatile std::uint32_t g_ir_tail = 0;
+volatile std::uint32_t g_ir_errors = 0;
+IrPort* g_ir = nullptr;
+constexpr std::uint32_t kU2 = kUsart2Base;
+}  // namespace
+
+IrPort::IrPort(hal::IGpio& gpio, std::uint32_t pclk_hz) noexcept : gpio_(gpio) {
+  g_ir = this;
+  reg(kRccApb1Enr1) |= kRccApb1Usart2;
+  readback(kRccApb1Enr1);
+  reg(kU2 + kUsartCr1) = 0U;
+  reg(kU2 + kUsartBrr) = (pclk_hz + knd::hw::kOpticalIrBaud / 2U) / knd::hw::kOpticalIrBaud;
+  reg(kU2 + kUsartCr2) = kUsartCr2Txinv;  // TX idle LOW = IR LED off; RX not inverted
+  reg(kU2 + kUsartCr1) = kUsartCr1Te | kUsartCr1Ue;
+}
+
+bool IrPort::rx_enable(bool on) noexcept {
+  if (on == rx_on_) return true;
+  if (on) {
+    if (!board::ir_rx_enable(gpio_)) return false;  // not docked: hardware keeps IR_RX_PWR off
+    g_ir_head = g_ir_tail = 0;
+    reg(kU2 + kUsartIcr) = kUsartIcrAll;
+    reg(kU2 + kUsartCr1) |= kUsartCr1Re | kUsartCr1Rxneie;
+    nvic_clear_pending(kIrqUsart2);
+    nvic_enable(kIrqUsart2);
+    rx_on_ = true;
+    return true;
+  }
+  nvic_disable(kIrqUsart2);
+  reg(kU2 + kUsartCr1) &= ~(kUsartCr1Re | kUsartCr1Rxneie);
+  board::ir_rx_disable(gpio_);  // PA3 to Analog first, then PB10 released
+  rx_on_ = false;
+  return true;
+}
+
+void IrPort::send(const std::uint8_t* data, std::size_t len) noexcept {
+  // PA2 is parked as GPIO LOW (LED off). Hand it to USART2 only while sending.
+  gpio_.configure(board::kIrTx, hal::PinMode::kAltFunction, board::kAfUsart2);
+  for (std::size_t i = 0; i < len; ++i) {
+    while ((reg(kU2 + kUsartIsr) & kUsartIsrTxe) == 0U) {
+    }
+    reg(kU2 + kUsartTdr) = data[i];
+  }
+  while ((reg(kU2 + kUsartIsr) & kUsartIsrTc) == 0U) {
+  }
+  gpio_.write(board::kIrTx, false);
+  gpio_.configure(board::kIrTx, hal::PinMode::kOutputPushPull);
+}
+
+bool IrPort::read_byte(std::uint8_t& b) noexcept {
+  if (g_ir_tail == g_ir_head) return false;
+  b = g_ir_ring[g_ir_tail % kIrRing];
+  g_ir_ring[g_ir_tail % kIrRing] = 0;
+  g_ir_tail = g_ir_tail + 1U;
+  return true;
+}
+
+std::uint32_t IrPort::rx_errors() const noexcept { return g_ir_errors; }
+
+void IrPort::on_irq() noexcept {
+  const std::uint32_t isr = reg(kU2 + kUsartIsr);
+  if ((isr & (kUsartIsrOre | kUsartIsrFe | kUsartIsrNe)) != 0U) {
+    g_ir_errors = g_ir_errors + 1U;
+    reg(kU2 + kUsartIcr) = kUsartIsrOre | kUsartIsrFe | kUsartIsrNe;
+  }
+  if ((isr & kUsartIsrRxne) != 0U) {
+    const auto b = static_cast<std::uint8_t>(reg(kU2 + kUsartRdr));
+    if (g_ir_head - g_ir_tail < kIrRing) {
+      g_ir_ring[g_ir_head % kIrRing] = b;
+      g_ir_head = g_ir_head + 1U;
+    } else {
+      g_ir_errors = g_ir_errors + 1U;  // ring full: the frame CRC will fail and be retried
+    }
+  }
+}
+
+// ------------------------------------------------------------------ STOP2
+namespace {
+volatile WakeSource g_wake = WakeSource::kNone;
+constexpr std::uint32_t kWakeLines = (1U << 0) | (1U << 1) | (1U << 5) | (1U << 7);
+}  // namespace
+
+WakeSource enter_stop2() noexcept {
+  reg(kRccApb2Enr) |= kRccApb2Syscfg;
+  readback(kRccApb2Enr);
+  reg(kSyscfgExticr1) &= ~0x00FFU;   // EXTI0, EXTI1 = port A
+  reg(kSyscfgExticr2) &= ~0xF0F0U;   // EXTI5, EXTI7 = port A
+  reg(kExtiFtsr1) |= kWakeLines;     // buttons press, Hall seat, USB unplug
+  reg(kExtiRtsr1) |= (1U << 5) | (1U << 7);  // Hall lift, USB plug
+  reg(kExtiPr1) = kWakeLines;
+  reg(kExtiImr1) |= kWakeLines;
+  nvic_enable(kIrqExti0);
+  nvic_enable(kIrqExti1);
+  nvic_enable(kIrqExti9_5);
+
+  g_wake = WakeSource::kNone;
+  SysTickClock::stop();
+  Trng::disable_clock();
+  reg(kPwrCr1) = (reg(kPwrCr1) & ~7U) | kPwrCr1LpmsStop2;
+  reg(kScbScr) |= kScbScrSleepdeep;
+#if defined(__arm__)
+  __asm volatile("dsb" ::: "memory");
+  __asm volatile("wfi");
+  __asm volatile("isb");
+#endif
+  reg(kScbScr) &= ~kScbScrSleepdeep;
+
+  clock_restore_after_stop();
+  SysTickClock::start(g_core_hz);
+  reg(kExtiImr1) &= ~kWakeLines;  // awake: the main loop polls these pins
+  nvic_disable(kIrqExti0);
+  nvic_disable(kIrqExti1);
+  nvic_disable(kIrqExti9_5);
+  return g_wake;
+}
+
 }  // namespace knd::stm32
 
-extern "C" void SysTick_Handler() { knd::stm32::g_ticks = knd::stm32::g_ticks + 1U; }
+// ------------------------------------------------------------------ interrupt handlers
+extern "C" {
+void SysTick_Handler() { knd::stm32::g_ticks = knd::stm32::g_ticks + 1U; }
+
+void USART2_IRQHandler() {
+  if (knd::stm32::g_ir != nullptr) knd::stm32::g_ir->on_irq();
+}
+
+void EXTI0_IRQHandler() {
+  knd::stm32::reg(knd::stm32::kExtiPr1) = 1U << 0;
+  knd::stm32::g_wake = knd::stm32::WakeSource::kButtonUp;
+}
+void EXTI1_IRQHandler() {
+  knd::stm32::reg(knd::stm32::kExtiPr1) = 1U << 1;
+  knd::stm32::g_wake = knd::stm32::WakeSource::kButtonSelect;
+}
+void EXTI9_5_IRQHandler() {
+  const std::uint32_t pr = knd::stm32::reg(knd::stm32::kExtiPr1);
+  knd::stm32::reg(knd::stm32::kExtiPr1) = pr & 0x3E0U;
+  if ((pr & (1U << 7)) != 0U) knd::stm32::g_wake = knd::stm32::WakeSource::kHall;
+  else if ((pr & (1U << 5)) != 0U) knd::stm32::g_wake = knd::stm32::WakeSource::kVbus;
+}
+
+// Flash ECC double error on a torn double-word (handoff #8 item 9): clear it
+// and let the interrupted read finish; Flash::read() then discards the data.
+// Any other NMI source is fatal.
+void NMI_Handler() {
+  using namespace knd::stm32;
+  if ((reg(kFlashEccr) & kFlashEccrEccd) != 0U) {
+    reg(kFlashEccr) = kFlashEccrEccd | kFlashEccrEccc;
+    g_ecc_hit = true;
+    g_ecc_count = g_ecc_count + 1U;
+    return;
+  }
+  for (;;) {
+  }
+}
+}

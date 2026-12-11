@@ -3,8 +3,8 @@
 Hardware-independent core of the trusted Vault MCU, written before the Rev A
 boards arrive. Everything in `src/` is plain C++17 with no heap, no exceptions
 and no RTTI, and is unit-tested on the host. The register-level STM32L431
-drivers in `target/stm32l431/` are compile-checked only (no ARM toolchain in
-the cloud environment) and have **not run on silicon yet**.
+drivers in `target/stm32l431/` build into a flashable image with
+arm-none-eabi-gcc (see "Build for the chip") and have **not run on silicon yet**.
 
 ## Build and test (host)
 
@@ -72,12 +72,28 @@ operation of an entry update and of a strike write and check that the device
 always comes back with the old or the new state, never neither, and never with
 fewer strikes than before.
 
+## Build for the chip
+
+See `docs/firmware_toolchain.md` (`KND_TARGET=stm32l431` through
+`firmware/cmake/arm-none-eabi-stm32l431.cmake`). Register level, no ST HAL;
+**not run on silicon yet**.
+
+| File | What |
+| :--- | :--- |
+| `target/stm32l431/startup.cpp`, `stm32l431cc_vault.ld` | Vector table, reset handler; link only into pages 0..59 (120 KB), the build fails if the image would reach the strike log |
+| `stm32l431_hal.cpp` | 80 MHz clock (HSI16 + PLL, 4 WS), GPIO, flash with the ECC double-error NMI rule (torn double-word reads as zeros), TRNG, SysTick + DWT microseconds, USART1 TX to Comms, I2C1 (400 kHz, 100 kHz for the ATECC wake pulse, bus recovery), ADC1 PA6 scaled by VREFINT and powered down between reads, USART2 IR (TXINV, RX ring, receiver only through `board::ir_rx_enable`), STOP2 with EXTI wake on PA0/PA1/PA5/PA7 |
+| `devices.cpp` | RV-3028 as `IRtc` (Key config: backup switchover, trickle charger 3 kΩ, CLKOUT on), ATECC608B HMAC binder (slot 2, fails closed), SSD1306 portrait display |
+| `rtt.cpp` | SEGGER RTT console (decision R3), only with `KND_RTT` |
+| `main.cpp` | Safe pins first, then clocks and chips, then `App`; STOP2 when idle with the 800 ms wake hold, time asleep added from the RV-3028 so auto-lock still fires |
+
+The chip drivers themselves (`RV-3028`, `SSD1306`, `ATECC608B`) are shared
+with the Dock in `firmware/shared/` and host-tested against simulated chips.
+
 ## Not done yet (needs hardware or a decision)
 
-- Clock tree, startup code and linker script; ADC1 for PA6; I2C1 drivers for
-  SSD1306, RV-3028-C7 (trickle charger) and ATECC608B; STOP2; RDP option bytes.
-- ECC double-error NMI handling for torn flash writes (see `Flash::read`).
-- SSD1306 / buttons / Hall / RTC drivers that feed `App` on the chip.
+- Running it on Rev A (bring-up V1..V11, R1..R3, O1..O3, E1..E5, 3.1..3.7).
+- ATECC608B slot config and lock (decision R2, E4); `AteccBinder::kBindSlot`
+  follows whatever config is chosen. RDP option bytes (Phase D).
 - Editing a saved entry, battery icon, TOTP seed entry (see
   `docs/key_firmware_plan.md`, "Phase A result").
 - Open questions are tracked in `docs/agent_handoff.md`.

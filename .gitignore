@@ -38,3 +38,7 @@ docs/datasheets/*.pdf
 
 # KiCad 9/10 local history snapshots
 .history/
+
+# Firmware build folders (host, vault, dock, comms)
+firmware/build-*/
+*.uf2
