@@ -1,0 +1,6 @@
+board:
+  name: knd_comms_reva
+  full_name: KEY_N_DOCK Rev A Comms (MDBT50Q-1MV2)
+  vendor: knd
+  socs:
+    - name: nrf52840

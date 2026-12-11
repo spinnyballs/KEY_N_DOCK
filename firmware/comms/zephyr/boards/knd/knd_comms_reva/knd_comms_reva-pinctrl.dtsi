@@ -1,0 +1,17 @@
+/* Rev A Comms pins (docs/pin_connections_netlist.md A4). The Vault -> Comms
+ * link is 1-way: only UART RX on P0.08 is wired, there is no TX pin. */
+&pinctrl {
+	uart0_default: uart0_default {
+		group1 {
+			psels = <NRF_PSEL(UART_RX, 0, 8)>;
+			bias-pull-up;
+		};
+	};
+
+	uart0_sleep: uart0_sleep {
+		group1 {
+			psels = <NRF_PSEL(UART_RX, 0, 8)>;
+			low-power-enable;
+		};
+	};
+};

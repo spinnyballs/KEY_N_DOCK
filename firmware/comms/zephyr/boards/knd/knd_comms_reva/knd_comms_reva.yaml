@@ -1,0 +1,14 @@
+identifier: knd_comms_reva
+name: KEY_N_DOCK Rev A Comms
+type: mcu
+arch: arm
+ram: 256
+flash: 1024
+toolchain:
+  - zephyr
+supported:
+  - gpio
+  - uart
+  - usb_device
+  - ble
+vendor: knd
