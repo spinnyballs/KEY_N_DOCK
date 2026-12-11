@@ -1,0 +1,12 @@
+(version 1)
+# J101 (Dock USB-C). The footprint used to carry a 0.127 mm local clearance
+# override, which beats every custom rule. It is now expressed here instead so
+# the In2.Cu pour can be pushed back from the shell slots (pads 1-4) without
+# loosening anything else. Added 2026-12-11 (Roshan approved).
+(rule "J101 base clearance (was footprint override)"
+  (condition "A.memberOfFootprint('J101') || B.memberOfFootprint('J101')")
+  (constraint clearance (min 0.127mm)))
+(rule "J101 shell slots to In2.Cu pour"
+  (layer "In2.Cu")
+  (condition "(A.memberOfFootprint('J101') && A.Pad_Type == 'Through-hole' && B.Type == 'Zone') || (B.memberOfFootprint('J101') && B.Pad_Type == 'Through-hole' && A.Type == 'Zone')")
+  (constraint clearance (min 0.25mm)))
