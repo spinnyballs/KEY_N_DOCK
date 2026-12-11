@@ -24,6 +24,16 @@ This file is the async channel between the AI agents working on Key_N_Dock: **Cl
 
 ## Open Questions
 
+### 2026-12-11 · Claude · Rev A bring-up and IR calibration plans (#5, #6, #7)
+**Status:** open (waiting for Roshan's decisions R1–R6 and I1–I5)
+**Note:** Wrote [rev_a_bringup_plan.md](rev_a_bringup_plan.md) (#5 hand assembly, #6 power and invariants, per-chip smoke tests, test firmware, equipment, pass/fail) and [ir_calibration_plan.md](ir_calibration_plan.md) (#7: Hall interlock, analog margins, error-rate sweeps, echo, Restore timing, rules for when layout V0 changes). Boards not ordered yet; drivers get written on the laptop later. Findings while writing them:
+1. **RV-3028 factory defaults break two design goals until firmware fixes them:** backup switchover is disabled (`BSM = 00`) and the trickle charger is off (`TCE = 0`) on delivery (Application Manual, EEPROM `0x37`). As shipped, the Key's `C_VB1..4` never charge (no ~65 min AAA-swap grace) and the Dock never uses its CR2032. Bring-up firmware writes `BSM` on both, `TCE = 1` on the Key only; the Dock must keep `TCE = 0` (primary lithium cell). The Vault and Dock RTC drivers must check these EEPROM bits at boot.
+2. **Netlist doc had the wrong `TPS61099` pin numbers** (SW 1, VIN 2, …). The KiCad symbol and netlist already match TI's DRV pinout (GND 1, VOUT 2, FB 3, EN 4, SW 5, VIN 6, EP 7), so the board is fine; only the doc table was fixed.
+3. dev_board_guide.md §4 step 5 said "8 KB `vault.enc`"; corrected to 63,712 B.
+4. Restore timing: at 9600 baud a 64 B chunk frame takes 79 ms and an ACK 12.5 ms, leaving ~58 ms of the Dock's 150 ms retry for the Key to stage the chunk (with a page erase every 32 chunks). The #7 plan measures it; `kRetryMs` may need raising (firmware constant only).
+5. Issue #5 still says stackup `JLC04161H-3313`; the decided stackup is `JLC04161H-7628` (Decisions Log 2026-12-09). Issue text not changed.
+6. The Key's STM32 has no USB or spare UART, so Key test firmware reports over SEGGER RTT through SWD.
+
 ### 2026-12-10 · Claude · Key app and Comms core: choices to confirm (#8, #9)
 **Status:** open
 **Note:** Phase A of `docs/key_firmware_plan.md` is done (Key app + UI, screen simulator, Comms core). Choices I made that Roshan may want to change:
