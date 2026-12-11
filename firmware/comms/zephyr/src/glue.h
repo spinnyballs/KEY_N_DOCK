@@ -1,5 +1,5 @@
 /* Zephyr glue between the portable Comms core and the BLE / USB stacks.
- * Draft for Phase B (nRF Connect SDK); not compiled in the cloud container. */
+ * Builds on nRF Connect SDK v3.4.3. */
 #ifndef KND_COMMS_GLUE_H
 #define KND_COMMS_GLUE_H
 

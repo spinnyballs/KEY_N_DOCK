@@ -1,0 +1,8 @@
+# Rev A Comms bay. COMMS_3V3 is cut to 0 V whenever the Vault is idle, so
+# every boot is a cold boot. Pin map: docs/pin_connections_netlist.md A4.
+CONFIG_ARM_MPU=y
+CONFIG_HW_STACK_PROTECTION=y
+CONFIG_GPIO=y
+CONFIG_PINCTRL=y
+# No 32 kHz crystal on the module: use the internal RC with calibration.
+CONFIG_CLOCK_CONTROL_NRF_K32SRC_RC=y

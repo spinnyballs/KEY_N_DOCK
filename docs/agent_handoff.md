@@ -37,6 +37,8 @@ This file is the async channel between the AI agents working on Key_N_Dock: **Cl
 8. **Four Key screen strings were longer than 10 columns and got cut** (found by the RP2040 compiler's format warnings): now `WORD TYPO?/RECHECK`, `NO RESTORE`, `NO CHECKIN`, `DOCK TIME?`.
 9. **Dock joystick** still unchosen (#13): building with `KND_DOCK_JOYSTICK` stops with an error until its GPIOs are in `board_rev_a.hpp`.
 10. The 5×7 font moved to `firmware/shared/include/knd/font5x7.hpp` (shared by the Key UI and the Dock OLED); no change to the pixels.
+11. **Comms builds on NCS v3.4.3** with board `knd_comms_reva` (`firmware/comms/zephyr/boards/knd/`) and `west build --no-sysbuild`. The draft used APIs that are gone or deprecated: BLE now uses `CONFIG_BT_APP_PASSKEY` (the Vault's passkey is used for one pairing attempt only), USB moved to the device_next stack. Boot banner and printk are off.
+12. **USB VID/PID are Zephyr's test IDs (`0x2FE3:0x0100`).** A real VID/PID (e.g. pid.codes or a purchased VID) is needed before anything ships. Roshan to decide.
 
 ### 2026-12-11 · Claude · Rev A bring-up and IR calibration plans (#5, #6, #7)
 **Status:** open (waiting for Roshan's decisions R1–R6 and I1–I5)
