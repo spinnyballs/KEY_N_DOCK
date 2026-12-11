@@ -1,0 +1,62 @@
+/* KEY_N_DOCK Rev A Comms bay: MDBT50Q-1MV2 (nRF52840 QIAA), powered from
+ * COMMS_3V3 (VDD and VDDH tied, normal mode). Pins: pin_connections_netlist.md A4. */
+/dts-v1/;
+#include <nordic/nrf52840_qiaa.dtsi>
+#include <nordic/nrf52840_partition.dtsi>
+#include "knd_comms_reva-pinctrl.dtsi"
+
+/ {
+	model = "KEY_N_DOCK Rev A Comms";
+	compatible = "knd,knd-comms-reva";
+
+	chosen {
+		zephyr,sram = &sram0;
+		zephyr,flash = &flash0;
+		zephyr,code-partition = &slot0_partition;
+		knd,vault-uart = &uart0;
+	};
+
+	leds {
+		compatible = "gpio-leds";
+		/* COMMS_LED_N: LED cathode on P0.13, anode via 1 kOhm to COMMS_3V3. */
+		comms_led: led_0 {
+			gpios = <&gpio0 13 GPIO_ACTIVE_LOW>;
+			label = "COMMS_LED_N";
+		};
+	};
+
+	aliases {
+		led0 = &comms_led;
+		watchdog0 = &wdt0;
+	};
+};
+
+&reg1 {
+	regulator-initial-mode = <NRF5X_REG_MODE_DCDC>;
+};
+
+&gpiote {
+	status = "okay";
+};
+
+&gpio0 {
+	status = "okay";
+};
+
+&gpio1 {
+	status = "okay";
+};
+
+&uart0 {
+	compatible = "nordic,nrf-uarte";
+	status = "okay";
+	current-speed = <115200>;
+	pinctrl-0 = <&uart0_default>;
+	pinctrl-1 = <&uart0_sleep>;
+	pinctrl-names = "default", "sleep";
+};
+
+zephyr_udc0: &usbd {
+	compatible = "nordic,nrf-usbd";
+	status = "okay";
+};

@@ -5,7 +5,7 @@
  * Vault drives COMMS_EN, so there is no sleep logic here; every power-up
  * starts clean, and nothing survives except the BLE bonds in settings.
  *
- * Draft for Phase B; not compiled yet. */
+ * Builds on nRF Connect SDK v3.4.3; not yet run on hardware. */
 #include <errno.h>
 #include <string.h>
 #include <zephyr/device.h>

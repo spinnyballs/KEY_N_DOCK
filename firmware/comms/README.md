@@ -7,7 +7,7 @@ the Vault, docs/protocols.md §2) and types keystrokes over BLE HID or USB HID.
 |---|---|---|
 | Portable core: UART ring (512 B), frame parser (CRC-16, resync), command dispatcher, keystroke queue | `include/knd_comms/comms_core.h`, `src/comms_core.c` | PC (host tests) and Zephyr |
 | Host tests: Vault `CommsLink` encoder into the parser, bad frames, ring overflow, queue expiry, fuzz | `tests/test_comms_core.cpp` | PC |
-| Zephyr app: UART ISR, BLE HID (4 host slots = 4 identities, LESC only), USB HID, LED, devicetree overlay | `zephyr/` | nRF Connect SDK (Phase B, **not compiled yet**) |
+| Zephyr app: UART ISR, BLE HID (4 host slots = 4 identities, LESC only), USB HID, LED, devicetree overlay | `zephyr/` | nRF Connect SDK v3.4.3 (builds; not run on hardware yet) |
 
 ## Rules the core enforces
 
@@ -32,14 +32,27 @@ cmake -S firmware -B build -G Ninja -DKND_SANITIZE=ON   # ASan/UBSan with gcc
 ninja -C build && ctest --test-dir build
 ```
 
-## Zephyr (Phase B)
+## Zephyr build
+
+In an NCS shell (`nrfutil sdk-manager toolchain launch --ncs-version v3.4.3 --shell`,
+see docs/firmware_toolchain.md):
 
 ```bash
-west build -b <comms board> firmware/comms/zephyr
+west build --no-sysbuild -b knd_comms_reva firmware/comms/zephyr -d firmware/build-comms
 ```
 
-Needs a board definition for the MDBT50Q on Rev A (or start from
-`nrf52840dk/nrf52840` plus `zephyr/app.overlay`). Things to check at
-bring-up: the HID report characteristic index used for notify, that hosts
-accept SC-only pairing with a fixed passkey, the `HID_0` device binding name,
-and the reconnect time to a bonded host (the 8 s hold must cover it).
+- Board `knd_comms_reva` lives in `zephyr/boards/knd/` (pins from
+  pin_connections_netlist.md A4): UART0 RX only on P0.08, LED `COMMS_LED_N` on
+  P0.13 active low, internal RC as the 32 kHz clock (the module has no
+  crystal), DC/DC on.
+- BLE pairing: `CONFIG_BT_APP_PASSKEY`. `PAIR` stores the Vault's passkey and
+  the stack asks for it through `app_passkey` (IO capability Display Only, so
+  the host types it). It is cleared after one pairing attempt; with no passkey
+  the stack picks a random one nobody sees, so pairing fails safely.
+- USB: Zephyr's new device stack (`USB_DEVICE_STACK_NEXT`) with a boot
+  keyboard HID interface (`knd_hid` in `app.overlay`). VID/PID are Zephyr's
+  **test** IDs `0x2FE3:0x0100`; a real pair is needed before shipping.
+
+Check at bring-up: the HID report characteristic index used for notify
+(`hids.attrs[5]`), that hosts accept SC-only passkey pairing, and the
+reconnect time to a bonded host (the 8 s hold must cover it).

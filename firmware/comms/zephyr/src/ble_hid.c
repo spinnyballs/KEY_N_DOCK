@@ -1,7 +1,7 @@
 /* BLE HID keyboard (HID over GATT) with 4 host slots = 4 Bluetooth
  * identities. LESC only (CONFIG_BT_SMP_SC_ONLY) with the Vault's 6-digit
  * passkey; keys are typed only while the link is at BT_SECURITY_L4.
- * Draft for Phase B; not compiled yet. */
+ * Builds on nRF Connect SDK v3.4.3; not yet run on hardware. */
 #include <errno.h>
 #include <stdlib.h>
 #include <string.h>
@@ -27,6 +27,9 @@ static uint8_t protocol_mode = 0x01;                          /* report protocol
 static bool notify_on;
 
 static struct bt_conn* conn;
+/* Passkey for the next pairing, from the Vault. BT_PASSKEY_RAND (no key from
+ * the Vault) makes the host pick one nobody sees, so pairing fails safely. */
+static uint32_t pending_passkey = BT_PASSKEY_RAND;
 static uint8_t cur_id;
 static int adv_id = -1;
 
@@ -92,7 +95,23 @@ BT_CONN_CB_DEFINE(conn_cbs) = {.connected = connected, .disconnected = disconnec
 
 /* Passkey entry on the host: we display nothing (the Key's OLED shows it). */
 static void auth_cancel(struct bt_conn* c) { ARG_UNUSED(c); }
-static const struct bt_conn_auth_cb auth_cb = {.cancel = auth_cancel};
+static uint32_t app_passkey(struct bt_conn* c) {
+  ARG_UNUSED(c);
+  return pending_passkey;
+}
+static const struct bt_conn_auth_cb auth_cb = {.cancel = auth_cancel, .app_passkey = app_passkey};
+
+/* A pairing attempt ends either way: drop the passkey so it is used once. */
+static void pairing_complete(struct bt_conn* c, bool bonded) {
+  ARG_UNUSED(c); ARG_UNUSED(bonded);
+  pending_passkey = BT_PASSKEY_RAND;
+}
+static void pairing_failed(struct bt_conn* c, enum bt_security_err reason) {
+  ARG_UNUSED(c); ARG_UNUSED(reason);
+  pending_passkey = BT_PASSKEY_RAND;
+}
+static struct bt_conn_auth_info_cb auth_info_cb = {.pairing_complete = pairing_complete,
+                                                   .pairing_failed = pairing_failed};
 
 int knd_ble_init(void) {
   int e = bt_enable(NULL);
@@ -103,17 +122,19 @@ int knd_ble_init(void) {
   size_t n = ARRAY_SIZE(addrs);
   bt_id_get(addrs, &n);
   for (size_t i = n; i < CONFIG_BT_ID_MAX; ++i) (void)bt_id_create(NULL, NULL);
-  return bt_conn_auth_cb_register(&auth_cb);
+  e = bt_conn_auth_cb_register(&auth_cb);
+  return e != 0 ? e : bt_conn_auth_info_cb_register(&auth_info_cb);
 }
 
+static const struct bt_data ad[] = {
+    BT_DATA_BYTES(BT_DATA_FLAGS, (BT_LE_AD_GENERAL | BT_LE_AD_NO_BREDR)),
+    BT_DATA_BYTES(BT_DATA_UUID16_ALL, BT_UUID_16_ENCODE(BT_UUID_HIDS_VAL)),
+    BT_DATA_BYTES(BT_DATA_GAP_APPEARANCE, 0xC1, 0x03),
+};
+
 static int advertise(uint8_t slot) {
-  static const struct bt_data ad[] = {
-      BT_DATA_BYTES(BT_DATA_FLAGS, (BT_LE_AD_GENERAL | BT_LE_AD_NO_BREDR)),
-      BT_DATA_BYTES(BT_DATA_UUID16_ALL, BT_UUID_16_ENCODE(BT_UUID_HIDS_VAL)),
-      BT_DATA_BYTES(BT_DATA_GAP_APPEARANCE, 0xC1, 0x03),
-  };
   if (adv_id >= 0) (void)bt_le_adv_stop();
-  struct bt_le_adv_param p = BT_LE_ADV_PARAM_INIT(BT_LE_ADV_OPT_CONNECTABLE, BT_GAP_ADV_FAST_INT_MIN_2,
+  struct bt_le_adv_param p = BT_LE_ADV_PARAM_INIT(BT_LE_ADV_OPT_CONN, BT_GAP_ADV_FAST_INT_MIN_2,
                                                   BT_GAP_ADV_FAST_INT_MAX_2, NULL);
   p.id = slot;
   cur_id = slot;
@@ -126,11 +147,13 @@ int knd_ble_start(uint8_t slot) { return advertise(slot); }
 int knd_ble_pair(uint8_t slot, const char passkey[6]) {
   /* A new host for this slot replaces the old bond. */
   (void)bt_unpair(slot, NULL);
-  unsigned int pk = 0;
-  for (int i = 0; i < 6; ++i) pk = pk * 10U + (unsigned int)(passkey[i] - '0');
-  const int e = bt_passkey_set(pk);
+  uint32_t pk = 0;
+  for (int i = 0; i < 6; ++i) {
+    if (passkey[i] < '0' || passkey[i] > '9') return -EINVAL;
+    pk = pk * 10U + (uint32_t)(passkey[i] - '0');
+  }
+  pending_passkey = pk;
   pk = 0;
-  if (e != 0) return e;
   return advertise(slot);
 }
 

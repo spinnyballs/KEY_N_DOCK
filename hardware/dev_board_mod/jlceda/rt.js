@@ -1,0 +1,11 @@
+const a = __CLI__.args;
+const b = (await eda.dmt_Board.getAllBoardsInfo()).find(x => x.name === a.board);
+const tab = await eda.dmt_EditorControl.openDocument(b.pcb.uuid);
+await eda.dmt_EditorControl.waitForDocumentReady(tab || b.pcb.uuid, 60000);
+await eda.pcb_Document.zoomToBoardOutline?.();
+await eda.pcb_RayTracerEngine.init();
+await new Promise(r => setTimeout(r, a.wait || 8000));
+const blob = await eda.pcb_RayTracerEngine.exportImage();
+if (!blob) return 'null';
+const root = (await eda.sys_FileSystem.getProjectsPaths())[0].replace(/\\/g, '/');
+return [blob.size, await eda.sys_FileSystem.saveFileToFileSystem(root + '/' + a.dir + '/', blob, a.name)];

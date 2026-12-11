@@ -29,7 +29,7 @@ To put everything on `PATH` in a PowerShell window:
 | Host tests | `cmake -S firmware -B firmware/build-host -G Ninja` then `cmake --build firmware/build-host` and `ctest --test-dir firmware/build-host` | 18 test programs |
 | Key / Vault (STM32L431) | `cmake -S firmware -B firmware/build-vault -G Ninja -DCMAKE_TOOLCHAIN_FILE=firmware/cmake/arm-none-eabi-stm32l431.cmake -DCMAKE_BUILD_TYPE=MinSizeRel` then `cmake --build firmware/build-vault` | `build-vault/vault/knd_vault_fw.elf` / `.hex` / `.bin` |
 | Dock (RP2040) | `cmake -S firmware/dock/target/rp2040 -B firmware/build-dock -G Ninja -Dpicotool_DIR=$env:USERPROFILE/embedded/picotool/picotool -Dpioasm_DIR=$env:USERPROFILE/embedded/pico-tools/pioasm` then `cmake --build firmware/build-dock` | `build-dock/knd_dock_fw.uf2` / `.elf` |
-| Comms (nRF52840) | in an NCS shell (`nrfutil sdk-manager toolchain launch --ncs-version v3.4.3 --shell`): `west build -b knd_comms_reva firmware/comms/zephyr -d firmware/build-comms` | `build-comms/zephyr/zephyr.hex` |
+| Comms (nRF52840) | in an NCS shell (`nrfutil sdk-manager toolchain launch --ncs-version v3.4.3 --shell`): `west build --no-sysbuild -b knd_comms_reva firmware/comms/zephyr -d firmware/build-comms` (no MCUboot, so no sysbuild; sysbuild also can't see the app's own board folder) | `build-comms/zephyr/zephyr.hex` (176 KB of 1 MB flash, 37 KB of 256 KB RAM) |
 
 Vault build options: `-DKND_RTT=OFF` drops the RTT console (default ON for bring-up). `-DKND_INSECURE_DEV_BINDER=ON` replaces the ATECC608B with a software key derived from the STM32 unique ID, **for dev board A only** (its ATECC608B is never locked, bring-up §4.4); it gives no protection against offline PIN guessing and prints a CMake warning.
 
