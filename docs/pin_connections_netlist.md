@@ -23,12 +23,12 @@ Use this guide directly when wiring the **`100 × 100 mm` Snap-Apart Dev Board**
 | **`J_AAA`** (Polarized `JST-PH 2P` / keyed `1×2`) | `1`, `2` | `AAA_VIN`, `GND` | Polarized on Dev Board to prevent reverse AAA; final Key enclosure uses mechanical `+` ribs (`0 mV` drop down to `0.7 V`) |
 | **`L1`** (`C42455341`, `2.2 µH`) | `1`, `2` | `AAA_VIN`, `BOOST_SW` | Keep loop to `U3` ultra-short |
 | **`C_BIN`** (`C19702`, `10 µF`) | `1`, `2` | `AAA_VIN`, `GND` | Right next to `U3 VIN` |
-| **`U3` `TPS61099DRVR`** (`C2842395`) | `SW` (1) | `BOOST_SW` | To `L1` Pin 2 |
-| | `VIN` (2) | `AAA_VIN` | Raw `0.9–1.5 V` AAA input |
-| | `EN` (3) | `AAA_VIN` | Always enabled (auto `400 nA` PFM sleep!) |
-| | `GND` (4) + `EP` | `GND` | Solid ground pour + thermal vias |
-| | `VOUT` (5) | `BOOST_3V3` | + `C_BOUT` (`10 µF` to `GND`) |
-| | `FB` (6) | `BOOST_FB` | Top branch: `R_FB1+R_FB2+R_FB3+R_FB4` (`3×100k + 10k = 310 kΩ`) from `BOOST_3V3` → `BOOST_FB`; Bottom branch: `R_FB5` (`100 kΩ`) from `BOOST_FB` → `GND` ⇒ **`VOUT = 0.8 × (1 + 310/100) = 3.28 V`** |
+| **`U3` `TPS61099DRVR`** (`C2842395`) | `SW` (5) | `BOOST_SW` | To `L1` Pin 2 |
+| | `VIN` (6) | `AAA_VIN` | Raw `0.9–1.5 V` AAA input |
+| | `EN` (4) | `AAA_VIN` | Always enabled (auto `400 nA` PFM sleep!) |
+| | `GND` (1) + `EP` (7) | `GND` | Solid ground pour + thermal vias |
+| | `VOUT` (2) | `BOOST_3V3` | + `C_BOUT` (`10 µF` to `GND`) |
+| | `FB` (3) | `BOOST_FB` | Top branch: `R_FB1+R_FB2+R_FB3+R_FB4` (`3×100k + 10k = 310 kΩ`) from `BOOST_3V3` → `BOOST_FB`; Bottom branch: `R_FB5` (`100 kΩ`) from `BOOST_FB` → `GND` ⇒ **`VOUT = 0.8 × (1 + 310/100) = 3.28 V`** |
 | **`J1` USB-C** (`C165948`) | `VBUS` (all) | `USB_VBUS_RAW` | Goes straight to `U15 ETA7014` `IN` (+ `100 nF 50 V` `C_OVP1` to `GND`) |
 | | `GND` / `SHIELD` | `GND` | Tie shield to `GND` |
 | | `CC1`, `CC2` | `R_CC1` (`5.1 kΩ` → `GND`), `R_CC2` (`5.1 kΩ` → `GND`) | Mandatory for USB-C hosts to supply 5 V |

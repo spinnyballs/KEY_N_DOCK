@@ -61,8 +61,10 @@ This single **`100.0 × 100.0 mm` 4-layer PCB** (`JLC04161H-7628`, `1.6 mm` FR4,
 
 ## 4. Recommended Bench Bring-Up Order
 
+Detailed step-by-step plans with pass/fail limits: [docs/rev_a_bringup_plan.md](../../docs/rev_a_bringup_plan.md) (#5, #6) and [docs/ir_calibration_plan.md](../../docs/ir_calibration_plan.md) (#7).
+
 1. **Power-Only Smoke Test:** Apply `1.2 V` current-limited (`100 mA`) to `J_AAA` → verify `TP_V33 = 3.28 V`, `TP_C33 = 0.00 V`, `TP_CVB = 0.00 V`. Repeat at `0.90 V` to confirm `TPS61099` cold-start into `88 µF`.
 2. **USB-C Fallback Test:** Remove AAA, plug USB-C into `J1` → verify `TP_V33 = 3.30 V` (via `ETA7014` → `XC6206` → `LM66100 #2`), `TP_C33 = 0.00 V`, `TP_CVB = 0.00 V` (zero USB bypass).
 3. **SWD Flash & Sleep Check:** Flash `STM32L431` via `J_SWD_V`, `nRF52840` via `J_SWD_C`, and `RP2040` via `SW_BOOT` USB UF2 (or `J_SWD_D`). Verify `< 5 µA` Vault STOP2 sleep across `JP_VAULT`.
 4. **1-Way UART & BLE/USB HID:** Toggle `COMMS_EN`, capture `115200` framed packets on `J_LA_K` + `J_LA_C`, confirm BLE LESC Level 4 pairing with Vault-generated 6-digit passkey and USB HID enumeration with `USB_EN`.
-5. **Snap Seam & 940 nm Optical Docking:** Snap along `Y = 54 mm`, verify `DRV5032` Hall trigger with `Ø5 × 2 mm` N52 magnet, tune `R_KTH`/`R_DTH` via `TP_KIRA`/`TP_DIRA`, and run full 8 KB `vault.enc` 1-way Backup + 2-way Restore + Check-In under ambient light.
+5. **Snap Seam & 940 nm Optical Docking:** Snap along `Y = 54 mm`, verify `DRV5032` Hall trigger with `Ø5 × 2 mm` N52 magnet, tune `R_KTH`/`R_DTH` via `TP_KIRA`/`TP_DIRA`, and run full `63,712 B` `vault.enc` (protocols.md §3.3) 1-way Backup + 2-way Restore + Check-In under ambient light.
