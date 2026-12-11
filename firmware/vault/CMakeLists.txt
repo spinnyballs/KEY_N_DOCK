@@ -1,6 +1,6 @@
 # STM32L431 Vault firmware core (issue #8).
 # Host build: hardware-independent core + unit tests (gcc/clang/MSVC).
-# Target build (arm-none-eabi) is not wired up yet; see README.md.
+# Target build: KND_TARGET=stm32l431 (see README.md "Build for the chip").
 
 # Crypto primitives are shared with the RP2040 Dock firmware (firmware/dock).
 add_library(knd_crypto STATIC src/crypto.cpp)
@@ -44,12 +44,49 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
   endif()
 endif()
 
-# Compile-only check of the register-level STM32L431 drivers on the host, so
-# they stay compile-ready without an ARM toolchain. Never linked or run.
-add_library(knd_vault_target_compile_check OBJECT target/stm32l431/stm32l431_hal.cpp)
-target_link_libraries(knd_vault_target_compile_check PRIVATE knd_vault_core)
-if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
-  target_compile_options(knd_vault_target_compile_check PRIVATE -Wall -Wextra -Werror)
+set(KND_STM32_SOURCES
+  target/stm32l431/stm32l431_hal.cpp
+  target/stm32l431/devices.cpp
+  target/stm32l431/rtt.cpp
+)
+
+if(KND_TARGET STREQUAL "stm32l431")
+  option(KND_RTT "SEGGER RTT console over SWD (bring-up builds)" ON)
+  option(KND_INSECURE_DEV_BINDER
+         "DEV BOARD ONLY: software stand-in for an unlocked ATECC608B (no offline-guessing protection)" OFF)
+  add_executable(knd_vault_fw
+    ${KND_STM32_SOURCES}
+    target/stm32l431/startup.cpp
+    target/stm32l431/syscalls.cpp
+    target/stm32l431/main.cpp
+  )
+  target_link_libraries(knd_vault_fw PRIVATE knd_vault_core knd_drivers)
+  target_compile_options(knd_vault_fw PRIVATE -Wall -Wextra -Werror)
+  if(KND_RTT)
+    target_compile_definitions(knd_vault_fw PRIVATE KND_RTT=1)
+  endif()
+  if(KND_INSECURE_DEV_BINDER)
+    target_compile_definitions(knd_vault_fw PRIVATE KND_INSECURE_DEV_BINDER=1)
+    message(WARNING "KND_INSECURE_DEV_BINDER is ON: this image must never leave the dev bench")
+  endif()
+  set(_ld "${CMAKE_CURRENT_SOURCE_DIR}/target/stm32l431/stm32l431cc_vault.ld")
+  set_target_properties(knd_vault_fw PROPERTIES SUFFIX ".elf" LINK_DEPENDS "${_ld}")
+  target_link_options(knd_vault_fw PRIVATE "-T${_ld}" "-Wl,-Map=$<TARGET_FILE_DIR:knd_vault_fw>/knd_vault_fw.map"
+                                           "-Wl,--print-memory-usage" "-Wl,--no-warn-rwx-segments")
+  add_custom_command(TARGET knd_vault_fw POST_BUILD
+    COMMAND ${CMAKE_OBJCOPY} -O ihex $<TARGET_FILE:knd_vault_fw> $<TARGET_FILE_DIR:knd_vault_fw>/knd_vault_fw.hex
+    COMMAND ${CMAKE_OBJCOPY} -O binary $<TARGET_FILE:knd_vault_fw> $<TARGET_FILE_DIR:knd_vault_fw>/knd_vault_fw.bin
+    COMMAND ${CMAKE_SIZE} $<TARGET_FILE:knd_vault_fw>
+    VERBATIM)
+elseif(KND_TARGET STREQUAL "host")
+  # Compile-only check of the register-level STM32L431 drivers on the host,
+  # so they stay compile-ready on machines without the ARM toolchain.
+  add_library(knd_vault_target_compile_check OBJECT ${KND_STM32_SOURCES})
+  target_link_libraries(knd_vault_target_compile_check PRIVATE knd_vault_core knd_drivers)
+  target_compile_definitions(knd_vault_target_compile_check PRIVATE KND_INSECURE_DEV_BINDER=1)
+  if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(knd_vault_target_compile_check PRIVATE -Wall -Wextra -Werror)
+  endif()
 endif()
 
 if(KND_BUILD_HOST_TESTS)

@@ -1,0 +1,105 @@
+#pragma once
+// Micro Crystal RV-3028-C7 RTC (Key U11 on I2C1, Dock U104 on I2C0, addr 0x52).
+//
+// Uses the chip's own 32-bit UNIX time counter (registers 0x1B..0x1E), which
+// runs independently of the calendar registers, so no date maths is needed.
+//
+// Backup supply (docs/rev_a_bringup_plan.md §4.2): from the factory the chip
+// has backup switchover DISABLED (BSM = 00) and the trickle charger OFF. The
+// firmware must write the EEPROM backup register once:
+//   Key  U11: BSM = level switching, TCE = 1, TCR = 3 kOhm (charges C_VB1..4)
+//   Dock U104: BSM = level switching, TCE = 0 (CR2032 is a primary cell: never
+//              charge it), CLKOUT off (pin not connected on the Dock)
+// ensure_config() reads the RAM mirrors (refreshed from EEPROM at power-up),
+// and writes the EEPROM only when a bit differs, so it is safe at every boot
+// and costs no EEPROM wear once set. Bit 7 of 0x37 (EEOffset bit 0, factory
+// calibration) is always preserved.
+//
+// UNTESTED ON SILICON (#6 R1). Register map: RV-3028-C7 Application Manual.
+
+#include <cstdint>
+
+#include "knd/drivers/bus.hpp"
+
+namespace knd::drv {
+
+class Rv3028 {
+ public:
+  static constexpr std::uint8_t kAddr = 0x52U;
+
+  // Registers.
+  static constexpr std::uint8_t kRegStatus = 0x0EU;
+  static constexpr std::uint8_t kRegCtrl1 = 0x0FU;
+  static constexpr std::uint8_t kRegCtrl2 = 0x10U;
+  static constexpr std::uint8_t kRegUnix0 = 0x1BU;  // LSB .. 0x1E MSB
+  static constexpr std::uint8_t kRegEeAddr = 0x25U;
+  static constexpr std::uint8_t kRegEeData = 0x26U;
+  static constexpr std::uint8_t kRegEeCmd = 0x27U;
+  static constexpr std::uint8_t kRegId = 0x28U;
+  static constexpr std::uint8_t kRegEeClkout = 0x35U;  // RAM mirror of EEPROM 0x35
+  static constexpr std::uint8_t kRegEeBackup = 0x37U;  // RAM mirror of EEPROM 0x37
+
+  // Status bits.
+  static constexpr std::uint8_t kStatusPorf = 1U << 0;
+  static constexpr std::uint8_t kStatusBsf = 1U << 5;
+  static constexpr std::uint8_t kStatusEeBusy = 1U << 7;
+  static constexpr std::uint8_t kCtrl1Eerd = 1U << 3;
+
+  // EEPROM backup register (0x37) fields.
+  static constexpr std::uint8_t kBackupTce = 1U << 5;
+  static constexpr std::uint8_t kBackupFede = 1U << 4;
+  static constexpr std::uint8_t kBackupBsmShift = 2U;
+  static constexpr std::uint8_t kBackupBsmMask = 3U << 2;
+  static constexpr std::uint8_t kBackupTcrMask = 3U;
+  static constexpr std::uint8_t kBackupEeOffsetBit0 = 1U << 7;  // factory calibration: never touch
+  static constexpr std::uint8_t kBackupBsie = 1U << 6;
+
+  // EEPROM CLKOUT register (0x35) fields.
+  static constexpr std::uint8_t kClkoutOe = 1U << 7;
+  static constexpr std::uint8_t kClkoutFdMask = 7U;  // 000 = 32.768 kHz
+
+  // EEPROM commands.
+  static constexpr std::uint8_t kEeCmdFirst = 0x00U;
+  static constexpr std::uint8_t kEeCmdUpdateAll = 0x11U;
+
+  enum class Bsm : std::uint8_t { kDisabled = 0, kDirect = 1, kStandby = 2, kLevel = 3 };
+  enum class Tcr : std::uint8_t { k3k = 0, k5k = 1, k9k = 2, k15k = 3 };
+
+  struct Config {
+    Bsm bsm;
+    bool trickle;   // TCE: must be false on the Dock (CR2032)
+    Tcr tcr;
+    bool clkout;    // CLKOUT enabled at 32.768 kHz (Key: feeds STM32 PC14)
+  };
+  static constexpr Config kKeyConfig{Bsm::kLevel, true, Tcr::k3k, true};
+  static constexpr Config kDockConfig{Bsm::kLevel, false, Tcr::k3k, false};
+
+  explicit Rv3028(II2c& bus) noexcept : bus_(bus) {}
+
+  [[nodiscard]] bool present() noexcept;
+
+  // Reads the UNIX counter (read until two reads agree, so a carry between
+  // byte reads can't give a torn value).
+  [[nodiscard]] bool read_unix(std::uint32_t& t) noexcept;
+  // Writes the UNIX counter and clears PORF.
+  [[nodiscard]] bool set_unix(std::uint32_t t) noexcept;
+  // true when the chip lost all power since the last set_unix() (PORF = 1).
+  [[nodiscard]] bool power_lost(bool& lost) noexcept;
+
+  // Checks the backup/trickle/CLKOUT EEPROM settings and writes them if
+  // needed. `wrote` reports whether an EEPROM write happened.
+  [[nodiscard]] bool ensure_config(const Config& cfg, bool& wrote) noexcept;
+
+  // Pure helpers (unit-tested): new register values for a config.
+  static std::uint8_t backup_value(std::uint8_t current, const Config& cfg) noexcept;
+  static std::uint8_t clkout_value(std::uint8_t current, const Config& cfg) noexcept;
+
+ private:
+  [[nodiscard]] bool wait_eeprom() noexcept;
+  [[nodiscard]] bool reg(std::uint8_t r, std::uint8_t& v) noexcept { return bus_.read_reg(kAddr, r, &v, 1U); }
+  [[nodiscard]] bool set(std::uint8_t r, std::uint8_t v) noexcept { return bus_.write_reg8(kAddr, r, v); }
+
+  II2c& bus_;
+};
+
+}  // namespace knd::drv

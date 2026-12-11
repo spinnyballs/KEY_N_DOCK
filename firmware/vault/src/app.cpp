@@ -546,7 +546,8 @@ void App::handle(Btn b, std::uint32_t now_ms) noexcept {
         menu_.clear();
         for (int i = 0; i < 4; ++i) {
           const std::uint16_t w = c[(i + rot) % 4];
-          char word[bip39::kMaxWordLen + 1U], up[bip39::kMaxWordLen + 1U];
+          char word[bip39::kMaxWordLen + 1U];
+          char up[ui::kCols + 1U] = {};  // Menu::add reads up to kCols chars
           bip39::word(w, word);
           upper_copy(up, word, bip39::kMaxWordLen);
           menu_.add(up, w);
@@ -627,7 +628,7 @@ void App::handle(Btn b, std::uint32_t now_ms) noexcept {
       if (!words_.key(key)) {
         crypto::wipe(key, sizeof(key));
         (void)words_.back();
-        message("TYPO?", "CHECK WORDS", view_);
+        message("WORD TYPO?", "RECHECK", view_);
         return;
       }
       Status st;
@@ -647,7 +648,7 @@ void App::handle(Btn b, std::uint32_t now_ms) noexcept {
           else start_pin_entry(View::kRestorePin, new_pin_len_ = ui::kPinMinLen, new_pin_long_ = true);
         } else if (restore_.state() == RestoreReceiver::State::kFailed) {
           ir_rx(false);
-          message("BAD FILE", "NOT RESTORED", d_.store.provisioned() ? View::kLocked : View::kSetupMenu);
+          message("BAD FILE", "NO RESTORE", d_.store.provisioned() ? View::kLocked : View::kSetupMenu);
         } else {
           message("WRONG", "WORDS", View::kRestoreWords);
         }
@@ -932,7 +933,7 @@ void App::handle(Btn b, std::uint32_t now_ms) noexcept {
         return;
       }
       if (restore_.state() == RestoreReceiver::State::kFailed) {
-        message("BAD FILE", "NOT RESTORED", d_.session.unlocked() ? View::kHome : View::kLocked);
+        message("BAD FILE", "NO RESTORE", d_.session.unlocked() ? View::kHome : View::kLocked);
         return;
       }
       words_.reset();  // the Dock sent no key, or wrong words: type them here
@@ -1041,7 +1042,7 @@ void App::after_unlock(std::uint32_t now_ms) noexcept {
   const DeadManLevel lvl = evaluate_dead_man(d_.policy, d_.config.dead_man(), t, tv);
   if (lvl == DeadManLevel::kHardWipe) {
     full_wipe();
-    message("WIPED", "NO CHECK-IN", View::kSetupMenu);
+    message("WIPED", "NO CHECKIN", View::kSetupMenu);
     return;
   }
   usage_.reset(tv ? t : 0U);
@@ -1295,7 +1296,7 @@ void App::on_dock(bool docked, std::uint32_t now_ms) noexcept {
     if (view_ == View::kDock || view_ == View::kCheckin || view_ == View::kBackup || view_ == View::kPair) {
       build_home();
     } else if (restoring) {
-      message("LIFTED", "NOT RESTORED", d_.session.unlocked() ? View::kHome : (d_.store.provisioned() ? View::kLocked : View::kSetupMenu));
+      message("LIFTED", "NO RESTORE", d_.session.unlocked() ? View::kHome : (d_.store.provisioned() ? View::kLocked : View::kSetupMenu));
     } else {
       draw();
     }
@@ -1478,7 +1479,7 @@ void App::tick(std::uint32_t now_ms) noexcept {
       } else if (s == CheckinState::kClockBehind) {
         message("DOCK CLOCK", "IS BEHIND", View::kDock);
       } else if (s == CheckinState::kNoReply) {
-        message("NO REPLY", "DOCK CLOCK?", View::kDock);
+        message("NO REPLY", "DOCK TIME?", View::kDock);
       }
       checkin_.cancel();
       break;

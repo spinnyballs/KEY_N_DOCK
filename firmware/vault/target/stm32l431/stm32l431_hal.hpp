@@ -1,17 +1,27 @@
 #pragma once
-// STM32L431 implementations of the Vault HAL interfaces (register level).
-// UNTESTED ON SILICON. Not built for the host tests; the host build only
-// compile-checks this directory (target knd_vault_target_compile_check).
-//
-// Not here yet (bench bring-up, #6): clock tree (80 MHz PLL + HSI48 for the
-// RNG), startup/linker script, ADC1 for PA6 AAA_ADC, I2C1 + SSD1306 /
-// RV-3028-C7 / ATECC608B drivers, STOP2 entry, RDP/option bytes.
+// STM32L431 implementations of the Vault HAL interfaces (register level, no
+// ST HAL/CMSIS). Built for the chip by vault/target/stm32l431/CMakeLists
+// (arm-none-eabi) and compile-checked on the host by the host build.
+// UNTESTED ON SILICON: each class names the bring-up test (#6) that proves it.
 #include <cstddef>
 #include <cstdint>
 
+#include "knd/drivers/bus.hpp"
 #include "knd/vault/hal.hpp"
 
 namespace knd::stm32 {
+
+// ------------------------------------------------------------------ clocks (V2)
+// 80 MHz SYSCLK = HSI16 -> PLL (M=1, N=10, R=2), Range 1, 4 flash wait states,
+// AHB = APB1 = APB2 = 80 MHz. Production clock for PBKDF2 (V10).
+inline constexpr std::uint32_t kCoreHz = 80000000U;
+void clock_init_80mhz() noexcept;
+// After STOP2 the core restarts on HSI16 (STOPWUCK = 1); call this to get the
+// PLL back.
+void clock_restore_after_stop() noexcept;
+// Feeds LSE from the RV-3028 CLKOUT (PC14, bypass mode). Bring-up test R2.
+[[nodiscard]] bool lse_bypass_start() noexcept;
+std::uint32_t dev_id() noexcept;  // DBGMCU_IDCODE DEV_ID, expect 0x435 (V1)
 
 class Gpio final : public hal::IGpio {
  public:
@@ -21,6 +31,11 @@ class Gpio final : public hal::IGpio {
   bool read(hal::PinId pin) noexcept override;
 };
 
+// Flash with the torn-write rule (handoff #8 item 9, bring-up V9): a power cut
+// mid-program can leave a double-word with an ECC double error; reading it
+// raises NMI. NMI_Handler clears FLASH_ECCR.ECCD and sets a flag; read() then
+// returns all-zero bytes for the whole read, which no record accepts (bad
+// magic/CRC/MAC) and which never looks erased.
 class Flash final : public hal::IFlash {
  public:
   void read(std::uint32_t addr, std::uint8_t* out, std::size_t len) noexcept override;
@@ -28,12 +43,14 @@ class Flash final : public hal::IFlash {
   bool program_dword(std::uint32_t addr, std::uint64_t value) noexcept override;
   // Refuses to touch the firmware region (pages 0..59).
   static constexpr std::uint32_t kFirstWritablePage = 60U;
+  static std::uint32_t ecc_errors() noexcept;  // count since boot (bring-up V9)
 };
 
 class Trng final : public hal::ITrng {
  public:
   // Requires a 48 MHz CLK48 (HSI48) — enable_clock() turns it on.
   static bool enable_clock() noexcept;
+  static void disable_clock() noexcept;  // HSI48 off before STOP2
   bool fill(std::uint8_t* out, std::size_t len) noexcept override;
 
  private:
@@ -45,8 +62,13 @@ class Trng final : public hal::ITrng {
 class SysTickClock final : public hal::IClock {
  public:
   static void start(std::uint32_t core_hz) noexcept;  // 1 kHz tick
+  static void stop() noexcept;
   std::uint32_t now_ms() noexcept override;
   void delay_ms(std::uint32_t ms) noexcept override;
+  // Busy-wait (cycle counted, no tick needed). Used by the I2C/ATECC timing.
+  static void delay_us(std::uint32_t us) noexcept;
+  // Adds time spent in STOP2 (measured by the RV-3028 / wake source).
+  static void advance(std::uint32_t ms) noexcept;
 };
 
 class UsartTx final : public hal::IUartTx {
@@ -59,5 +81,67 @@ class UsartTx final : public hal::IUartTx {
  private:
   std::uint32_t base_;
 };
+
+// ------------------------------------------------------------------ I2C1 (V6)
+// PB6 SCL / PB7 SDA, 400 kHz. A write to address 0x00 (the ATECC608B wake
+// pulse) is sent at 100 kHz so SDA stays low for 80 us (>= 60 us tWLO).
+class I2c1 final : public drv::II2c {
+ public:
+  void init() noexcept;
+  bool write(std::uint8_t addr, const std::uint8_t* data, std::size_t len) noexcept override;
+  bool read(std::uint8_t addr, std::uint8_t* out, std::size_t len) noexcept override;
+  bool write_read(std::uint8_t addr, const std::uint8_t* wdata, std::size_t wlen, std::uint8_t* out,
+                  std::size_t rlen) noexcept override;
+  void delay_us(std::uint32_t us) noexcept override { SysTickClock::delay_us(us); }
+  // Bus recovery: 9 SCL pulses as GPIO, then re-init (a slave held SDA low).
+  void recover() noexcept;
+
+ private:
+  bool start(std::uint8_t addr, std::size_t n, bool rd, bool autoend) noexcept;
+  bool wait(std::uint32_t flag) noexcept;
+  bool finish() noexcept;
+};
+
+// ------------------------------------------------------------------ ADC1 on PA6 (V4)
+// Measures the AAA cell through R_ADC 10k / C_ADC 100n on ADC1_IN11, scaled
+// by VREFINT so the result doesn't depend on the exact VAULT_3V3. The ADC is
+// powered down between readings (deep power-down).
+class Battery final : public hal::IBattery {
+ public:
+  std::uint16_t aaa_millivolts() noexcept override;
+  std::uint16_t vdda_millivolts() noexcept { return vdda_mv_; }
+  static constexpr std::uint8_t kChannelAaa = 11U;
+
+ private:
+  bool power_up() noexcept;
+  void power_down() noexcept;
+  std::uint16_t convert(std::uint8_t ch) noexcept;
+  std::uint16_t vdda_mv_ = 0;
+};
+
+// ------------------------------------------------------------------ IR port (USART2)
+// TX on PA2 with TXINV (idle = LED off), RX on PA3 through the TLV3201
+// comparator (non-inverted). The receiver is powered only through
+// board::ir_rx_enable() (PB10 open-drain, needs HALL_DOCK_N low); RX bytes go
+// to a ring from the USART2 interrupt.
+class IrPort final : public hal::IIrPort {
+ public:
+  IrPort(hal::IGpio& gpio, std::uint32_t pclk_hz) noexcept;
+  bool rx_enable(bool on) noexcept override;
+  void send(const std::uint8_t* data, std::size_t len) noexcept override;
+  bool read_byte(std::uint8_t& b) noexcept;
+  std::uint32_t rx_errors() const noexcept;
+  void on_irq() noexcept;
+
+ private:
+  hal::IGpio& gpio_;
+  bool rx_on_ = false;
+};
+
+// ------------------------------------------------------------------ STOP2 (3.1, 3.6)
+// Wake sources: PA0 (Up) and PA1 (Select) falling, PA7 (Hall) both edges,
+// PA5 (VBUS_SENSE) both edges. Returns after wake with clocks restored.
+enum class WakeSource : std::uint8_t { kNone, kButtonUp, kButtonSelect, kHall, kVbus };
+WakeSource enter_stop2() noexcept;
 
 }  // namespace knd::stm32

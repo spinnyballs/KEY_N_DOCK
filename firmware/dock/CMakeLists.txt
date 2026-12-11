@@ -1,7 +1,7 @@
 # RP2040 Optical Dock firmware core (issue #10).
 # Host build: hardware-independent core + unit tests, incl. interop tests that
 # run the Key's real Vault code (knd_vault_core) against the Dock.
-# Target build (Pico SDK) is not wired up yet; see README.md.
+# Target build: the Pico SDK project in target/rp2040 (see README.md).
 
 add_library(knd_dock_core STATIC
   src/ir_frame.cpp
@@ -22,13 +22,6 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(knd_dock_core PUBLIC -fsanitize=address,undefined -fno-omit-frame-pointer)
     target_link_options(knd_dock_core PUBLIC -fsanitize=address,undefined)
   endif()
-endif()
-
-# Compile-only check of the RP2040 target skeleton (stub drivers). Never run.
-add_library(knd_dock_target_compile_check OBJECT target/rp2040/dock_main.cpp)
-target_link_libraries(knd_dock_target_compile_check PRIVATE knd_dock_core)
-if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
-  target_compile_options(knd_dock_target_compile_check PRIVATE -Wall -Wextra -Werror)
 endif()
 
 if(KND_BUILD_HOST_TESTS)
