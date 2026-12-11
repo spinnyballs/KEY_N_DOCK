@@ -1,0 +1,27 @@
+{
+  "board": "u1_stm32l431_breakout",
+  "schematic": "u1_sch",
+  "page": "P1",
+  "notes": "Module header pin n = J1 pin n (n=1..20, left column top->bottom) and J2 pin (n-20) (n=21..40, right column bottom->top, Pico convention).",
+  "parts": [
+    {"des":"U1","lcsc":"C486681","nets":{"1":"3V3","2":"PC13","3":"PC14","4":"PC15","5":"PH0","6":"PH1","7":"NRST","8":"GND","9":"3V3","10":"PA0","11":"PA1","12":"PA2","13":"PA3","14":"PA4","15":"PA5","16":"PA6","17":"PA7","18":"PB0","19":"PB1","20":"PB2","21":"PB10","22":"PB11","23":"GND","24":"3V3","25":"PB12","26":"PB13","27":"PB14","28":"PB15","29":"PA8","30":"PA9","31":"PA10","32":"PA11","33":"PA12","34":"PA13","35":"GND","36":"3V3","37":"PA14","38":"PA15","39":"PB3","40":"PB4","41":"PB5","42":"PB6","43":"PB7","44":"BOOT0","45":"PB8","46":"PB9","47":"GND","48":"3V3"}},
+    {"des":"J1","lcsc":"C22465880","value":"HDR 1x20 L","nets":{"1":"PC13","2":"PC14","3":"PC15","4":"PH0","5":"PH1","6":"NRST","7":"PA0","8":"PA1","9":"PA2","10":"PA3","11":"PA4","12":"PA5","13":"PA6","14":"PA7","15":"PB0","16":"PB1","17":"PB2","18":"PB10","19":"PB11","20":"GND"}},
+    {"des":"J2","lcsc":"C22465880","value":"HDR 1x20 R","nets":{"1":"PB12","2":"PB13","3":"PB14","4":"PB15","5":"PA8","6":"PA9","7":"PA10","8":"PA11","9":"PA12","10":"PA13","11":"PA14","12":"PA15","13":"PB3","14":"PB4","15":"PB5","16":"PB6","17":"PB7","18":"PB8","19":"PB9","20":"3V3"}},
+    {"des":"J3","lcsc":"C492404","value":"SWD","nets":{"1":"3V3","2":"PA13","3":"PA14","4":"NRST","5":"GND"}},
+    {"des":"J4","lcsc":"C492401","value":"BOOT0 JMP","nets":{"1":"BOOT0","2":"3V3"}},
+    {"des":"R1","lcsc":"C25804","value":"10k","nets":{"1":"BOOT0","2":"GND"}},
+    {"des":"C1","lcsc":"C14663","value":"100nF","nets":{"1":"3V3","2":"GND"}},
+    {"des":"C2","lcsc":"C14663","value":"100nF","nets":{"1":"3V3","2":"GND"}},
+    {"des":"C3","lcsc":"C14663","value":"100nF","nets":{"1":"3V3","2":"GND"}},
+    {"des":"C4","lcsc":"C14663","value":"100nF","nets":{"1":"3V3","2":"GND"}},
+    {"des":"C5","lcsc":"C15849","value":"1uF","nets":{"1":"3V3","2":"GND"}},
+    {"des":"C6","lcsc":"C19702","value":"10uF","nets":{"1":"3V3","2":"GND"}},
+    {"des":"C7","lcsc":"C14663","value":"100nF","nets":{"1":"NRST","2":"GND"}},
+    {"des":"Y1","lcsc":"C280830","value":"32.768kHz","dnp":true,"nets":{"1":"PC14","2":"PC15"}},
+    {"des":"C8","lcsc":"C1634","value":"10pF","dnp":true,"nets":{"1":"PC14","2":"GND"}},
+    {"des":"C9","lcsc":"C1634","value":"10pF","dnp":true,"nets":{"1":"PC15","2":"GND"}},
+    {"des":"SW1","lcsc":"C318884","value":"RESET","dnp":true,"nets":{"1":"NRST","2":"NRST","3":"GND","4":"GND"}},
+    {"des":"R2","lcsc":"C21190","value":"1k","dnp":true,"nets":{"1":"3V3","2":"LED_A"}},
+    {"des":"D1","lcsc":"C2286","value":"LED","dnp":true,"nets":{"1":"LED_A","2":"PB12"}}
+  ]
+}

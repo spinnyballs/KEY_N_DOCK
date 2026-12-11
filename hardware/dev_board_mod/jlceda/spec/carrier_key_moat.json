@@ -1,0 +1,243 @@
+{
+ "board": "carrier_100x100",
+ "schematic": "carrier_sch",
+ "page": "key_moat",
+ "generatedFrom": "hardware/dev_board/fab/key_n_dock_dev.net + gen_carrier.mjs",
+ "parts": [
+  {
+   "des": "C_U9",
+   "lcsc": "C14663",
+   "value": "100nF",
+   "dnp": false,
+   "half": "key",
+   "nets": {
+    "1": "COMMS_3V3",
+    "2": "GND"
+   }
+  },
+  {
+   "des": "C_U10",
+   "lcsc": "C14663",
+   "value": "100nF",
+   "dnp": false,
+   "half": "key",
+   "nets": {
+    "1": "VAULT_3V3",
+    "2": "GND"
+   }
+  },
+  {
+   "des": "JP_COMMS",
+   "lcsc": "C492401",
+   "value": "COMMS_I_JMP",
+   "dnp": true,
+   "half": "key",
+   "nets": {
+    "1": "COMMS_3V3_PRE",
+    "2": "COMMS_3V3"
+   }
+  },
+  {
+   "des": "J_LA_C",
+   "lcsc": "C2691448",
+   "value": "LA_COMMS_4P",
+   "dnp": true,
+   "half": "key",
+   "nets": {
+    "1": "COMMS_3V3",
+    "2": "COMMS_VBUS",
+    "3": "COMMS_RX",
+    "4": "GND"
+   }
+  },
+  {
+   "des": "LED_C",
+   "lcsc": "C2286",
+   "value": "KT-0603R",
+   "dnp": false,
+   "half": "key",
+   "nets": {
+    "1": "COMMS_LED_A",
+    "2": "COMMS_LED_N"
+   }
+  },
+  {
+   "des": "Q3",
+   "lcsc": "C7420339",
+   "value": "BSS138",
+   "dnp": false,
+   "half": "key",
+   "nets": {
+    "1": "USB_EN",
+    "2": "GND",
+    "3": "USB_MUX_OE_N"
+   }
+  },
+  {
+   "des": "R_CRX_PD",
+   "lcsc": "C25803",
+   "value": "100k",
+   "dnp": false,
+   "half": "key",
+   "nets": {
+    "1": "COMMS_RX",
+    "2": "GND"
+   }
+  },
+  {
+   "des": "R_JMP_C",
+   "lcsc": "C21189",
+   "value": "0R",
+   "dnp": false,
+   "half": "key",
+   "nets": {
+    "1": "COMMS_3V3_PRE",
+    "2": "COMMS_3V3"
+   }
+  },
+  {
+   "des": "R_LC",
+   "lcsc": "C21190",
+   "value": "1k",
+   "dnp": false,
+   "half": "key",
+   "nets": {
+    "1": "COMMS_3V3",
+    "2": "COMMS_LED_A"
+   }
+  },
+  {
+   "des": "R_MUX_PU",
+   "lcsc": "C25803",
+   "value": "100k",
+   "dnp": false,
+   "half": "key",
+   "nets": {
+    "1": "VAULT_3V3",
+    "2": "USB_MUX_OE_N"
+   }
+  },
+  {
+   "des": "R_PD1",
+   "lcsc": "C25803",
+   "value": "100k",
+   "dnp": false,
+   "half": "key",
+   "nets": {
+    "1": "COMMS_EN",
+    "2": "GND"
+   }
+  },
+  {
+   "des": "R_PD2",
+   "lcsc": "C25803",
+   "value": "100k",
+   "dnp": false,
+   "half": "key",
+   "nets": {
+    "1": "USB_EN",
+    "2": "GND"
+   }
+  },
+  {
+   "des": "R_VTX",
+   "lcsc": "C22775",
+   "value": "100R",
+   "dnp": false,
+   "half": "key",
+   "nets": {
+    "1": "VAULT_TX",
+    "2": "VAULT_TX_BUF"
+   }
+  },
+  {
+   "des": "TP_C33",
+   "lcsc": "C492400",
+   "value": "TP_COMMS_3V3",
+   "dnp": true,
+   "half": "key",
+   "nets": {
+    "1": "COMMS_3V3"
+   }
+  },
+  {
+   "des": "TP_CGND",
+   "lcsc": "C492400",
+   "value": "TP_CGND",
+   "dnp": true,
+   "half": "key",
+   "nets": {
+    "1": "GND"
+   }
+  },
+  {
+   "des": "TP_CVB",
+   "lcsc": "C492400",
+   "value": "TP_COMMS_VBUS",
+   "dnp": true,
+   "half": "key",
+   "nets": {
+    "1": "COMMS_VBUS"
+   }
+  },
+  {
+   "des": "U7",
+   "lcsc": "C2149796",
+   "value": "TPS22919DCKR",
+   "dnp": false,
+   "half": "key",
+   "nets": {
+    "1": "VAULT_3V3",
+    "2": "GND",
+    "3": "COMMS_EN",
+    "5": "COMMS_3V3_PRE",
+    "6": "COMMS_3V3_PRE"
+   }
+  },
+  {
+   "des": "U8",
+   "lcsc": "C2149796",
+   "value": "TPS22919DCKR",
+   "dnp": false,
+   "half": "key",
+   "nets": {
+    "1": "USB_5V",
+    "2": "GND",
+    "3": "USB_EN",
+    "5": "COMMS_VBUS",
+    "6": "COMMS_VBUS"
+   }
+  },
+  {
+   "des": "U9",
+   "lcsc": "C7598677",
+   "value": "SN74LVC1G125",
+   "dnp": false,
+   "half": "key",
+   "nets": {
+    "1": "GND",
+    "2": "VAULT_TX_BUF",
+    "3": "GND",
+    "4": "COMMS_RX",
+    "6": "COMMS_3V3"
+   }
+  },
+  {
+   "des": "U10",
+   "lcsc": "C129313",
+   "value": "TS3USB221ERSER",
+   "dnp": false,
+   "half": "key",
+   "nets": {
+    "1": "COMMS_USB_DP",
+    "2": "COMMS_USB_DM",
+    "5": "GND",
+    "6": "USB_MUX_OE_N",
+    "7": "USB_CONN_DM",
+    "8": "USB_CONN_DP",
+    "9": "GND",
+    "10": "VAULT_3V3"
+   }
+  }
+ ]
+}

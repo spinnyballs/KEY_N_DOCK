@@ -1,0 +1,430 @@
+{
+ "board": "carrier_100x100",
+ "schematic": "carrier_sch",
+ "page": "key_power",
+ "generatedFrom": "hardware/dev_board/fab/key_n_dock_dev.net + gen_carrier.mjs",
+ "parts": [
+  {
+   "des": "C_ADC",
+   "lcsc": "C14663",
+   "value": "100nF",
+   "dnp": false,
+   "half": "key",
+   "nets": {
+    "1": "AAA_ADC",
+    "2": "GND"
+   }
+  },
+  {
+   "des": "C_BIN",
+   "lcsc": "C19702",
+   "value": "10uF",
+   "dnp": false,
+   "half": "key",
+   "nets": {
+    "1": "AAA_VIN",
+    "2": "GND"
+   }
+  },
+  {
+   "des": "C_BOUT",
+   "lcsc": "C19702",
+   "value": "10uF",
+   "dnp": false,
+   "half": "key",
+   "nets": {
+    "1": "BOOST_3V3",
+    "2": "GND"
+   }
+  },
+  {
+   "des": "C_H1",
+   "lcsc": "C45783",
+   "value": "22uF",
+   "dnp": false,
+   "half": "key",
+   "nets": {
+    "1": "VAULT_3V3",
+    "2": "GND"
+   }
+  },
+  {
+   "des": "C_H2",
+   "lcsc": "C45783",
+   "value": "22uF",
+   "dnp": false,
+   "half": "key",
+   "nets": {
+    "1": "VAULT_3V3",
+    "2": "GND"
+   }
+  },
+  {
+   "des": "C_H3",
+   "lcsc": "C45783",
+   "value": "22uF",
+   "dnp": false,
+   "half": "key",
+   "nets": {
+    "1": "VAULT_3V3",
+    "2": "GND"
+   }
+  },
+  {
+   "des": "C_H4",
+   "lcsc": "C45783",
+   "value": "22uF",
+   "dnp": false,
+   "half": "key",
+   "nets": {
+    "1": "VAULT_3V3",
+    "2": "GND"
+   }
+  },
+  {
+   "des": "C_LDO1",
+   "lcsc": "C15849",
+   "value": "1uF",
+   "dnp": false,
+   "half": "key",
+   "nets": {
+    "1": "USB_LDO_3V3",
+    "2": "GND"
+   }
+  },
+  {
+   "des": "C_LDO_IN",
+   "lcsc": "C15849",
+   "value": "1uF",
+   "dnp": false,
+   "half": "key",
+   "nets": {
+    "1": "USB_5V",
+    "2": "GND"
+   }
+  },
+  {
+   "des": "C_OVP1",
+   "lcsc": "C14663",
+   "value": "100nF",
+   "dnp": false,
+   "half": "key",
+   "nets": {
+    "1": "USB_VBUS_RAW",
+    "2": "GND"
+   }
+  },
+  {
+   "des": "D2",
+   "lcsc": "C85364",
+   "value": "SRV05-4-P-T7",
+   "dnp": false,
+   "half": "key",
+   "nets": {
+    "1": "USB_CONN_DP",
+    "2": "GND",
+    "3": "USB_CONN_DM",
+    "5": "USB_5V"
+   }
+  },
+  {
+   "des": "J1",
+   "lcsc": "C165948",
+   "value": "TYPE-C-31-M-12",
+   "dnp": false,
+   "half": "key",
+   "nets": {
+    "1": "GND",
+    "2": "GND",
+    "3": "GND",
+    "4": "GND",
+    "A1B12": "GND",
+    "B1A12": "GND",
+    "A5": "KEY_USB_CC1",
+    "B5": "KEY_USB_CC2",
+    "A7": "USB_CONN_DM",
+    "B7": "USB_CONN_DM",
+    "A6": "USB_CONN_DP",
+    "B6": "USB_CONN_DP",
+    "A4B9": "USB_VBUS_RAW",
+    "B4A9": "USB_VBUS_RAW"
+   }
+  },
+  {
+   "des": "JP_VAULT",
+   "lcsc": "C492401",
+   "value": "VAULT_I_JMP",
+   "dnp": true,
+   "half": "key",
+   "nets": {
+    "1": "VAULT_3V3_PRE",
+    "2": "VAULT_3V3"
+   }
+  },
+  {
+   "des": "J_AAA",
+   "lcsc": "C131337",
+   "value": "JST_PH2_AAA",
+   "dnp": true,
+   "half": "key",
+   "nets": {
+    "1": "AAA_VIN",
+    "2": "GND"
+   }
+  },
+  {
+   "des": "L1",
+   "lcsc": "C42455341",
+   "value": "2.2uH",
+   "dnp": false,
+   "half": "key",
+   "nets": {
+    "1": "AAA_VIN",
+    "2": "BOOST_SW"
+   }
+  },
+  {
+   "des": "R_ADC",
+   "lcsc": "C25804",
+   "value": "10k",
+   "dnp": false,
+   "half": "key",
+   "nets": {
+    "1": "AAA_VIN",
+    "2": "AAA_ADC"
+   }
+  },
+  {
+   "des": "R_CC1",
+   "lcsc": "C23186",
+   "value": "5.1k",
+   "dnp": false,
+   "half": "key",
+   "nets": {
+    "1": "KEY_USB_CC1",
+    "2": "GND"
+   }
+  },
+  {
+   "des": "R_CC2",
+   "lcsc": "C23186",
+   "value": "5.1k",
+   "dnp": false,
+   "half": "key",
+   "nets": {
+    "1": "KEY_USB_CC2",
+    "2": "GND"
+   }
+  },
+  {
+   "des": "R_FB1",
+   "lcsc": "C25803",
+   "value": "100k",
+   "dnp": false,
+   "half": "key",
+   "nets": {
+    "1": "BOOST_3V3",
+    "2": "BOOST_FB_N1"
+   }
+  },
+  {
+   "des": "R_FB2",
+   "lcsc": "C25803",
+   "value": "100k",
+   "dnp": false,
+   "half": "key",
+   "nets": {
+    "1": "BOOST_FB_N1",
+    "2": "BOOST_FB_N2"
+   }
+  },
+  {
+   "des": "R_FB3",
+   "lcsc": "C25803",
+   "value": "100k",
+   "dnp": false,
+   "half": "key",
+   "nets": {
+    "1": "BOOST_FB_N2",
+    "2": "BOOST_FB_N3"
+   }
+  },
+  {
+   "des": "R_FB4",
+   "lcsc": "C25804",
+   "value": "10k",
+   "dnp": false,
+   "half": "key",
+   "nets": {
+    "1": "BOOST_FB_N3",
+    "2": "BOOST_FB"
+   }
+  },
+  {
+   "des": "R_FB5",
+   "lcsc": "C25803",
+   "value": "100k",
+   "dnp": false,
+   "half": "key",
+   "nets": {
+    "1": "BOOST_FB",
+    "2": "GND"
+   }
+  },
+  {
+   "des": "R_JMP_V",
+   "lcsc": "C21189",
+   "value": "0R",
+   "dnp": false,
+   "half": "key",
+   "nets": {
+    "1": "VAULT_3V3_PRE",
+    "2": "VAULT_3V3"
+   }
+  },
+  {
+   "des": "R_OVP1A",
+   "lcsc": "C23186",
+   "value": "5.1k",
+   "dnp": false,
+   "half": "key",
+   "nets": {
+    "1": "USB_VBUS_RAW",
+    "2": "KEY_OVP_MID"
+   }
+  },
+  {
+   "des": "R_OVP1B",
+   "lcsc": "C22975",
+   "value": "2k",
+   "dnp": false,
+   "half": "key",
+   "nets": {
+    "1": "KEY_OVP_MID",
+    "2": "KEY_OVP_FB"
+   }
+  },
+  {
+   "des": "R_OVP1C",
+   "lcsc": "C22975",
+   "value": "2k",
+   "dnp": false,
+   "half": "key",
+   "nets": {
+    "1": "KEY_OVP_FB",
+    "2": "GND"
+   }
+  },
+  {
+   "des": "R_VS1",
+   "lcsc": "C25803",
+   "value": "100k",
+   "dnp": false,
+   "half": "key",
+   "nets": {
+    "1": "USB_5V",
+    "2": "VBUS_SENSE"
+   }
+  },
+  {
+   "des": "R_VS2",
+   "lcsc": "C25803",
+   "value": "100k",
+   "dnp": false,
+   "half": "key",
+   "nets": {
+    "1": "VBUS_SENSE",
+    "2": "GND"
+   }
+  },
+  {
+   "des": "TP_KGND",
+   "lcsc": "C492400",
+   "value": "TP_GND",
+   "dnp": true,
+   "half": "key",
+   "nets": {
+    "1": "GND"
+   }
+  },
+  {
+   "des": "TP_V33",
+   "lcsc": "C492400",
+   "value": "TP_VAULT_3V3",
+   "dnp": true,
+   "half": "key",
+   "nets": {
+    "1": "VAULT_3V3"
+   }
+  },
+  {
+   "des": "U3",
+   "lcsc": "C2842395",
+   "value": "TPS61099DRVR",
+   "dnp": false,
+   "half": "key",
+   "nets": {
+    "1": "GND",
+    "2": "BOOST_3V3",
+    "3": "BOOST_FB",
+    "4": "AAA_VIN",
+    "5": "BOOST_SW",
+    "6": "AAA_VIN",
+    "7": "GND"
+   }
+  },
+  {
+   "des": "U4",
+   "lcsc": "C5446",
+   "value": "XC6206P332MR",
+   "dnp": false,
+   "half": "key",
+   "nets": {
+    "1": "GND",
+    "2": "USB_LDO_3V3",
+    "3": "USB_5V"
+   }
+  },
+  {
+   "des": "U5",
+   "lcsc": "C2869734",
+   "value": "LM66100DCKR",
+   "dnp": false,
+   "half": "key",
+   "nets": {
+    "1": "BOOST_3V3",
+    "2": "GND",
+    "3": "GND",
+    "6": "VAULT_3V3_PRE"
+   }
+  },
+  {
+   "des": "U6",
+   "lcsc": "C2869734",
+   "value": "LM66100DCKR",
+   "dnp": false,
+   "half": "key",
+   "nets": {
+    "1": "USB_LDO_3V3",
+    "2": "GND",
+    "3": "GND",
+    "6": "VAULT_3V3_PRE"
+   }
+  },
+  {
+   "des": "U15",
+   "lcsc": "C7465500",
+   "value": "ETA7014S2G",
+   "dnp": false,
+   "half": "key",
+   "nets": {
+    "1": "KEY_OVP_FB",
+    "2": "USB_VBUS_RAW",
+    "3": "USB_5V",
+    "4": "USB_VBUS_RAW",
+    "5": "USB_VBUS_RAW",
+    "6": "GND"
+   }
+  }
+ ]
+}

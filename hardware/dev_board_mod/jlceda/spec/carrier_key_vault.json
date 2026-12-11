@@ -1,0 +1,496 @@
+{
+ "board": "carrier_100x100",
+ "schematic": "carrier_sch",
+ "page": "key_vault",
+ "generatedFrom": "hardware/dev_board/fab/key_n_dock_dev.net + gen_carrier.mjs",
+ "parts": [
+  {
+   "des": "C_SW_DN",
+   "lcsc": "C14663",
+   "value": "100nF",
+   "dnp": false,
+   "half": "key",
+   "nets": {
+    "1": "SW_DN_NODE",
+    "2": "GND"
+   }
+  },
+  {
+   "des": "C_SW_SEL",
+   "lcsc": "C14663",
+   "value": "100nF",
+   "dnp": false,
+   "half": "key",
+   "nets": {
+    "1": "SW_SEL_NODE",
+    "2": "GND"
+   }
+  },
+  {
+   "des": "C_SW_UP",
+   "lcsc": "C14663",
+   "value": "100nF",
+   "dnp": false,
+   "half": "key",
+   "nets": {
+    "1": "SW_UP_NODE",
+    "2": "GND"
+   }
+  },
+  {
+   "des": "C_U11",
+   "lcsc": "C14663",
+   "value": "100nF",
+   "dnp": false,
+   "half": "key",
+   "nets": {
+    "1": "VAULT_3V3",
+    "2": "GND"
+   }
+  },
+  {
+   "des": "C_U12",
+   "lcsc": "C14663",
+   "value": "100nF",
+   "dnp": false,
+   "half": "key",
+   "nets": {
+    "1": "VAULT_3V3",
+    "2": "GND"
+   }
+  },
+  {
+   "des": "C_U14",
+   "lcsc": "C14663",
+   "value": "100nF",
+   "dnp": false,
+   "half": "key",
+   "nets": {
+    "1": "IR_RX_PWR",
+    "2": "GND"
+   }
+  },
+  {
+   "des": "C_VB1",
+   "lcsc": "C45783",
+   "value": "22uF",
+   "dnp": false,
+   "half": "key",
+   "nets": {
+    "1": "VBACKUP_RTC",
+    "2": "GND"
+   }
+  },
+  {
+   "des": "C_VB2",
+   "lcsc": "C45783",
+   "value": "22uF",
+   "dnp": false,
+   "half": "key",
+   "nets": {
+    "1": "VBACKUP_RTC",
+    "2": "GND"
+   }
+  },
+  {
+   "des": "C_VB3",
+   "lcsc": "C45783",
+   "value": "22uF",
+   "dnp": false,
+   "half": "key",
+   "nets": {
+    "1": "VBACKUP_RTC",
+    "2": "GND"
+   }
+  },
+  {
+   "des": "C_VB4",
+   "lcsc": "C45783",
+   "value": "22uF",
+   "dnp": false,
+   "half": "key",
+   "nets": {
+    "1": "VBACKUP_RTC",
+    "2": "GND"
+   }
+  },
+  {
+   "des": "D1",
+   "lcsc": "C2693592",
+   "value": "XYC-IR26C-LX4",
+   "dnp": false,
+   "half": "key",
+   "nets": {
+    "1": "KEY_IR_LED_A",
+    "2": "KEY_IR_LED_K"
+   }
+  },
+  {
+   "des": "J_KOLED",
+   "lcsc": "C2691448",
+   "value": "KEY_OLED_I2C",
+   "dnp": true,
+   "half": "key",
+   "nets": {
+    "1": "GND",
+    "2": "KOLED_VCC",
+    "3": "K_I2C_SCL",
+    "4": "K_I2C_SDA"
+   }
+  },
+  {
+   "des": "J_LA_K",
+   "lcsc": "C492407",
+   "value": "LA_KEY_8P",
+   "dnp": true,
+   "half": "key",
+   "nets": {
+    "1": "VAULT_TX",
+    "2": "COMMS_EN",
+    "3": "USB_EN",
+    "4": "K_I2C_SCL",
+    "5": "K_I2C_SDA",
+    "6": "KEY_IR_TX_G",
+    "7": "KEY_IR_RX_CMP",
+    "8": "GND"
+   }
+  },
+  {
+   "des": "LED_V",
+   "lcsc": "C2286",
+   "value": "KT-0603R",
+   "dnp": false,
+   "half": "key",
+   "nets": {
+    "1": "VAULT_LED_A",
+    "2": "VAULT_LED_N"
+   }
+  },
+  {
+   "des": "Q1",
+   "lcsc": "C2843576",
+   "value": "VEMT2023SLX01",
+   "dnp": false,
+   "half": "key",
+   "nets": {
+    "1": "KEY_IR_ANA",
+    "2": "GND"
+   }
+  },
+  {
+   "des": "Q2",
+   "lcsc": "C7420339",
+   "value": "BSS138",
+   "dnp": false,
+   "half": "key",
+   "nets": {
+    "1": "KEY_IR_TX_G",
+    "2": "GND",
+    "3": "KEY_IR_LED_K"
+   }
+  },
+  {
+   "des": "Q4",
+   "lcsc": "C15127",
+   "value": "AO3401A",
+   "dnp": false,
+   "half": "key",
+   "nets": {
+    "1": "HALL_DOCK_N",
+    "2": "VAULT_3V3",
+    "3": "IR_PWR"
+   }
+  },
+  {
+   "des": "Q5",
+   "lcsc": "C15127",
+   "value": "AO3401A",
+   "dnp": false,
+   "half": "key",
+   "nets": {
+    "1": "IR_RX_EN_N",
+    "2": "IR_PWR",
+    "3": "IR_RX_PWR"
+   }
+  },
+  {
+   "des": "R_B1",
+   "lcsc": "C21190",
+   "value": "1k",
+   "dnp": false,
+   "half": "key",
+   "nets": {
+    "1": "SW_UP_NODE",
+    "2": "BTN_UP"
+   }
+  },
+  {
+   "des": "R_B2",
+   "lcsc": "C21190",
+   "value": "1k",
+   "dnp": false,
+   "half": "key",
+   "nets": {
+    "1": "SW_SEL_NODE",
+    "2": "BTN_SEL"
+   }
+  },
+  {
+   "des": "R_B3",
+   "lcsc": "C21190",
+   "value": "1k",
+   "dnp": false,
+   "half": "key",
+   "nets": {
+    "1": "SW_DN_NODE",
+    "2": "BTN_DN"
+   }
+  },
+  {
+   "des": "R_HALL_PU",
+   "lcsc": "C25803",
+   "value": "100k",
+   "dnp": false,
+   "half": "key",
+   "nets": {
+    "1": "VAULT_3V3",
+    "2": "HALL_DOCK_N"
+   }
+  },
+  {
+   "des": "R_I2C1",
+   "lcsc": "C23162",
+   "value": "4.7k",
+   "dnp": false,
+   "half": "key",
+   "nets": {
+    "1": "VAULT_3V3",
+    "2": "K_I2C_SCL"
+   }
+  },
+  {
+   "des": "R_I2C2",
+   "lcsc": "C23162",
+   "value": "4.7k",
+   "dnp": false,
+   "half": "key",
+   "nets": {
+    "1": "VAULT_3V3",
+    "2": "K_I2C_SDA"
+   }
+  },
+  {
+   "des": "R_IRRX_PU",
+   "lcsc": "C25803",
+   "value": "100k",
+   "dnp": false,
+   "half": "key",
+   "nets": {
+    "1": "IR_PWR",
+    "2": "IR_RX_EN_N"
+   }
+  },
+  {
+   "des": "R_KIR",
+   "lcsc": "C22775",
+   "value": "100R",
+   "dnp": false,
+   "half": "key",
+   "nets": {
+    "1": "IR_PWR",
+    "2": "KEY_IR_LED_A"
+   }
+  },
+  {
+   "des": "R_KLD",
+   "lcsc": "C22975",
+   "value": "2k",
+   "dnp": false,
+   "half": "key",
+   "nets": {
+    "1": "IR_RX_PWR",
+    "2": "KEY_IR_ANA"
+   }
+  },
+  {
+   "des": "R_KTH1",
+   "lcsc": "C25804",
+   "value": "10k",
+   "dnp": false,
+   "half": "key",
+   "nets": {
+    "1": "IR_RX_PWR",
+    "2": "KEY_IR_VREF"
+   }
+  },
+  {
+   "des": "R_KTH2",
+   "lcsc": "C25804",
+   "value": "10k",
+   "dnp": false,
+   "half": "key",
+   "nets": {
+    "1": "KEY_IR_VREF",
+    "2": "GND"
+   }
+  },
+  {
+   "des": "R_LV",
+   "lcsc": "C21190",
+   "value": "1k",
+   "dnp": false,
+   "half": "key",
+   "nets": {
+    "1": "VAULT_3V3",
+    "2": "VAULT_LED_A"
+   }
+  },
+  {
+   "des": "SW_DN",
+   "lcsc": "C318884",
+   "value": "DOWN",
+   "dnp": false,
+   "half": "key",
+   "nets": {
+    "1": "SW_DN_NODE",
+    "2": "SW_DN_NODE",
+    "3": "GND",
+    "4": "GND"
+   }
+  },
+  {
+   "des": "SW_SEL",
+   "lcsc": "C318884",
+   "value": "SELECT",
+   "dnp": false,
+   "half": "key",
+   "nets": {
+    "1": "SW_SEL_NODE",
+    "2": "SW_SEL_NODE",
+    "3": "GND",
+    "4": "GND"
+   }
+  },
+  {
+   "des": "SW_UP",
+   "lcsc": "C318884",
+   "value": "UP",
+   "dnp": false,
+   "half": "key",
+   "nets": {
+    "1": "SW_UP_NODE",
+    "2": "SW_UP_NODE",
+    "3": "GND",
+    "4": "GND"
+   }
+  },
+  {
+   "des": "TP_KIRA",
+   "lcsc": "C492400",
+   "value": "TP_KIR_ANA",
+   "dnp": true,
+   "half": "key",
+   "nets": {
+    "1": "KEY_IR_ANA"
+   }
+  },
+  {
+   "des": "U11",
+   "lcsc": "C3019759",
+   "value": "RV-3028-C7",
+   "dnp": false,
+   "half": "key",
+   "nets": {
+    "1": "RTC_CLKOUT",
+    "3": "K_I2C_SCL",
+    "4": "K_I2C_SDA",
+    "5": "GND",
+    "6": "VBACKUP_RTC",
+    "7": "VAULT_3V3",
+    "8": "GND"
+   }
+  },
+  {
+   "des": "U12",
+   "lcsc": "C17561150",
+   "value": "ATECC608B",
+   "dnp": false,
+   "half": "key",
+   "nets": {
+    "4": "GND",
+    "5": "K_I2C_SDA",
+    "6": "K_I2C_SCL",
+    "8": "VAULT_3V3",
+    "9": "GND"
+   }
+  },
+  {
+   "des": "U13",
+   "lcsc": "C140921",
+   "value": "DRV5032",
+   "dnp": false,
+   "half": "key",
+   "nets": {
+    "1": "VAULT_3V3",
+    "2": "HALL_DOCK_N",
+    "3": "GND"
+   }
+  },
+  {
+   "des": "U14",
+   "lcsc": "C130037",
+   "value": "TLV3201",
+   "dnp": false,
+   "half": "key",
+   "nets": {
+    "1": "KEY_IR_RX_CMP",
+    "2": "GND",
+    "3": "KEY_IR_ANA",
+    "4": "KEY_IR_VREF",
+    "5": "IR_RX_PWR"
+   }
+  },
+  {
+   "des": "Q_OLED",
+   "lcsc": "C15127",
+   "value": "AO3401A",
+   "half": "key",
+   "nets": {
+    "1": "OLED_EN_N",
+    "2": "VAULT_3V3",
+    "3": "KOLED_VCC"
+   }
+  },
+  {
+   "des": "R_OLED_PU",
+   "lcsc": "C25803",
+   "value": "100k",
+   "half": "key",
+   "nets": {
+    "1": "VAULT_3V3",
+    "2": "OLED_EN_N"
+   }
+  },
+  {
+   "des": "JP_KOLED",
+   "lcsc": "C492401",
+   "value": "OLED bypass",
+   "dnp": true,
+   "half": "key",
+   "nets": {
+    "1": "VAULT_3V3",
+    "2": "KOLED_VCC"
+   }
+  },
+  {
+   "des": "TP_KGND_IR",
+   "lcsc": "C492400",
+   "value": "GND",
+   "dnp": true,
+   "half": "key",
+   "nets": {
+    "1": "GND"
+   }
+  }
+ ]
+}
