@@ -32,13 +32,13 @@ Known risk: `TLV3201` has only a very small built-in hysteresis, so slow edges p
 ## 2. Equipment and fixtures
 
 - Everything in [rev_a_bringup_plan.md](rev_a_bringup_plan.md) §1, especially the scope (10× probes, short ground springs on `TP_KIRA`/`TP_DIRA`) and the logic analyzer on `J_LA_K` 6–7 and `J_LA_D` 1–2.
-- **Alignment jig** (3D-printed, decision I3): holds the snapped Key half upright with its bottom edge over the Dock half's optics, with
+- **Alignment jig** (3D-printed, decision I3, [`mechanical/printed/`](../mechanical/printed/README.md)): holds the snapped Key half upright with its bottom edge over the Dock half's optics, with
   - the 15.00 mm optical pitch lined up (`D1`/`Q1` at X = 42.5/57.5 mm above `Q101`/`D101`),
   - a gap setting of 0 / 1 / 2 / 3 / 5 / 8 mm (spacer shims),
   - lateral offset ±0.5 / ±1 / ±2 mm and tilt 0 / 5 / 10°,
   - a slot for lens coupons in the light path, and a matte-black divider rib between TX and RX like the final cradle,
   - two N52 Ø5 × 2 mm magnets placed like the Dock cradle so `U13` trips.
-- **Lens coupons** (decision I2): clear SLA, 1.0 and 1.2 mm, and smoked with 2–3 dye levels (inside-dyed, never carbon black, AGENTS.md §4). Make two of each so the path can have both the Key window and the Dock window.
+- **Lens coupons** (decision I2): 21.7 × 12.2 mm (or two 10.1 mm halves with an air gap at the divider rib) to fit the jig's bridge; clear SLA, 1.0 and 1.2 mm, and smoked with 2–3 dye levels (inside-dyed, never carbon black, AGENTS.md §4). Make two of each so the path can have both the Key window and the Dock window.
 - Light sources: dark box (cardboard box lined black), office ceiling light (LED, note its flicker), incandescent or halogen desk lamp (strong 940 nm), a window with direct sun, a phone flashlight. A lux meter or phone app to note visible light (it doesn't measure 940 nm, so the TP readings are what count).
 - A TV remote (940 nm, 38 kHz bursts) and a phone camera that shows IR: quick checks that a receiver or LED works before the jig is ready.
 - 0603 resistor kit for `R_KLD`/`R_DLD`/`R_KTH*`/`R_DTH*`/`R_KIR`/`R_DIR` swaps.
@@ -176,7 +176,7 @@ Summary table: Hall trip/release distances, LED current each side, idle junk byt
 
 ## 8. Decisions for Roshan
 
-Roshan, 2026-12-12: he will 3D-print the mock-up PCBs and test/assembly jigs himself (printer in Auckland), handled in a separate thread.
+**Decided by Roshan, 2026-12-12:** I1, I4 and I5 as recommended. I2: yes, clear and smoked SLA coupons from JLC3DP with the PCB order (STLs in [`mechanical/printed/stl/lens_coupons_sla/`](../mechanical/printed/stl/lens_coupons_sla/)). I3: yes, printed locally in black PETG; design, STLs and how to set gap/offset/tilt in [`mechanical/printed/README.md`](../mechanical/printed/README.md).
 
 | # | Question | Recommendation |
 | :--- | :--- | :--- |
