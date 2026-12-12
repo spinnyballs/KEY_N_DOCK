@@ -9,7 +9,7 @@ for (const dir of ["stl", "stl_ref"]) for (const f of fs.readdirSync(path.join(o
   if (f.endsWith(".stl")) parts[f.replace(/\.stl$/, "").replace(/0$/, "")] = fs.readFileSync(path.join(out, dir, f)).toString("base64");
 const res = await build({ entryPoints: [path.join(here, "viewer.js")], bundle: true, write: false, format: "iife", minify: true });
 const js = res.outputFiles[0].text;
-const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>KEY_N_DOCK Key housing draft v0.1</title>
+const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>KEY_N_DOCK Key housing draft v0.2</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>html,body{margin:0;height:100%;overflow:hidden;font:13px system-ui,sans-serif;color:#222}#view{position:fixed;inset:0}
 #ui{position:fixed;left:10px;top:10px;background:#fffd;padding:8px 10px;border-radius:8px;max-width:420px;line-height:1.9;box-shadow:0 1px 4px #0002}

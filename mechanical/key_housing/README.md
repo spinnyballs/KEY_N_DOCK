@@ -1,6 +1,6 @@
-# Pocket Key housing, draft v0.1
+# Pocket Key housing, draft v0.2
 
-Titanium SLM frame + MJF PA12 sled, antenna cap and pebble back door + clear SLA lens and IR windows, around the final Key PCB envelope (26.6 x 52 mm). Design notes, decisions and the order plan: [docs/key_housing_draft.md](../../docs/key_housing_draft.md).
+Pill-shaped fob after Roshan's render: titanium SLM side rails + keyring loop, MJF PA12 sled, antenna cap and pebble back door, full-height clear SLA glass and IR windows, around the final Key PCB envelope (26.6 x 57 mm). Design notes, decisions and the order plan: [docs/key_housing_draft.md](../../docs/key_housing_draft.md).
 
 | Folder / file | What |
 | :--- | :--- |

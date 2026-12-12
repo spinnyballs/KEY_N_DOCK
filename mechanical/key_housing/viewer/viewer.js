@@ -15,16 +15,17 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xf3f3f1);
 const camera = new THREE.PerspectiveCamera(30, W / H, 1, 2000);
 const controls = new OrbitControls(camera, renderer.domElement);
-controls.target.set(0, 27, -6);
+controls.target.set(0, 33, -6);
 scene.add(new THREE.HemisphereLight(0xffffff, 0x888888, 1.6));
 const d1 = new THREE.DirectionalLight(0xffffff, 2.2); d1.position.set(60, 80, 120); scene.add(d1);
 const d2 = new THREE.DirectionalLight(0xffffff, 1.0); d2.position.set(-80, -40, -100); scene.add(d2);
 
 const STYLE = {
   frame: { color: 0x8d8f94, metalness: 0.7, roughness: 0.38 },
-  sled: { color: 0x1c1c1e, roughness: 0.85 }, cap: { color: 0x222224, roughness: 0.85 },
+  bail: { color: 0x8d8f94, metalness: 0.7, roughness: 0.38 },
+  sled: { color: 0x1c1c1e, roughness: 0.85 }, cap: { color: 0x7d7f84, metalness: 0.35, roughness: 0.5 },
   door: { color: 0x262628, roughness: 0.85 },
-  lens: { color: 0x9fc4dd, transparent: true, opacity: 0.28, roughness: 0.05 },
+  lens: { color: 0x14171c, transparent: true, opacity: 0.55, roughness: 0.05, metalness: 0.2 },
   ir_window: { color: 0xa8d8f0, transparent: true, opacity: 0.6 },
   button_cap: { color: 0x0b0b0b, roughness: 0.6 },
   ref_pcb: { color: 0x14361d }, ref_module: { color: 0x1d4d8f }, ref_glass: { color: 0x050508, roughness: 0.15 },
@@ -32,7 +33,7 @@ const STYLE = {
   ref_usb: { color: 0xc8c8c8, metalness: 0.8 }, ref_ir: { color: 0x6a2c8a }, ref_switches: { color: 0xdddddd },
   ref_vault: { color: 0x2a2a2a },
 };
-const EXPLODE = { cap: [0, 1, 0], door: [0, 0, -1], lens: [0, 0, 0.8], button_cap: [0.6, 0, 0],
+const EXPLODE = { cap: [0, 1, 0], bail: [0, 1.6, 0], door: [0, 0, -1], lens: [0, 0, 0.8], button_cap: [0.6, 0, 0],
   ir_window: [0, -0.6, 0], sled: [0, 0, -0.5], ref_aaa: [0, 0, -0.5] };
 const styleFor = (n) => { for (const k of Object.keys(STYLE).sort((a, b) => b.length - a.length)) if (n.startsWith(k)) return STYLE[k]; return { color: 0x888888 }; };
 const explodeFor = (n) => { for (const k of Object.keys(EXPLODE).sort((a, b) => b.length - a.length)) if (n.startsWith(k)) return EXPLODE[k]; return n.startsWith("ref_") ? [0, 0, -0.18] : [0, 0, 0]; };
@@ -64,13 +65,13 @@ function setView(v) {
 }
 function setVisible(group, on) { for (const [n, m] of Object.entries(objs)) if (group === "refs" ? n.startsWith("ref_") : n.startsWith(group)) m.visible = on; }
 ui.innerHTML = `
- <b>KEY_N_DOCK Key housing, draft v0.1</b>
+ <b>KEY_N_DOCK Key housing, draft v0.2</b>
  <div>View: ${["front", "back", "side", "top", "bottom", "usb"].map((v) => `<button data-v="${v}">${v}</button>`).join("")}</div>
  <div>Explode <input id="ex" type="range" min="0" max="25" value="0"></div>
  <div>Section <select id="sa"><option>none</option><option>x</option><option>y</option><option>z</option></select>
    <input id="sv" type="range" min="-20" max="65" step="0.5" value="0"> <span id="svv">0</span> mm</div>
- <div>${["frame", "sled", "cap", "door", "lens", "button_cap", "ir_window", "refs"].map((g) => `<label><input type="checkbox" data-g="${g}" checked>${g}</label>`).join(" ")}</div>
- <div class="k">Ti frame (grey) · nylon sled/cap/door (black) · clear lens · green = Key PCB, blue = OLED module, orange = AAA</div>`;
+ <div>${["frame", "bail", "sled", "cap", "door", "lens", "button_cap", "ir_window", "refs"].map((g) => `<label><input type="checkbox" data-g="${g}" checked>${g}</label>`).join(" ")}</div>
+ <div class="k">Ti frame + loop · nylon cap in Ti-grey paint · nylon sled/door (black) · smoked glass · green = Key PCB, blue = OLED module, orange = AAA</div>`;
 ui.querySelectorAll("button").forEach((b) => (b.onclick = () => setView(b.dataset.v)));
 ui.querySelector("#ex").oninput = (e) => setExplode(+e.target.value);
 const sa = ui.querySelector("#sa"), sv = ui.querySelector("#sv");
