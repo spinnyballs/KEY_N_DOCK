@@ -18,8 +18,10 @@
 param(
   [string[]]$Only = @('tests', 'key', 'dock', 'comms'),
   [switch]$SkipTests,
-  [string]$NcsVersion = 'v3.4.3'
+  [string]$NcsVersion = 'v3.4.3',
+  [string]$NcsWorkspace = ''
 )
+if (-not $NcsWorkspace) { $NcsWorkspace = "C:\ncs\$NcsVersion" }
 $ErrorActionPreference = 'Stop'
 $fw = Split-Path -Parent $PSScriptRoot          # firmware/
 $repo = Split-Path -Parent $fw
@@ -96,7 +98,8 @@ if ($Only -contains 'comms') {
   foreach ($v in @(@{ name = 'app'; dir = 'build-comms'; extra = @(); file = 'knd_comms_fw.hex' },
                    @{ name = 'bring-up'; dir = 'build-comms-bringup'; extra = @('--', '-DEXTRA_CONF_FILE=bringup.conf'); file = 'knd_comms_bringup.hex' })) {
     Step "comms: $($v.name)" {
-      $argv = @('sdk-manager', 'toolchain', 'launch', '--ncs-version', $NcsVersion, '--', 'west', 'build', '--no-sysbuild', '-p', 'auto',
+      # west only finds its workspace (and the build command) from inside it.
+      $argv = @('sdk-manager', 'toolchain', 'launch', '--ncs-version', $NcsVersion, '--chdir', $NcsWorkspace, '--', 'west', 'build', '--no-sysbuild', '-p', 'auto',
                 '-b', 'knd_comms_reva', $app, '-d', "$fw/$($v.dir)") + $v.extra
       Run nrfutil $argv
       Copy-Out "$fw/$($v.dir)/zephyr/zephyr.hex" 'comms' $v.file
