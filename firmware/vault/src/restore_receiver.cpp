@@ -160,13 +160,13 @@ RestoreReceiver::State RestoreReceiver::poll(std::uint32_t now_ms) noexcept {
   const std::uint32_t idle = now_ms - last_ms_;
   switch (state_) {
     case State::kWaitHello:
-      if (idle >= kHelloWaitMs) fail(Status::kEmpty);
+      if (idle >= knd::ir::tuning().key_restore_hello_wait_ms) fail(Status::kEmpty);
       break;
     case State::kReceiving:
-      if (idle >= kIdleTimeoutMs) fail(Status::kEmpty);  // Key lifted or Dock gave up
+      if (idle >= knd::ir::tuning().key_restore_idle_ms) fail(Status::kEmpty);  // Key lifted or Dock gave up
       break;
     case State::kReceived:
-      if (idle >= kKeyWaitMs) state_ = State::kNeedWords;
+      if (idle >= knd::ir::tuning().key_restore_key_wait_ms) state_ = State::kNeedWords;
       break;
     default:
       break;

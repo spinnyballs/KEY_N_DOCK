@@ -534,6 +534,14 @@ bool IrPort::read_byte(std::uint8_t& b) noexcept {
 
 std::uint32_t IrPort::rx_errors() const noexcept { return g_ir_errors; }
 
+void IrPort::set_baud(std::uint32_t pclk_hz, std::uint32_t baud) noexcept {
+  if (baud == 0U) return;
+  const std::uint32_t cr1 = reg(kU2 + kUsartCr1);
+  reg(kU2 + kUsartCr1) = cr1 & ~kUsartCr1Ue;  // BRR is only writable with UE = 0
+  reg(kU2 + kUsartBrr) = (pclk_hz + baud / 2U) / baud;
+  reg(kU2 + kUsartCr1) = cr1;
+}
+
 void IrPort::on_irq() noexcept {
   const std::uint32_t isr = reg(kU2 + kUsartIsr);
   if ((isr & (kUsartIsrOre | kUsartIsrFe | kUsartIsrNe)) != 0U) {

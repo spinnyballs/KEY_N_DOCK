@@ -87,8 +87,34 @@ int main(void) {
   uart_irq_callback_user_data_set(vault_uart, uart_isr, NULL);
   uart_irq_rx_enable(vault_uart);
 
+#if defined(CONFIG_KND_BRINGUP)
+  /* Bring-up: 3 blinks = alive, then counters once a second over RTT. */
+  for (int i = 0; i < 3; ++i) {
+    gpio_pin_set_dt(&led, 1);
+    k_msleep(150);
+    gpio_pin_set_dt(&led, 0);
+    k_msleep(150);
+  }
+  printk("KEY_N_DOCK comms bring-up: UART RX P0.08 115200, counters every 1 s\n");
+  uint32_t last_print = 0;
+  knd_comms_stats last = {0};
+#endif
+
   for (;;) {
     knd_comms_poll(&core, k_uptime_get_32());
+#if defined(CONFIG_KND_BRINGUP)
+    const uint32_t now = k_uptime_get_32();
+    if (now - last_print >= 1000U) {
+      last_print = now;
+      const knd_comms_stats* s = &core.stats;
+      if (memcmp(s, &last, sizeof(last)) != 0 || now < 3000U) {
+        printk("t=%u ok=%u crc=%u len=%u cmd=%u ovf=%u typed=%u wiped=%u mode=%d usb=%d ble_secure=%d\n", now,
+               s->frames_ok, s->crc_errors, s->bad_length, s->bad_command, s->ring_overflows, s->keys_typed,
+               s->keys_wiped, (int)core.mode, knd_usb_ready() ? 1 : 0, knd_ble_secure() ? 1 : 0);
+        last = *s;
+      }
+    }
+#endif
     k_msleep(1);
   }
   return 0;

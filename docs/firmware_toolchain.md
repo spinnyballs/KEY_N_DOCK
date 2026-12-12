@@ -35,6 +35,23 @@ Vault build options: `-DKND_RTT=OFF` drops the RTT console (default ON for bring
 
 Sizes on 2026-12-11: Vault 62.0 KB of the 120 KB firmware area (pages 0..59), 22.4 KB of 64 KB RAM; Dock 130 KB (data area starts at `0x3EC000`).
 
+### One command for everything (2026-12-12)
+
+`powershell -ExecutionPolicy Bypass -File firmware\tools\knd_build.ps1` runs the host tests and builds every image below, then copies the flashable files into `firmware\out\` with a `BUILD_INFO.txt` (commit, sizes, hashes). `-Only key,dock` builds a subset, and `-SkipTests` skips the host tests.
+
+| Image | Output in `firmware/out/` | What it is |
+| :--- | :--- | :--- |
+| Key app | `key/knd_vault_fw.hex` / `.elf` | Product Vault image (ATECC608B binder) |
+| Key app, dev binder | `key/knd_vault_fw_devbinder.*` | Board A only (`KND_INSECURE_DEV_BINDER`) |
+| Key bring-up | `key/knd_key_bringup.*` | RTT shell + boot self-test ([day_one_checklist.md](day_one_checklist.md) B3) |
+| Dock app / bring-up, Rev A | `dock-reva/knd_dock_fw.uf2`, `dock-reva/knd_dock_bringup.uf2` | `KND_DOCK_BOARD=reva` (default) |
+| Dock app / bring-up, modular | `dock-pico/...` | `KND_DOCK_BOARD=pico`: stock Raspberry Pi Pico, 2 MB flash, data area `0x1EC000`, `LED_D` on GP17 |
+| Comms app / bring-up | `comms/knd_comms_fw.hex`, `comms/knd_comms_bringup.hex` | Bring-up = `-DEXTRA_CONF_FILE=bringup.conf` (RTT counters) |
+
+Flashing is `firmware\tools\knd_flash.ps1 <key|comms|dock> <bringup|app|app-dev|recover> [-Probe cmsis-dap|stlink|jlink] [-Dock reva|pico] [-Rtt]`, and the RTT console is `firmware\tools\knd_rtt.ps1 <key|comms>`. The raw OpenOCD commands below are what these scripts run.
+
+The cloud container can also build the Key and Dock images: `apt-get install gcc-arm-none-eabi libnewlib-arm-none-eabi libstdc++-arm-none-eabi-newlib`, plus a Pico SDK clone from GitHub (GCC 13 there, 15.2 on the laptop). The Comms image needs the nRF Connect SDK, so it builds on the laptop only.
+
 ## 3. Flashing (when the boards arrive)
 
 Probe choice is still open (bring-up decision R3). Replace `cmsis-dap.cfg` with `stlink.cfg` for an ST-Link or `jlink.cfg` for a J-Link.

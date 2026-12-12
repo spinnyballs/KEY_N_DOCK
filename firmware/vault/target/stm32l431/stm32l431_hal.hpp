@@ -132,6 +132,9 @@ class IrPort final : public hal::IIrPort {
   bool read_byte(std::uint8_t& b) noexcept;
   std::uint32_t rx_errors() const noexcept;
   void on_irq() noexcept;
+  // Bring-up / IR calibration only (#7): other bit rates to measure margin.
+  // The product stays at hw::kOpticalIrBaud (decision I5).
+  void set_baud(std::uint32_t pclk_hz, std::uint32_t baud) noexcept;
 
  private:
   hal::IGpio& gpio_;

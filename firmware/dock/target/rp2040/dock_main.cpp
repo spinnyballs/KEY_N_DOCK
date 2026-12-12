@@ -26,6 +26,11 @@ void button_init(unsigned pin) {
   gpio_set_dir(pin, GPIO_IN);
   gpio_pull_up(pin);
 }
+#if defined(KND_DOCK_PICO)
+constexpr const char* kBoardName = "modular/Pico";
+#else
+constexpr const char* kBoardName = "Rev A";
+#endif
 bool pin_low(unsigned pin) { return !gpio_get(pin); }
 std::uint32_t millis() { return to_ms_since_boot(get_absolute_time()); }
 }  // namespace
@@ -35,6 +40,11 @@ int main() {
   gpio_init(board::kPinLedN);
   gpio_put(board::kPinLedN, true);
   gpio_set_dir(board::kPinLedN, GPIO_OUT);
+#if defined(KND_DOCK_PICO)
+  gpio_init(board::kPinPicoLed);  // Pico's own LED: steady on = firmware running
+  gpio_set_dir(board::kPinPicoLed, GPIO_OUT);
+  gpio_put(board::kPinPicoLed, true);
+#endif
 
   stdio_init_all();  // USB CDC only (no default UART on this board)
 
@@ -60,7 +70,7 @@ int main() {
 
   std::uint8_t jedec[3] = {};
   const bool id_ok = rp2040::NorFlash::jedec_id(jedec);
-  std::printf("KEY_N_DOCK Dock Rev A  flash %s %02X %02X %02X  rtc %s\n", id_ok ? "ok" : "??", jedec[0], jedec[1],
+  std::printf("KEY_N_DOCK Dock %s  flash %s %02X %02X %02X  rtc %s\n", kBoardName, id_ok ? "ok" : "??", jedec[0], jedec[1],
               jedec[2], rtc_ok ? "ok" : "MISSING");
 
   app.begin(millis());

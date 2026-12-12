@@ -35,6 +35,11 @@ inline constexpr PinId kI2cSda       {Port::B, 7};   // I2C1_SDA (AF4), 4.7k PU
 // --- Clock / status
 inline constexpr PinId kRtcClkout    {Port::C, 14};  // OSC32_IN bypass from RV-3028 CLKOUT (optional)
 inline constexpr PinId kVaultLedN    {Port::B, 12};  // active-LOW status LED
+// Modular dev board only (#17 carrier): PB0 = OLED_EN_N, gate of Q_OLED
+// (AO3401A, 100k pull-up R_OLED_PU), which switches the Key OLED's 3V3 unless
+// JP_KOLED is bridged. LOW = OLED powered. Unconnected on Rev A, so driving it
+// is harmless there.
+inline constexpr PinId kOledEnN      {Port::B, 0};
 
 // --- Dock / optical (security invariant 5)
 inline constexpr PinId kHallDockN    {Port::A, 7};   // DRV5032 OUT, LOW when seated on Dock (also gates Q4 -> IR_PWR)

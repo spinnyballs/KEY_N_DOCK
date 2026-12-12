@@ -41,7 +41,7 @@ void CheckinSession::on_frame(const IrFrame& f) noexcept {
 
 CheckinState CheckinSession::poll(std::uint32_t now_ms) noexcept {
   if (state_ == CheckinState::kWaiting &&
-      static_cast<std::uint32_t>(now_ms - start_ms_) >= kCheckinReplyWindowMs) {
+      static_cast<std::uint32_t>(now_ms - start_ms_) >= knd::ir::tuning().key_checkin_window_ms) {
     if (clock_behind_) {
       finish(CheckinState::kClockBehind);
     } else {
@@ -125,7 +125,7 @@ std::size_t PairingSession::poll_tx(std::uint32_t now_ms, std::uint8_t* out, std
     finish(PairState::kClockBehind);
     return 0;
   }
-  if (static_cast<std::uint32_t>(now_ms - start_ms_) >= kPairTimeoutMs) {
+  if (static_cast<std::uint32_t>(now_ms - start_ms_) >= knd::ir::tuning().key_pair_timeout_ms) {
     finish(PairState::kTimedOut);
     return 0;
   }
@@ -135,7 +135,7 @@ std::size_t PairingSession::poll_tx(std::uint32_t now_ms, std::uint8_t* out, std
     return checkin_.start(*trng_, k_dock_, not_before_s_, now_ms, out, cap);
   }
   if (static_cast<std::int32_t>(now_ms - next_offer_ms_) >= 0) {
-    next_offer_ms_ = now_ms + kPairRepeatMs;
+    next_offer_ms_ = now_ms + knd::ir::tuning().key_pair_repeat_ms;
     checkin_due_ = true;
     std::uint8_t p[knd::proto::kIrKeyIdBytes + 32U];
     std::memcpy(p, key_id_, knd::proto::kIrKeyIdBytes);

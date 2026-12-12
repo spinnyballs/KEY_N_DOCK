@@ -22,6 +22,7 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "knd/ir_tuning.hpp"
 #include "knd/protocols.hpp"
 #include "knd/vault/dead_man.hpp"
 #include "knd/vault/hal.hpp"
@@ -31,9 +32,10 @@
 
 namespace knd::vault {
 
-inline constexpr std::uint32_t kCheckinReplyWindowMs = 1000U;
-inline constexpr std::uint32_t kPairRepeatMs = 1000U;
-inline constexpr std::uint32_t kPairTimeoutMs = 120000U;  // time to walk to the Dock and press OK
+// Defaults; live values come from knd::ir::tuning() (bench-tunable).
+inline constexpr std::uint32_t kCheckinReplyWindowMs = knd::ir::IrTuning{}.key_checkin_window_ms;
+inline constexpr std::uint32_t kPairRepeatMs = knd::ir::IrTuning{}.key_pair_repeat_ms;
+inline constexpr std::uint32_t kPairTimeoutMs = knd::ir::IrTuning{}.key_pair_timeout_ms;  // time to walk to the Dock and press OK
 inline constexpr char kKdockSubkeyLabel[] = "KND-KDOCK-v1";
 
 enum class CheckinState : std::uint8_t {

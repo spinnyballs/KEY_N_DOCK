@@ -12,13 +12,16 @@
 //
 // UNTESTED ON SILICON. Bring-up order: docs/rev_a_bringup_plan.md §4.1.
 
+#include <cstddef>
 #include <cstdint>
+#include <cstring>
 
 #include "devices.hpp"
 #include "knd/drivers/atecc608.hpp"
 #include "knd/drivers/rv3028.hpp"
 #include "knd/drivers/ssd1306.hpp"
 #include "knd/hw_config.hpp"
+#include "knd/ir_tuning.hpp"
 #include "knd/vault/app.hpp"
 #include "knd/vault/board_rev_a.hpp"
 #include "knd/vault/ir_link.hpp"
@@ -48,6 +51,38 @@ bool wake_hold_ok(hal::PinId btn) noexcept {
   }
   return false;
 }
+
+#if defined(KND_RTT)
+// RTT console lines (bring-up builds): "IR?" lists the IR timing, "IR <name>
+// <value>" changes it in RAM (knd/ir_tuning.hpp, same syntax as the Dock's
+// USB console). Never prints secrets.
+void rtt_console_poll() noexcept {
+  static char line[64];
+  static std::size_t n = 0;
+  for (int c = rtt::read_byte(); c >= 0; c = rtt::read_byte()) {
+    if (c != '\n' && c != '\r') {
+      if (n + 1U < sizeof(line)) line[n++] = static_cast<char>(c);
+      continue;
+    }
+    if (n == 0U) continue;
+    line[n] = '\0';
+    n = 0;
+    if (std::strncmp(line, "IR?", 3) == 0) {
+      for (const ir::Param& p : ir::kParams) {
+        KND_LOG("IR %s %lu (%lu..%lu)\r\n", p.name, static_cast<unsigned long>(ir::tuning().*(p.field)),
+                static_cast<unsigned long>(p.min), static_cast<unsigned long>(p.max));
+      }
+    } else if (std::strncmp(line, "IR ", 3) == 0) {
+      KND_LOG("%s\r\n", ir::result_text(ir::set_from_text(line + 3)));
+    } else {
+      KND_LOG("ERR (IR? or IR <name> <value>)\r\n");
+      continue;
+    }
+    const char* w = ir::check(ir::tuning());
+    KND_LOG("%s\r\n", w != nullptr ? w : "IR CHECK OK");
+  }
+}
+#endif
 
 std::uint32_t rtc_seconds(drv::Rv3028& rtc) noexcept {
   std::uint32_t t = 0;
@@ -150,6 +185,9 @@ int main() {
       if (parser.feed(b, frame)) app.on_ir_frame(frame, now);
     }
 
+#if defined(KND_RTT)
+    rtt_console_poll();
+#endif
     app.tick(now);
     display.show(app.screen(), app.display_on());
 
