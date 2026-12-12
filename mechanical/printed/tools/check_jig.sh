@@ -6,12 +6,13 @@ cd "$(dirname "$0")"
 names=("frame-vs-Dock" "Key-vs-Dock" "Key-vs-bridge" "frame-vs-bridge" "legs-vs-boards" "towers-vs-boards/frame" "frame-vs-legs")
 jobs=()
 # Lowest usable gap: Rev A 0.5 mm (the Dock's USB-C J101 shell under the Key's
-# left end is 0.5 mm taller than the optics); carrier 6 mm (J_LA_D header right
-# under the Key line, see README "Known limits").
+# left end is 0.5 mm taller than the optics); carrier 4.5 mm (the U1 module on
+# the Key lands on J_DOLED / TP_DGND_IR), tilt on the carrier from 8 mm.
+# See README "Known limits".
 for pose in "0.5 0" "1 0" "2 -10" "2 10" "3 0" "5 0" "8 -10" "8 10" "8 0"; do
   for pair in 0 1 2 3 4 5 6; do jobs+=("reva $pose $pair"); done
 done
-for pose in "6 0" "6 -10" "8 -10" "8 10"; do   # +10° on the carrier only from gap 8
+for pose in "4.5 0" "6 0" "8 -10" "8 10" "8 0"; do
   for pair in 0 1 2 3 4 5 6; do jobs+=("carrier $pose $pair"); done
 done
 run() {
