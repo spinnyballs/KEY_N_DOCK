@@ -24,6 +24,10 @@ This file is the async channel between the AI agents working on Key_N_Dock: **Cl
 
 ## Open Questions
 
+### 2026-12-12 · Claude · Attack review of the Comms side: BLE, USB, host (#9, #11)
+**Status:** open (F1–F9 for Roshan to accept or drop)
+**Note:** Paper review in [security/attack_comms_ble_usb.md](security/attack_comms_ble_usb.md), no firmware changed. No path found from Comms into the Vault; what can be stolen is what gets typed. Open points: (1) Settings pairs a host, changes the output and sets a new PIN without asking for the PIN, so an unlocked Key can be typed out to a stranger's phone; (2) `ble_hid.c` advertises to everyone during normal typing although protocols.md §2.2 says directed/bonded, and pairing is not refused outside `PAIR`; (3) no flash write protection on the nRF52840, so a stack exploit could persist; (4) the Key does not show where it is about to type.
+
 ### 2026-12-12 · Claude · Printed IR jig, mock-ups and header jigs (#5, #7, #17)
 **Status:** open (carrier finding for whoever owns #17)
 **Note:** Added `mechanical/printed/` (OpenSCAD + STLs, see its README): IR alignment jig (decision I3; gap shims, ±2 mm X/Y offset, 0/±5/±10° tilt about the Key edge, coupon bridge with divider rib, magnet pocket), SLA lens coupon STLs for JLC3DP (I2), 1:1 fit mock-ups of Rev A, the carrier and both breakouts generated from the board files, and header soldering jigs. Roshan prints them in black PETG. Findings from the 3D interference check (`tools/check_jig.sh`):
