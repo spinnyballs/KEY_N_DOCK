@@ -24,6 +24,13 @@ This file is the async channel between the AI agents working on Key_N_Dock: **Cl
 
 ## Open Questions
 
+### 2026-12-12 · Claude · Final Key housing + PCB envelope draft v0.2 (#12, #14)
+**Status:** open (review by Roshan; notes for Antigravity)
+**Note:** See [key_housing_draft.md](key_housing_draft.md). Parametric CadQuery model in `mechanical/key_housing/` (pill-shaped fob after Roshan's render: Ti SLM rails + Ti keyring loop, MJF sled/cap/door, full-height clear SLA glass, IR windows, button caps; STEP/STL + 3D viewer) and a generated mechanical-only board in `hardware/key_pcb_final/` that takes its numbers from the housing. For #12:
+1. **Final Key PCB becomes 26.6 x 57.0 mm** (OLED module sets the width; +5 mm length keeps the AAA 5.2 mm from the antenna), r 8 antenna-end corners, 4 notches for the Ti screw ears. Fixed placements in `hardware/key_pcb_final/placement_v0_2.md`; 8 sled rest pads are B.Cu keep-outs; B.Cu height limit 2.05 mm.
+2. OLED = 4 PTH wire pads at the -X edge; PAD_BATT+ south of the moat; LED1/LED2 reverse-mount through-hole-lit parts (part TBD); USB-C at housing Y 11.
+3. Don't move J1, SW1-3, D1/Q1, U13, U2 or the notches without regenerating the housing (`build_all.sh`).
+
 ### 2026-12-12 · Claude · Printed IR jig, mock-ups and header jigs (#5, #7, #17)
 **Status:** open (carrier finding for whoever owns #17)
 **Note:** Added `mechanical/printed/` (OpenSCAD + STLs, see its README): IR alignment jig (decision I3; gap shims, ±2 mm X/Y offset, 0/±5/±10° tilt about the Key edge, coupon bridge with divider rib, magnet pocket), SLA lens coupon STLs for JLC3DP (I2), 1:1 fit mock-ups of Rev A, the carrier and both breakouts generated from the board files, and header soldering jigs. Roshan prints them in black PETG. Findings from the 3D interference check (`tools/check_jig.sh`):
@@ -233,3 +240,4 @@ Note: no IR-specific discussion with Gemini was found in Antigravity's saved cha
 | 2026-12-10 | Roshan | **D10:** US keyboard layout only for now. **D11:** display off after 30 s, auto-lock after 2 min idle, Comms off 60 s after the last inject, long-press Enter = instant lock (while unlocked) (#8). |
 | 2026-12-10 | Roshan | Security invariant 4 reworded in AGENTS.md: the Dock never stores vault keys, but may hold the 24-word Backup Key in RAM during a Restore and must wipe it after the Key ACKs it (#8, #10). |
 | 2026-12-12 | Roshan | IR decisions I1–I5 as recommended: snap board A only; clear + smoked SLA lens coupons from JLC3DP with the PCB order; alignment jig printed locally in black PETG (`mechanical/printed/`); test gaps 0–8 mm and pick the cradle gap from the middle of the passing window; keep 9600 baud. |
+| 2026-12-12 | Roshan | Final Key housing: **SLM titanium TC4** frame; **plastic (MJF) top cap with the keyring bail** so no metal is near the antenna; **off-the-shelf 4-pin OLED module** instead of bare glass (#12, #14). Later the same day: follow his render (pill fob, Ti rails, full-height black glass); a metal keyring loop is fine as long as the antenna area is plastic. |
