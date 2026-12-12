@@ -191,7 +191,7 @@ When board A has passed stages 0–3, repeat stages 0–3 on board B (it should 
 
 ## 6. Test firmware needed
 
-Bring-up firmware is throwaway-quality but kept in the repo (decision R4: `firmware/bringup/`), so results can be reproduced. It reuses the pin maps that already exist (`firmware/vault/include/knd/vault/board_rev_a.hpp`, `firmware/dock/include/knd/dock/board_rev_a.hpp`). Drivers get written on the laptop when the boards arrive (Roshan, 12-11).
+**Done 2026-12-12** (before the boards, see [day_one_checklist.md](day_one_checklist.md)): `firmware/bringup/` holds `key_bringup` and `dock_bringup` (shell + boot self-test, IR calibration modes), and the Comms bring-up is `firmware/comms/zephyr/bringup.conf`. Bring-up firmware is throwaway-quality but kept in the repo (decision R4: `firmware/bringup/`), so results can be reproduced. It reuses the pin maps that already exist (`firmware/vault/include/knd/vault/board_rev_a.hpp`, `firmware/dock/include/knd/dock/board_rev_a.hpp`). The chip drivers were written on 12-11 and are untested on silicon until the boards arrive.
 
 | Image | Target / toolchain | Console | Contents |
 | :--- | :--- | :--- | :--- |
@@ -220,6 +220,10 @@ All of: 1.1–1.11, 3.1, 3.3, 3.4, 3.7, C1–C2, C4, C8 (the `USB_EN = 0` half),
 | R4 | Keep bring-up firmware in the repo (`firmware/bringup/`)? | Yes, so the measurements can be reproduced on board B and later on #12/#13. |
 | R5 | Is a 2-board PCBA order enough? JLCPCB makes 5 bare PCBs anyway. | Assemble 2 (as planned); the 3 bare PCBs are spare optics/seam coupons for #7. |
 | R6 | microSD format support on the Dock: FAT32 only (cards up to 32 GB), or exFAT too? | FAT32 only for v1; tell the user to use an SDHC card, or reformat larger cards to FAT32. |
+
+### Decisions (Roshan, 2026-12-12)
+
+R1–R6 all as recommended: `U2` reflow after the power tests, board B's `U12` is the lock spare, 2× CMSIS-DAP probes, bring-up firmware in `firmware/bringup/`, 2 assembled boards, microSD FAT32 only. Both the Rev A board and the modular set (#17) will be ordered.
 
 ## 9. Results tables (fill in at the bench)
 

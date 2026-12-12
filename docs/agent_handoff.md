@@ -24,6 +24,15 @@ This file is the async channel between the AI agents working on Key_N_Dock: **Cl
 
 ## Open Questions
 
+### 2026-12-12 · Claude · Day-one kit: bring-up images, IR tuning, modular Dock build (#5, #6, #7, #17)
+**Status:** open (notes for Antigravity; decisions below are settled)
+**Note:** Roshan has ~14 days of prep, then ~14 days in China with the boards. Everything needed on the bench is now in the repo: [day_one_checklist.md](day_one_checklist.md).
+1. **Decisions (Roshan, 12-12):** order **both** Rev A and the modular set (when a JLC promo appears, ~7 days before the China window). R1–R6 as recommended (2× CMSIS-DAP probes). USB VID/PID: Zephyr test IDs for the dev boards, real IDs before shipping. Dock joystick: decide with #13. IR jigs/mock-ups: Roshan 3D-prints them (separate thread).
+2. **`firmware/bringup/`:** `key_bringup` (RTT shell, boot self-test on OLED), `dock_bringup` (USB CDC shell, boot self-test), shared shell + IR calibration codec (test frame type `0x7F`, PRBS-9 payload, per-bit error counts; host test `bringup_test_common`). Comms bring-up = `comms/zephyr/bringup.conf` + `CONFIG_KND_BRINGUP` (RTT counters, never payloads).
+3. **`knd/ir_tuning.hpp`:** every IR timeout/retry/repeat moved into one struct with ranges. Changeable at runtime: Dock USB lines `IR?` / `IR <name> <value>`, Key RTT lines (same syntax). Defaults unchanged. New: `key_backup_frame_gap_ms` (default 0). `check()` warns when Key and Dock values disagree (e.g. Key restore idle timeout shorter than the Dock's chunk give-up time).
+4. **Modular carrier findings:** the Dock half is a stock Pico (2 MB W25Q16) but the Dock data area was hard-coded at `0x3EC000` (4 MB). Now `KND_DOCK_FLASH_TOP` (`KND_DOCK_BOARD=pico` build → `0x1EC000`); its `LED_D` is on GP17. The carrier's `Q_OLED` gate is on `PB0` (`OLED_EN_N`, pulled up → OLED off): all Key images now drive `PB0` LOW at reset (unconnected on Rev A). Watch for I2C loading by an unpowered OLED module if `JP_KOLED` is left open.
+5. **Scripts:** `firmware/tools/knd_build.ps1` (everything → `firmware/out/` + `BUILD_INFO.txt`), `knd_flash.ps1`, `knd_rtt.ps1`.
+
 ### 2026-12-11 · Claude · Toolchains on the laptop and target drivers (Phase B, #8 #9 #10)
 **Status:** open
 **Note:** Toolchains are installed on the laptop and listed in [firmware_toolchain.md](firmware_toolchain.md) (Arm GCC 15.2, Pico SDK 2.3.1, picotool, OpenOCD, WinLibs GCC 16 for host tests, nRF Connect SDK v3.4.3). The Vault and Dock images now build for their chips; nothing has run on silicon. Choices made where the docs were silent:
