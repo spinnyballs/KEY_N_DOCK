@@ -43,8 +43,9 @@ set({
   LED_D: [64, 24.5, 0], R_LD: [64, 21.5, 0],
   SW_RST: [62, 5.5, 0], SW_MSC: [71, 4.2, 0],
   R_B101: [60.5, 10, 90], C_SW_RST: [62.5, 10, 90], R_B102: [64.5, 10, 90], C_SW_MSC: [66.5, 10, 90],
-  J_LA_D: [13, 29, 0], J_DOLED: [29, 31, 0], TP_DIRA: [36, 27, 0], TP_DGND_IR: [36, 34, 0],
-  JP_DOCK: [8, 36.5, 0], R_JMP_D: [13, 36.5, 0], C_D3V3: [17, 36.5, 0],
+  // Tall parts (8.5 mm headers, test pins) stay out of y 20..36: the snapped Key stands on the IR line y = 29 (IR jig, PR 28).
+  J_LA_D: [30, 41.5, 0], J_DOLED: [55, 41.5, 0], TP_DIRA: [43.5, 39, 0], TP_DGND_IR: [46.5, 39, 0],
+  JP_DOCK: [10, 39, 0], R_JMP_D: [14.5, 39, 0], C_D3V3: [17, 39, 0],
 });
 const spec = JSON.parse(fs.readFileSync('spec/carrier.json'));
 const names = (spec.parts || []).map(p => p.des || p.designator);
