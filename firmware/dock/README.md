@@ -14,7 +14,7 @@ libraries from the firmware root with `KND_TARGET=rp2040`.
 
 | File | Driver |
 | :--- | :--- |
-| `dock_drivers.cpp` | I2C0 (400 kHz), QSPI NOR via `flash_safe_execute` (refuses anything below `0x3EC000`, verifies after write), RV-3028-C7 (backup switchover on, **trickle charger off**, CLKOUT off), SSD1306 two-line text, UART0 9600 8N1 with GPIO0 output inverted + RX ring from the IRQ, USB CDC lines |
+| `dock_drivers.cpp` | I2C0 (400 kHz), QSPI NOR via `flash_safe_execute` (refuses anything below `kDockDataBase`: `0x3EC000` on Rev A, `0x1EC000` on a stock Pico, verifies after write), RV-3028-C7 (backup switchover on, **trickle charger off**, CLKOUT off), SSD1306 two-line text, UART0 9600 8N1 with GPIO0 output inverted + RX ring from the IRQ, USB CDC lines |
 | `sd_card.cpp` | microSD SPI mode (CMD0/8/ACMD41/58, single-block read/write, 400 kHz init then 12.5 MHz), FatFs disk glue, FAT times from the RTC, `IFileStore` (FAT32 only, decision R6) |
 | `dock_main.cpp` | Wiring and main loop (IR bytes, USB `TIME` lines, buttons, 2 s LED heartbeat) |
 

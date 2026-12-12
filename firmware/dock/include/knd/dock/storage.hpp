@@ -20,16 +20,24 @@ inline constexpr std::uint32_t kVaultEncBytes = 63712U;
 inline constexpr std::uint16_t kVaultEncChunks =
     static_cast<std::uint16_t>((kVaultEncBytes + kIrMaxPayload - 1U) / kIrMaxPayload);
 
-// Flash map (offsets from the start of U102). Placed at the top of the first
-// 4 MB so it fits both the W25Q32 (Rev A) and the W25Q64 (final Dock); the
-// firmware image lives at 0 and must stay below kDockDataBase.
+// Flash map (offsets from the start of the QSPI flash). Placed at the top of
+// the first 4 MB so it fits both the W25Q32 (Rev A U102) and the W25Q64
+// (final Dock); the firmware image lives at 0 and must stay below
+// kDockDataBase. The modular dev board's stock Raspberry Pi Pico has only
+// 2 MB (W25Q16), so its build sets KND_DOCK_FLASH_TOP=0x200000 and the same
+// 80 KB map moves to the top of 2 MB.
+#ifndef KND_DOCK_FLASH_TOP
+#define KND_DOCK_FLASH_TOP 0x400000U
+#endif
 inline constexpr std::uint32_t kSector = hal::INorFlash::kSectorBytes;
-inline constexpr std::uint32_t kDockDataBase = 0x3EC000U;
+inline constexpr std::uint32_t kDockFlashTop = KND_DOCK_FLASH_TOP;
+inline constexpr std::uint32_t kDockDataBase = kDockFlashTop - 0x14000U;     // 0x3EC000 on 4 MB
 inline constexpr std::uint32_t kStagingMetaAddr = kDockDataBase;            // 1 sector
 inline constexpr std::uint32_t kStagingDataAddr = kDockDataBase + kSector;  // 16 sectors
 inline constexpr std::uint32_t kStagingDataSectors = 16U;
-inline constexpr std::uint32_t kConfigAddrA = 0x3FE000U;
-inline constexpr std::uint32_t kConfigAddrB = 0x3FF000U;
+inline constexpr std::uint32_t kConfigAddrA = kDockFlashTop - 2U * kSector;  // 0x3FE000 on 4 MB
+inline constexpr std::uint32_t kConfigAddrB = kDockFlashTop - kSector;       // 0x3FF000 on 4 MB
+static_assert(kDockFlashTop == 0x400000U || kDockFlashTop == 0x200000U, "flash top: 4 MB or 2 MB");
 static_assert(kStagingDataSectors * kSector >= kVaultEncBytes, "staging too small");
 static_assert(kStagingDataAddr + kStagingDataSectors * kSector <= kConfigAddrA, "map overlap");
 

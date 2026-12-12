@@ -2,6 +2,7 @@
 #include <cstring>
 
 #include "check.hpp"
+#include "knd/ir_tuning.hpp"
 #include "key_sim.hpp"
 #include "sim_dock.hpp"
 
@@ -178,10 +179,46 @@ void menu_edges() {
 
 }  // namespace
 
+// Bench tuning (knd/ir_tuning.hpp): the USB console changes the Restore
+// timing at runtime, out-of-range values are refused, and the sender uses
+// the live value.
+void tuning_over_usb() {
+  knd::ir::reset();
+  dsim::Rig r;
+  r.app->on_usb_line("IR restore_hello_timeout_ms 3000", r.now);
+  CHECK(r.usb.last() == "OK");
+  r.app->on_usb_line("IR restore_retry_ms 1", r.now);
+  CHECK(r.usb.last() == "ERR RANGE");
+  r.app->on_usb_line("IR no_such_thing 5", r.now);
+  CHECK(r.usb.last().rfind("ERR NAME", 0) == 0);
+  r.app->on_usb_line("IR?", r.now);
+  CHECK(r.usb.last() == "IR CHECK OK");
+  bool listed = false;
+  for (const auto& l : r.usb.lines) listed = listed || l.rfind("IR restore_hello_timeout_ms 3000 ", 0) == 0;
+  CHECK(listed);
+
+  ksim::Exporter e(ksim::make_image(5), 1);
+  put_snapshot(r, e);
+  r.app->on_ui(UiEvent::kNext, r.now);
+  r.app->on_ui(UiEvent::kConfirm, r.now);
+  r.app->on_ui(UiEvent::kCancel, r.now);
+  KeyRx k;
+  k.silent = true;
+  run(r, k, 4000);
+  CHECK(r.app->mode() == DockApp::Mode::kIdle);  // gave up after 3 s, not 60 s
+  CHECK(r.disp.l1 == "RESTORE FAILED");
+
+  // A Key timeout shorter than the Dock's chunk give-up time is flagged.
+  r.app->on_usb_line("IR key_restore_idle_ms 1000", r.now);
+  CHECK(r.usb.last().rfind("WARN", 0) == 0);
+  knd::ir::reset();
+}
+
 int main() {
   restore_clean_and_lossy();
   hello_waits_for_key_then_times_out();
   key_goes_silent_mid_restore();
   menu_edges();
+  tuning_over_usb();
   return check::finish("dock_test_restore");
 }

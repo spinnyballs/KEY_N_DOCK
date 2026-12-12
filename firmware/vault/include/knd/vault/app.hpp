@@ -191,6 +191,7 @@ class App {
   BackupExporter* exporter_ = nullptr;
   alignas(BackupExporter) std::uint8_t exporter_mem_[sizeof(BackupExporter)] = {};
   std::uint32_t backup_k_ = 0;
+  std::uint32_t backup_sent_ms_ = 0;
   std::uint32_t backup_loops_ = 0;
   char fp_[8] = {};
 };

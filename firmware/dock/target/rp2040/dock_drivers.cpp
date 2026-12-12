@@ -174,10 +174,14 @@ constexpr std::size_t kIrRing = 512U;  // > one chunk frame; power of two
 volatile std::uint8_t g_ring[kIrRing];
 volatile std::uint32_t g_head = 0;
 volatile std::uint32_t g_tail = 0;
+volatile std::uint32_t g_rx_errors = 0;  // framing / break / overrun (bring-up #7)
 
 void uart0_irq() {
   while (uart_is_readable(uart0)) {
-    const auto b = static_cast<std::uint8_t>(uart_getc(uart0));
+    // DR bits 8..11 = FE, PE, BE, OE for this byte.
+    const std::uint32_t dr = uart_get_hw(uart0)->dr;
+    if ((dr & 0xF00U) != 0U) g_rx_errors = g_rx_errors + 1U;
+    const auto b = static_cast<std::uint8_t>(dr & 0xFFU);
     if (g_head - g_tail < kIrRing) {
       g_ring[g_head % kIrRing] = b;
       g_head = g_head + 1U;
@@ -206,6 +210,10 @@ void IrUart::send(const std::uint8_t* data, std::size_t len) noexcept {
   uart_write_blocking(uart0, data, len);
   uart_tx_wait_blocking(uart0);
 }
+
+std::uint32_t IrUart::rx_errors() noexcept { return g_rx_errors; }
+
+void IrUart::set_baud(std::uint32_t baud) noexcept { (void)uart_set_baudrate(uart0, baud); }
 
 bool IrUart::read_byte(std::uint8_t& b) noexcept {
   if (g_tail == g_head) return false;

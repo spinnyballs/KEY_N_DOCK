@@ -78,12 +78,37 @@ if(KND_TARGET STREQUAL "stm32l431")
     COMMAND ${CMAKE_OBJCOPY} -O binary $<TARGET_FILE:knd_vault_fw> $<TARGET_FILE_DIR:knd_vault_fw>/knd_vault_fw.bin
     COMMAND ${CMAKE_SIZE} $<TARGET_FILE:knd_vault_fw>
     VERBATIM)
+  # Bring-up / self-test image (rev_a_bringup_plan.md §6): RTT console always.
+  add_executable(knd_key_bringup
+    ${KND_STM32_SOURCES}
+    target/stm32l431/startup.cpp
+    target/stm32l431/syscalls.cpp
+    ../bringup/key/key_bringup.cpp
+  )
+  target_include_directories(knd_key_bringup PRIVATE target/stm32l431)
+  target_link_libraries(knd_key_bringup PRIVATE knd_vault_core knd_drivers knd_bringup_common)
+  target_compile_definitions(knd_key_bringup PRIVATE KND_RTT=1)
+  target_compile_options(knd_key_bringup PRIVATE -Wall -Wextra -Werror)
+  set_target_properties(knd_key_bringup PROPERTIES SUFFIX ".elf" LINK_DEPENDS "${_ld}")
+  target_link_options(knd_key_bringup PRIVATE "-T${_ld}" "-Wl,--print-memory-usage" "-Wl,--no-warn-rwx-segments")
+  add_custom_command(TARGET knd_key_bringup POST_BUILD
+    COMMAND ${CMAKE_OBJCOPY} -O ihex $<TARGET_FILE:knd_key_bringup> $<TARGET_FILE_DIR:knd_key_bringup>/knd_key_bringup.hex
+    COMMAND ${CMAKE_SIZE} $<TARGET_FILE:knd_key_bringup>
+    VERBATIM)
 elseif(KND_TARGET STREQUAL "host")
   # Compile-only check of the register-level STM32L431 drivers on the host,
   # so they stay compile-ready on machines without the ARM toolchain.
   add_library(knd_vault_target_compile_check OBJECT ${KND_STM32_SOURCES})
   target_link_libraries(knd_vault_target_compile_check PRIVATE knd_vault_core knd_drivers)
   target_compile_definitions(knd_vault_target_compile_check PRIVATE KND_INSECURE_DEV_BINDER=1)
+  # ... and of the Key bring-up image and the product main() (RTT on).
+  add_library(knd_key_bringup_compile_check OBJECT ../bringup/key/key_bringup.cpp target/stm32l431/main.cpp)
+  target_include_directories(knd_key_bringup_compile_check PRIVATE target/stm32l431)
+  target_link_libraries(knd_key_bringup_compile_check PRIVATE knd_vault_core knd_drivers knd_bringup_common)
+  target_compile_definitions(knd_key_bringup_compile_check PRIVATE KND_RTT=1)
+  if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(knd_key_bringup_compile_check PRIVATE -Wall -Wextra -Werror)
+  endif()
   if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(knd_vault_target_compile_check PRIVATE -Wall -Wextra -Werror)
   endif()

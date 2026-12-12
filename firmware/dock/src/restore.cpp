@@ -87,7 +87,7 @@ void RestoreSender::on_msg(const RxMsg& m, std::uint32_t now_ms) noexcept {
   }
   if (state_ != State::kSending || m.seq != next_) return;  // stale or echoed ACK
   if (m.kind == MsgKind::kNack) {
-    if (++tries_ > kMaxChunkRetries) {
+    if (++tries_ > knd::ir::tuning().restore_max_chunk_retries) {
       finish(State::kFailed);
       return;
     }
@@ -110,13 +110,13 @@ void RestoreSender::on_msg(const RxMsg& m, std::uint32_t now_ms) noexcept {
 
 void RestoreSender::tick(std::uint32_t now_ms) noexcept {
   if (state_ != State::kAwaitHelloAck && state_ != State::kSending && state_ != State::kSendingKey) return;
-  if (now_ms - sent_ms_ < kRetryMs) return;
+  if (now_ms - sent_ms_ < knd::ir::tuning().restore_retry_ms) return;
   if (state_ == State::kAwaitHelloAck) {
-    if (now_ms - started_ms_ >= kHelloTimeoutMs) {
+    if (now_ms - started_ms_ >= knd::ir::tuning().restore_hello_timeout_ms) {
       finish(State::kFailed);
       return;
     }
-  } else if (++tries_ > kMaxChunkRetries) {
+  } else if (++tries_ > knd::ir::tuning().restore_max_chunk_retries) {
     finish(State::kFailed);
     return;
   } else {

@@ -23,15 +23,15 @@ class I2c0 final : public drv::II2c {
   void delay_us(std::uint32_t us) noexcept override;
 };
 
-// U102 W25Q32JV (D7). Erase/program run with interrupts off through
+// U102 W25Q32JV (D7; a stock Pico has a 2 MB W25Q16, see storage.hpp). Erase/program run with interrupts off through
 // flash_safe_execute (the firmware runs from the same chip). Refuses any
-// address below the Dock data area (0x3EC000) so a bug can't erase code.
+// address below the Dock data area (kDockDataBase) so a bug can't erase code.
 class NorFlash final : public hal::INorFlash {
  public:
   bool erase_sector(std::uint32_t addr) noexcept override;
   bool program(std::uint32_t addr, const std::uint8_t* data, std::size_t len) noexcept override;
   void read(std::uint32_t addr, std::uint8_t* out, std::size_t len) noexcept override;
-  static bool jedec_id(std::uint8_t id[3]) noexcept;  // expect EF 40 16
+  static bool jedec_id(std::uint8_t id[3]) noexcept;  // expect EF 40 16 (Rev A) / EF 40 15 (Pico)
 };
 
 // U104 RV-3028-C7 (R1, R4). init() writes the Dock EEPROM settings once:
@@ -69,6 +69,9 @@ class IrUart final : public hal::IIrTx {
   void init() noexcept;
   void send(const std::uint8_t* data, std::size_t len) noexcept override;
   static bool read_byte(std::uint8_t& b) noexcept;
+  static std::uint32_t rx_errors() noexcept;  // framing/break/overrun since boot
+  // Bring-up / IR calibration only (#7); the product stays at 9600 (I5).
+  static void set_baud(std::uint32_t baud) noexcept;
 };
 
 // USB CDC (pico_stdio_usb): the PC sets the Dock clock with "TIME <unix_s>".

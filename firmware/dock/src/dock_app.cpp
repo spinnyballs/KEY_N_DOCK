@@ -3,6 +3,7 @@
 #include <cstdio>
 #include <cstring>
 
+#include "knd/ir_tuning.hpp"
 #include "knd/vault/crypto.hpp"
 #include "knd/vault/vault_session.hpp"
 #include "knd/vault/vault_store.hpp"
@@ -398,6 +399,25 @@ bool parse_u64(const char* p, std::uint64_t& out) noexcept {
 }  // namespace
 
 void DockApp::on_usb_line(const char* line, std::uint32_t now_ms) noexcept {
+  // Bench tuning of the IR link timing (knd/ir_tuning.hpp), RAM only.
+  if (std::strncmp(line, "IR?", 3) == 0) {
+    char out[96];
+    for (const knd::ir::Param& p : knd::ir::kParams) {
+      std::snprintf(out, sizeof(out), "IR %s %lu (%lu..%lu)", p.name,
+                    static_cast<unsigned long>(knd::ir::tuning().*(p.field)), static_cast<unsigned long>(p.min),
+                    static_cast<unsigned long>(p.max));
+      d_.usb.write_line(out);
+    }
+    const char* w = knd::ir::check(knd::ir::tuning());
+    d_.usb.write_line(w != nullptr ? w : "IR CHECK OK");
+    return;
+  }
+  if (std::strncmp(line, "IR ", 3) == 0) {
+    d_.usb.write_line(knd::ir::result_text(knd::ir::set_from_text(line + 3)));
+    const char* w = knd::ir::check(knd::ir::tuning());
+    if (w != nullptr) d_.usb.write_line(w);
+    return;
+  }
   std::uint64_t cur = 0;
   const bool cur_ok = d_.rtc.now(cur);
   if (std::strcmp(line, "TIME?") == 0 || std::strcmp(line, "TIME?\r") == 0) {
@@ -412,7 +432,7 @@ void DockApp::on_usb_line(const char* line, std::uint32_t now_ms) noexcept {
   }
   std::uint64_t t = 0;
   if (std::strncmp(line, "TIME ", 5) != 0 || !parse_u64(line + 5, t)) {
-    d_.usb.write_line("ERR SYNTAX (use TIME <unix seconds> or TIME?)");
+    d_.usb.write_line("ERR SYNTAX (use TIME <unix seconds>, TIME?, IR? or IR <name> <value>)");
     return;
   }
   if (t < kClockMin || t >= kClockMax) {
@@ -577,7 +597,7 @@ void DockApp::tick(std::uint32_t now_ms) noexcept {
     show_idle();
     d_.usb.write_line("CANCELLED");
   }
-  if (key_present_ && now_ms - last_rx_ms_ >= kKeyGoneMs) {
+  if (key_present_ && now_ms - last_rx_ms_ >= knd::ir::tuning().dock_key_gone_ms) {
     // Key lifted: prompts expire, a declined offer may be asked again.
     key_present_ = false;
     stream_known_ = false;

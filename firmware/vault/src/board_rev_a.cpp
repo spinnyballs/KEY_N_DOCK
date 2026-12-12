@@ -37,6 +37,11 @@ void apply_safe_pin_state(hal::IGpio& gpio) noexcept {
   gpio.write(kVaultLedN, true);
   gpio.configure(kVaultLedN, hal::PinMode::kOutputPushPull);
 
+  // OLED power on (modular carrier Q_OLED; no-op on Rev A).
+  gpio.write(kOledEnN, false);
+  gpio.configure(kOledEnN, hal::PinMode::kOutputPushPull);
+  gpio.write(kOledEnN, false);
+
   // I2C1 (external 4.7k pull-ups).
   gpio.configure(kI2cScl, hal::PinMode::kAltFunction, kAfI2c1);
   gpio.configure(kI2cSda, hal::PinMode::kAltFunction, kAfI2c1);

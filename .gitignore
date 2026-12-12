@@ -42,3 +42,6 @@ docs/datasheets/*.pdf
 # Firmware build folders (host, vault, dock, comms)
 firmware/build-*/
 *.uf2
+
+# Flashable images collected by firmware/tools/knd_build.ps1
+firmware/out/

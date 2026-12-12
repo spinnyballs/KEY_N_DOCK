@@ -20,7 +20,15 @@ inline constexpr unsigned kPinSdCs = 13;
 inline constexpr unsigned kPinSdCardDetectN = 14;  // low = card in (internal pull-up)
 inline constexpr unsigned kPinBtnRestore = 15;     // SW_RST, active low (internal pull-up)
 inline constexpr unsigned kPinBtnUsbMsc = 16;      // SW_MSC, active low (internal pull-up)
+#if defined(KND_DOCK_PICO)
+// Modular dev board (#17): a stock Raspberry Pi Pico in the carrier's 40-pin
+// socket. Same GPIOs as Rev A except the carrier's LED_D, which moved to GP17
+// because the Pico's own LED (active HIGH) sits on GP25.
+inline constexpr unsigned kPinLedN = 17;           // carrier LED_D cathode, active low
+inline constexpr unsigned kPinPicoLed = 25;        // Pico on-board LED, active HIGH
+#else
 inline constexpr unsigned kPinLedN = 25;           // LED_D cathode, active low
+#endif
 inline constexpr std::uint32_t kIrBaud = 9600U;
 inline constexpr std::uint8_t kI2cAddrOled = 0x3CU;
 inline constexpr std::uint8_t kI2cAddrRtc = 0x52U;

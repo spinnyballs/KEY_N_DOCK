@@ -4,6 +4,7 @@
 #include <cstring>
 #include <new>
 
+#include "knd/ir_tuning.hpp"
 #include "knd/vault/totp.hpp"
 
 namespace knd::vault {
@@ -1511,9 +1512,12 @@ void App::tick(std::uint32_t now_ms) noexcept {
       break;
     }
     case View::kBackup:
-      if (exporter_ != nullptr) {
-        // One frame per tick; the loop repeats until the Key is lifted (the
-        // Dock confirms on its own screen).
+      if (exporter_ != nullptr &&
+          static_cast<std::uint32_t>(now_ms - backup_sent_ms_) >= knd::ir::tuning().key_backup_frame_gap_ms) {
+        // One frame per tick (or per key_backup_frame_gap_ms, bench-tunable);
+        // the loop repeats until the Key is lifted (the Dock confirms on its
+        // own screen).
+        backup_sent_ms_ = now_ms;
         std::uint8_t out[kIrMaxFrame];
         const std::uint32_t loop = exporter_->total_chunks() + 1U;
         const std::size_t n = exporter_->frame(backup_k_ % loop, out, sizeof(out));

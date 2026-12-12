@@ -56,7 +56,7 @@ class DockApp {
 
   // No IR traffic for this long = the Key was lifted: prompts expire and a
   // declined offer may be asked again next time.
-  static constexpr std::uint32_t kKeyGoneMs = 5000U;
+  static constexpr std::uint32_t kKeyGoneMs = knd::ir::IrTuning{}.dock_key_gone_ms;  // default; live: knd::ir::tuning()
   static constexpr std::uint32_t kSaveRetryMs = 2000U;
   static constexpr std::size_t kMaxListed = 16U;
   static constexpr std::uint32_t kClockPromptMs = 30000U;

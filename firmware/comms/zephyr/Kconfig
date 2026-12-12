@@ -1,0 +1,12 @@
+# KEY_N_DOCK Comms app options. Zephyr's own Kconfig tree comes last.
+
+config KND_BRINGUP
+	bool "Bring-up build: RTT console with link counters and boot blink"
+	help
+	  Built with -DEXTRA_CONF_FILE=bringup.conf (docs/day_one_checklist.md).
+	  Prints the 1-way UART frame counters, the current mode and BLE/USB
+	  state once a second over SEGGER RTT, and blinks LED_C 3 times at
+	  power-up. Never prints keystrokes, passkeys or payloads. Not for
+	  production: the product image keeps printk and the console off.
+
+source "Kconfig.zephyr"

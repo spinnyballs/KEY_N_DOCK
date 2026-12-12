@@ -1,0 +1,95 @@
+# One-command flashing for the KEY_N_DOCK dev boards. Uses the images that
+# knd_build.ps1 put in firmware/out/ (run that first, or pass -Build).
+#
+#   knd_flash.ps1 key   bringup            # Key STM32 over SWD (J_SWD_V)
+#   knd_flash.ps1 key   app                # product Vault image (ATECC608B binder)
+#   knd_flash.ps1 key   app-dev            # board A only: software binder (unlocked ATECC)
+#   knd_flash.ps1 comms bringup            # nRF52840 over SWD (J_SWD_C); Comms must be powered
+#   knd_flash.ps1 comms app
+#   knd_flash.ps1 dock  bringup            # RP2040 over USB (BOOTSEL), Rev A
+#   knd_flash.ps1 dock  app -Dock pico     # modular carrier: stock Pico
+#   knd_flash.ps1 comms recover            # nRF52840 APPROTECT recovery (erases the chip)
+#
+# Options: -Probe cmsis-dap|stlink|jlink (default cmsis-dap: Raspberry Pi
+# Debug Probe / DAPLink, decision R3), -Dock reva|pico, -Build (build first),
+# -Rtt (after flashing, open the RTT console: Key and Comms only).
+
+param(
+  [Parameter(Mandatory = $true, Position = 0)][ValidateSet('key', 'comms', 'dock')][string]$Board,
+  [Parameter(Position = 1)][ValidateSet('bringup', 'app', 'app-dev', 'recover')][string]$Image = 'bringup',
+  [ValidateSet('cmsis-dap', 'stlink', 'jlink')][string]$Probe = 'cmsis-dap',
+  [ValidateSet('reva', 'pico')][string]$Dock = 'reva',
+  [switch]$Build,
+  [switch]$Rtt
+)
+$ErrorActionPreference = 'Stop'
+$fw = Split-Path -Parent $PSScriptRoot
+. (Join-Path $PSScriptRoot 'knd_env.ps1') | Out-Null
+$out = Join-Path $fw 'out'
+
+if ($Build) {
+  & (Join-Path $PSScriptRoot 'knd_build.ps1') -Only $Board -SkipTests
+  if ($LASTEXITCODE -ne 0) { throw 'build failed' }
+}
+
+function Need([string]$path) {
+  if (-not (Test-Path $path)) { throw "missing $path : run firmware\tools\knd_build.ps1 first (or add -Build)" }
+  return ($path -replace '\\', '/')
+}
+$iface = "interface/$Probe.cfg"
+# SWD at 1 MHz is plenty and tolerant of long probe wires.
+$speed = @('-c', 'adapter speed 1000')
+if ($Probe -eq 'cmsis-dap' -or $Probe -eq 'jlink') { $speed = @('-c', 'transport select swd') + $speed }
+
+switch ($Board) {
+  'key' {
+    $file = switch ($Image) {
+      'bringup' { Need "$out/key/knd_key_bringup.elf" }
+      'app' { Need "$out/key/knd_vault_fw.elf" }
+      'app-dev' {
+        Write-Warning 'DEV BINDER image: board A only, never a real vault (no offline PIN-guessing protection).'
+        Need "$out/key/knd_vault_fw_devbinder.elf"
+      }
+      default { throw 'key: use bringup, app or app-dev' }
+    }
+    Write-Host "Flashing Key (STM32L431) with $file via $Probe ..." -ForegroundColor Cyan
+    # connect-under-reset: works even if the running firmware sleeps in STOP2.
+    & openocd -f $iface @speed -f target/stm32l4x.cfg -c 'reset_config srst_only srst_nogate connect_assert_srst' `
+      -c "program `"$file`" verify reset exit"
+    if ($LASTEXITCODE -ne 0) {
+      Write-Host 'Retrying without NRST (probe reset wire not connected?) ...' -ForegroundColor Yellow
+      & openocd -f $iface @speed -f target/stm32l4x.cfg -c "program `"$file`" verify reset exit"
+    }
+  }
+  'comms' {
+    if ($Image -eq 'recover') {
+      Write-Warning 'APPROTECT recovery erases the whole nRF52840 (bring-up C3).'
+      & openocd -f $iface @speed -f target/nordic/nrf52.cfg -c 'init' -c 'nrf52_recover' -c 'exit'
+    } else {
+      $file = if ($Image -eq 'bringup') { Need "$out/comms/knd_comms_bringup.hex" } else { Need "$out/comms/knd_comms_fw.hex" }
+      Write-Host "Flashing Comms (nRF52840) with $file via $Probe ..." -ForegroundColor Cyan
+      Write-Host 'Comms must be powered: Key bring-up "comms on", or 3.3 V into JP_COMMS (bring-up 4.5).'
+      & openocd -f $iface @speed -f target/nordic/nrf52.cfg -c "program `"$file`" verify reset exit"
+      if ($LASTEXITCODE -ne 0) { Write-Host 'If it says the chip is protected: knd_flash.ps1 comms recover' -ForegroundColor Yellow }
+    }
+  }
+  'dock' {
+    $name = if ($Image -eq 'bringup') { 'knd_dock_bringup.uf2' } elseif ($Image -eq 'app') { 'knd_dock_fw.uf2' } else { throw 'dock: use bringup or app' }
+    $file = Need "$out/dock-$Dock/$name"
+    Write-Host "Flashing Dock ($Dock) with $file over USB ..." -ForegroundColor Cyan
+    # A running KEY_N_DOCK image can be rebooted into BOOTSEL by picotool (-f);
+    # a blank or crashed chip needs SW_BOOT (Rev A) / BOOTSEL (Pico) held while plugging USB.
+    & picotool load -f -x $file
+    if ($LASTEXITCODE -ne 0) {
+      Write-Host 'Hold SW_BOOT (Rev A) or BOOTSEL (Pico) while plugging USB in, then run this again.' -ForegroundColor Yellow
+      Write-Host "Or copy $file to the RPI-RP2 drive."
+    }
+  }
+}
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+Write-Host 'Done.' -ForegroundColor Green
+
+if ($Rtt) {
+  if ($Board -eq 'dock') { Write-Host 'The Dock console is USB serial: open its COM port at any baud (e.g. PuTTY).' }
+  else { & (Join-Path $PSScriptRoot 'knd_rtt.ps1') -Board $Board -Probe $Probe }
+}

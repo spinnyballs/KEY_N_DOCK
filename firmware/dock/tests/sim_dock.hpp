@@ -19,7 +19,7 @@ namespace dsim {
 // power at the Nth erase/program, leaving that operation half done.
 class SimNor final : public knd::dock::hal::INorFlash {
  public:
-  static constexpr std::uint32_t kSize = 4U * 1024U * 1024U;
+  static constexpr std::uint32_t kSize = knd::dock::kDockFlashTop;  // 4 MB (Rev A) or 2 MB (Pico build)
   SimNor() : mem(kSize, 0xFFU) {}
 
   bool erase_sector(std::uint32_t addr) noexcept override {

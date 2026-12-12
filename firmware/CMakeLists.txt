@@ -39,6 +39,7 @@ if(KND_BUILD_HOST_TESTS)
   enable_testing()
 endif()
 
+add_subdirectory(bringup)
 add_subdirectory(vault)
 if(KND_TARGET STREQUAL "host" OR KND_TARGET STREQUAL "rp2040")
   add_subdirectory(dock)

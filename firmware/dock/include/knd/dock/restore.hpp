@@ -10,6 +10,7 @@
 
 #include "knd/dock/hal.hpp"
 #include "knd/dock/ir_layout.hpp"
+#include "knd/ir_tuning.hpp"
 #include "knd/vault/crypto.hpp"
 
 namespace knd::dock {
@@ -18,9 +19,11 @@ class RestoreSender {
  public:
   enum class State : std::uint8_t { kIdle, kAwaitHelloAck, kSending, kSendingKey, kDone, kFailed };
 
-  static constexpr std::uint32_t kRetryMs = 150U;            // protocols.md §3.2
-  static constexpr std::uint32_t kHelloTimeoutMs = 60000U;   // assumption
-  static constexpr std::uint32_t kMaxChunkRetries = 40U;     // ~6 s per chunk, assumption
+  // Defaults (protocols.md §3.2 / assumptions). The live values come from
+  // knd::ir::tuning() and can be changed on the bench without a rebuild.
+  static constexpr std::uint32_t kRetryMs = knd::ir::IrTuning{}.restore_retry_ms;
+  static constexpr std::uint32_t kHelloTimeoutMs = knd::ir::IrTuning{}.restore_hello_timeout_ms;
+  static constexpr std::uint32_t kMaxChunkRetries = knd::ir::IrTuning{}.restore_max_chunk_retries;
 
   RestoreSender(hal::IFileStore& fs, const IIrLayout& layout, hal::IIrTx& tx) noexcept
       : fs_(fs), layout_(layout), tx_(tx) {}

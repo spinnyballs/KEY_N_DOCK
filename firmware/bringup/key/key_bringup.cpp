@@ -1,0 +1,652 @@
+// key_bringup: Rev A / modular-carrier Key (STM32L431) bring-up and self-test
+// image. Console = SEGGER RTT over SWD (the Key has no USB or spare UART).
+// Plan: docs/rev_a_bringup_plan.md §4.1-4.5 and §6, IR modes:
+// docs/ir_calibration_plan.md §4. Day-one use: docs/day_one_checklist.md.
+//
+// At reset it applies the same safe pin state as the product firmware, runs
+// the self-test once and shows PASS/FAIL on the OLED and the RTT console.
+// Then it waits for commands (type "help").
+//
+// Throwaway quality by design, but it never prints secrets and never locks
+// the ATECC608B (locking is a one-way step done separately on the spare chip,
+// decision R2). Flash tests only touch page 127 and only when it is erased,
+// unless "force" is given.
+
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
+
+#include "devices.hpp"
+#include "knd/bringup/ir_cal.hpp"
+#include "knd/bringup/shell.hpp"
+#include "knd/drivers/atecc608.hpp"
+#include "knd/drivers/rv3028.hpp"
+#include "knd/drivers/ssd1306.hpp"
+#include "knd/hw_config.hpp"
+#include "knd/ir_tuning.hpp"
+#include "knd/protocols.hpp"
+#include "knd/vault/board_rev_a.hpp"
+#include "knd/vault/comms_link.hpp"
+#include "knd/vault/crypto.hpp"
+#include "knd/vault/ir_link.hpp"
+#include "regs.hpp"
+#include "rtt.hpp"
+#include "stm32l431_hal.hpp"
+
+namespace {
+using namespace knd;
+using bringup::Args;
+using stm32::SysTickClock;
+
+stm32::Gpio g_gpio;
+SysTickClock g_clock;
+stm32::Flash g_flash;
+stm32::Trng g_trng;
+stm32::Battery g_batt;
+stm32::I2c1 g_i2c;
+drv::Rv3028 g_rtc(g_i2c);
+drv::Ssd1306 g_oled(g_i2c);
+drv::Atecc608 g_atecc(g_i2c);
+stm32::UsartTx* g_comms_uart = nullptr;
+vault::CommsLink* g_comms = nullptr;
+stm32::IrPort* g_ir = nullptr;
+std::uint32_t g_ir_baud = hw::kOpticalIrBaud;
+
+constexpr std::uint32_t kScratchPage = 127U;  // last page of bank B
+constexpr std::uint32_t kScratchAddr = hw::kFlashBaseAddr + kScratchPage * hw::kFlashPageBytes;
+
+void out(const char* line) { rtt::printf("%s\r\n", line); }
+#define OUTF(...)                                  \
+  do {                                             \
+    char _l[128];                                  \
+    std::snprintf(_l, sizeof(_l), __VA_ARGS__);    \
+    out(_l);                                       \
+  } while (0)
+
+std::uint32_t now_ms() { return g_clock.now_ms(); }
+bool pressed(hal::PinId p) { return !g_gpio.read(p); }
+bool docked() { return !g_gpio.read(board::kHallDockN); }
+// Any byte from the host stops a running loop.
+bool host_abort() { return rtt::read_byte() >= 0; }
+
+void oled_lines(const char* l1, const char* l2) {
+  drv::TextCanvas c;
+  c.clear();
+  c.text(0, 8, l1, 2);
+  c.text(0, 40, l2, l2 != nullptr && std::strlen(l2) <= 10U ? 2U : 1U);
+  (void)g_oled.show(c.frame());
+}
+
+// ------------------------------------------------------------------ checks
+bool rtc_config_ok(std::uint8_t& backup, std::uint8_t& clkout) {
+  return g_i2c.read_reg(drv::Rv3028::kAddr, drv::Rv3028::kRegEeBackup, &backup, 1U) &&
+         g_i2c.read_reg(drv::Rv3028::kAddr, drv::Rv3028::kRegEeClkout, &clkout, 1U) &&
+         drv::Rv3028::backup_value(backup, drv::Rv3028::kKeyConfig) == backup &&
+         drv::Rv3028::clkout_value(clkout, drv::Rv3028::kKeyConfig) == clkout;
+}
+
+bool flash_scratch_blank() {
+  std::uint8_t b[64];
+  for (std::uint32_t off = 0; off < hw::kFlashPageBytes; off += sizeof(b)) {
+    g_flash.read(kScratchAddr + off, b, sizeof(b));
+    for (auto x : b) {
+      if (x != 0xFFU) return false;
+    }
+  }
+  return true;
+}
+
+// Erase, program 256 double-words, verify, erase again. Reports times (V8).
+bool flash_test(std::uint32_t& erase_us, std::uint32_t& prog_us) {
+  std::uint32_t t0 = now_ms();
+  if (!g_flash.erase_page(kScratchPage)) return false;
+  erase_us = (now_ms() - t0) * 1000U;
+  t0 = now_ms();
+  for (std::uint32_t i = 0; i < hw::kFlashPageBytes / 8U; ++i) {
+    const std::uint64_t v = 0xA5A5000000000000ULL | (static_cast<std::uint64_t>(i) * 0x01010101ULL);
+    if (!g_flash.program_dword(kScratchAddr + i * 8U, v)) return false;
+  }
+  prog_us = (now_ms() - t0) * 1000U / (hw::kFlashPageBytes / 8U);
+  bool ok = true;
+  for (std::uint32_t i = 0; i < hw::kFlashPageBytes / 8U; ++i) {
+    std::uint8_t b[8];
+    g_flash.read(kScratchAddr + i * 8U, b, 8U);
+    std::uint64_t v = 0;
+    for (int k = 7; k >= 0; --k) v = (v << 8) | b[k];
+    ok = ok && v == (0xA5A5000000000000ULL | (static_cast<std::uint64_t>(i) * 0x01010101ULL));
+  }
+  return g_flash.erase_page(kScratchPage) && ok;
+}
+
+bool selftest() {
+  bringup::SelfTest t(out);
+  char d[64];
+
+  const std::uint32_t id = stm32::dev_id();
+  std::snprintf(d, sizeof(d), "DEV_ID 0x%03lx (want 0x435)", static_cast<unsigned long>(id));
+  t.result("mcu", id == 0x435U, d);
+
+  const std::uint16_t aaa = g_batt.aaa_millivolts();
+  const std::uint16_t vdda = g_batt.vdda_millivolts();
+  std::snprintf(d, sizeof(d), "VDDA %u mV (3200..3400)", vdda);
+  t.result("vdda", vdda >= 3200U && vdda <= 3400U, d);
+  if (aaa < 300U) {
+    t.skip("aaa", "no cell (USB power?)");
+  } else {
+    std::snprintf(d, sizeof(d), "%u mV (800..1650)", aaa);
+    t.result("aaa", aaa >= 800U && aaa <= 1650U, d);
+  }
+
+  std::uint8_t r1[32], r2[32];
+  const bool trng = g_trng.fill(r1, 32) && g_trng.fill(r2, 32) && std::memcmp(r1, r2, 32) != 0;
+  crypto::wipe(r1, 32);
+  crypto::wipe(r2, 32);
+  t.result("trng", trng, trng ? "2 blocks differ" : "seed/clock error");
+
+  bool rtc_ok = g_rtc.present();
+  bool wrote = false;
+  rtc_ok = rtc_ok && g_rtc.ensure_config(drv::Rv3028::kKeyConfig, wrote);
+  std::uint8_t bk = 0, ck = 0;
+  rtc_ok = rtc_ok && rtc_config_ok(bk, ck);
+  std::snprintf(d, sizeof(d), "EE backup 0x%02x clkout 0x%02x%s", bk, ck, wrote ? " (written now)" : "");
+  t.result("rtc_cfg", rtc_ok, rtc_ok ? d : "no ACK at 0x52 or EEPROM wrong");
+  std::uint32_t a = 0, b = 0;
+  bool tick = g_rtc.read_unix(a);
+  g_clock.delay_ms(1100U);
+  tick = tick && g_rtc.read_unix(b) && (b - a == 1U || b - a == 2U);
+  t.result("rtc_tick", tick, tick ? "counts seconds" : "UNIX counter not running");
+
+  std::uint8_t rev[4] = {}, sn[9] = {};
+  const bool se = g_atecc.wake() && g_atecc.info(rev) && g_atecc.serial_number(sn);
+  std::uint8_t cfg[32] = {};
+  const bool lock_read = se && g_atecc.read_config32(2, cfg);
+  (void)g_atecc.sleep();
+  std::snprintf(d, sizeof(d), "rev %02x%02x%02x%02x sn %02x%02x.. cfg %s", rev[0], rev[1], rev[2], rev[3], sn[0],
+                sn[1], !lock_read ? "?" : (cfg[23] == 0x55U ? "UNLOCKED" : "LOCKED"));
+  t.result("atecc", se && sn[0] == 0x01U && sn[1] == 0x23U, se ? d : "no wake response at 0x60");
+
+  const bool oled = g_oled.init();
+  if (oled) oled_lines("SELFTEST", "RUNNING");
+  t.result("oled", oled, oled ? "0x3C ok" : "no ACK at 0x3C (module? pin order? JP_KOLED/Q_OLED?)");
+
+  const bool stuck = pressed(board::kBtnUp) || pressed(board::kBtnSel) || pressed(board::kBtnDn);
+  t.result("buttons", !stuck, stuck ? "a button reads pressed: hold none during selftest" : "all released");
+
+  // Invariant 2 / 3 at rest: rails off, PA9 low.
+  const bool safe = !g_gpio.read(board::kCommsEn) && !g_gpio.read(board::kUsbEn) && !g_gpio.read(board::kVaultTx);
+  t.result("comms_off", safe, "COMMS_EN, USB_EN, PA9 all LOW");
+
+  std::snprintf(d, sizeof(d), "Hall reads %s", docked() ? "DOCKED (magnet present)" : "not docked");
+  t.result("hall", true, d);
+
+  if (flash_scratch_blank()) {
+    std::uint32_t e = 0, p = 0;
+    const bool f = flash_test(e, p);
+    std::snprintf(d, sizeof(d), "page %lu erase ~%lu us, %lu us/dword", static_cast<unsigned long>(kScratchPage),
+                  static_cast<unsigned long>(e), static_cast<unsigned long>(p));
+    t.result("flash", f, f ? d : "erase/program/verify failed");
+  } else {
+    t.skip("flash", "page 127 holds vault data (use: flash test force)");
+  }
+  std::snprintf(d, sizeof(d), "%lu since boot", static_cast<unsigned long>(stm32::Flash::ecc_errors()));
+  t.result("flash_ecc", stm32::Flash::ecc_errors() == 0U, d);
+
+  const bool all = t.summary();
+  if (oled) {
+    if (all) {
+      oled_lines("SELFTEST", "PASS");
+    } else {
+      std::snprintf(d, sizeof(d), "%u FAILED", static_cast<unsigned>(t.failed()));
+      oled_lines("SELFTEST", d);
+    }
+  }
+  g_gpio.write(board::kVaultLedN, !all);  // LED on = all passed
+  return all;
+}
+
+// ------------------------------------------------------------------ commands
+void c_selftest(const Args&) { (void)selftest(); }
+
+void c_info(const Args&) {
+  const auto* uid = reinterpret_cast<const volatile std::uint32_t*>(static_cast<std::uintptr_t>(0x1FFF7590U));
+  OUTF("KEY_N_DOCK key_bringup  DEV_ID 0x%03lx  UID %08lx%08lx%08lx", static_cast<unsigned long>(stm32::dev_id()),
+       static_cast<unsigned long>(uid[2]), static_cast<unsigned long>(uid[1]), static_cast<unsigned long>(uid[0]));
+  OUTF("core %lu Hz, uptime %lu ms, flash ECC errors %lu", static_cast<unsigned long>(stm32::kCoreHz),
+       static_cast<unsigned long>(now_ms()), static_cast<unsigned long>(stm32::Flash::ecc_errors()));
+}
+
+void c_led(const Args& a) {
+  std::uint32_t v = 1;
+  (void)a.u32(1, v);
+  g_gpio.write(board::kVaultLedN, v == 0U);  // active LOW
+  out("OK");
+}
+
+void c_btn(const Args& a) {
+  std::uint32_t s = 10;
+  (void)a.u32(1, s);
+  OUTF("press buttons for %lu s (any key stops)", static_cast<unsigned long>(s));
+  int last = -1;
+  const std::uint32_t t0 = now_ms();
+  while (now_ms() - t0 < s * 1000U && !host_abort()) {
+    const int st = (pressed(board::kBtnUp) ? 1 : 0) | (pressed(board::kBtnSel) ? 2 : 0) |
+                   (pressed(board::kBtnDn) ? 4 : 0) | (docked() ? 8 : 0);
+    if (st != last) {
+      OUTF("UP %d  ENTER %d  DOWN %d  HALL %s", st & 1, (st >> 1) & 1, (st >> 2) & 1, (st & 8) ? "docked" : "-");
+      last = st;
+    }
+  }
+}
+
+void c_adc(const Args&) {
+  const std::uint16_t aaa = g_batt.aaa_millivolts();
+  OUTF("AAA %u mV  VDDA %u mV  (flash writes need >= 1050 mV)", aaa, g_batt.vdda_millivolts());
+}
+
+void c_i2c(const Args&) {
+  g_i2c.recover();
+  g_i2c.init();
+  (void)g_atecc.wake();  // the ATECC608B only ACKs when awake
+  int n = 0;
+  for (std::uint8_t addr = 0x08; addr < 0x78; ++addr) {
+    if (g_i2c.probe(addr)) {
+      const char* what = addr == 0x3C ? "SSD1306 OLED" : addr == 0x52 ? "RV-3028 RTC" : addr == 0x60 ? "ATECC608B" : "?";
+      OUTF("  0x%02x  %s", addr, what);
+      ++n;
+    }
+  }
+  (void)g_atecc.sleep();
+  OUTF("%d device(s); expect 0x3C, 0x52, 0x60", n);
+}
+
+void c_rtc(const Args& a) {
+  if (a.is(1, "set")) {
+    std::uint32_t t = 0;
+    if (!a.u32(2, t)) {
+      out("ERR rtc set <unix seconds>");
+      return;
+    }
+    out(g_rtc.set_unix(t) ? "OK" : "ERR");
+    return;
+  }
+  if (a.is(1, "fix")) {
+    bool wrote = false;
+    const bool ok = g_rtc.ensure_config(drv::Rv3028::kKeyConfig, wrote);
+    out(ok ? (wrote ? "OK EEPROM written (BSM level, TCE on 3k, CLKOUT on)" : "OK already correct") : "ERR");
+    return;
+  }
+  std::uint32_t t = 0;
+  bool lost = true;
+  std::uint8_t st = 0, bk = 0, ck = 0;
+  const bool ok = g_rtc.read_unix(t) && g_rtc.power_lost(lost) &&
+                  g_i2c.read_reg(drv::Rv3028::kAddr, drv::Rv3028::kRegStatus, &st, 1U);
+  (void)rtc_config_ok(bk, ck);
+  if (!ok) {
+    out("ERR no RV-3028 at 0x52");
+    return;
+  }
+  OUTF("unix %lu  PORF %d  BSF %d  status 0x%02x", static_cast<unsigned long>(t), lost ? 1 : 0,
+       (st & drv::Rv3028::kStatusBsf) ? 1 : 0, st);
+  OUTF("EE backup 0x%02x (BSM %u, TCE %d, TCR %u)  clkout 0x%02x  [rtc fix writes the Key config]", bk,
+       (bk >> 2) & 3U, (bk & drv::Rv3028::kBackupTce) ? 1 : 0, bk & 3U, ck);
+}
+
+void c_atecc(const Args& a) {
+  if (!g_atecc.wake()) {
+    out("ERR no wake response (0x60)");
+    return;
+  }
+  if (a.is(1, "rand")) {
+    std::uint8_t r[32];
+    if (g_atecc.random(r)) {
+      OUTF("%02x%02x%02x%02x%02x%02x%02x%02x... (fixed FFFF0000.. pattern until the config is locked)", r[0], r[1],
+           r[2], r[3], r[4], r[5], r[6], r[7]);
+    } else {
+      out("ERR");
+    }
+  } else {
+    std::uint8_t rev[4] = {}, sn[9] = {}, cfg[32] = {};
+    const bool ok = g_atecc.info(rev) && g_atecc.serial_number(sn) && g_atecc.read_config32(2, cfg);
+    if (ok) {
+      OUTF("rev %02x %02x %02x %02x  SN %02x%02x%02x%02x%02x%02x%02x%02x%02x", rev[0], rev[1], rev[2], rev[3],
+           sn[0], sn[1], sn[2], sn[3], sn[4], sn[5], sn[6], sn[7], sn[8]);
+      OUTF("LockValue 0x%02x  LockConfig 0x%02x  (0x55 = unlocked)", cfg[22], cfg[23]);
+    } else {
+      OUTF("ERR status 0x%02x", g_atecc.last_status());
+    }
+  }
+  (void)g_atecc.sleep();
+}
+
+void c_oled(const Args& a) {
+  if (a.is(1, "off")) {
+    out(g_oled.set_on(false) ? "OK" : "ERR");
+  } else if (a.is(1, "pwr")) {
+    // Modular carrier Q_OLED (PB0 = OLED_EN_N, LOW = powered). No-op on Rev A.
+    std::uint32_t v = 1;
+    (void)a.u32(2, v);
+    g_gpio.write(board::kOledEnN, v == 0U);
+    if (v != 0U) {
+      g_clock.delay_ms(50U);
+      (void)g_oled.init();
+    }
+    out("OK (PB0 OLED_EN_N; re-init after power-on)");
+  } else {
+    const bool ok = g_oled.init();
+    if (ok) {
+      std::uint8_t f[drv::Ssd1306::kFrameBytes];
+      for (std::size_t i = 0; i < sizeof(f); ++i) f[i] = (i / 128U) % 2U ? 0xAAU : 0x55U;  // checkerboard
+      (void)g_oled.show(f);
+      g_clock.delay_ms(1500U);
+      oled_lines("KEY_N_DOCK", "OLED OK");
+    }
+    out(ok ? "OK checkerboard then text" : "ERR no ACK at 0x3C");
+  }
+}
+
+void c_comms(const Args& a) {
+  if (a.is(1, "off")) {
+    g_comms->power_down();
+    out("OK Comms off (COMMS_EN/USB_EN LOW, PA9 GPIO LOW)");
+  } else if (a.is(1, "on")) {
+    g_comms->power_down();
+    g_comms->power_up(a.is(2, "usb"));
+    out(a.is(2, "usb") ? "OK Comms on with USB_EN" : "OK Comms on (BLE only)");
+  } else {
+    OUTF("Comms %s", g_comms->powered() ? "on" : "off");
+  }
+}
+
+const char* status_text(vault::Status s) { return s == vault::Status::kOk ? "OK" : "ERR (Comms off?)"; }
+
+void c_ping(const Args& a) {
+  std::uint32_t n = 10;
+  (void)a.u32(1, n);
+  std::uint32_t ok = 0;
+  for (std::uint32_t i = 0; i < n; ++i) {
+    if (g_comms->ping(i) == vault::Status::kOk) ++ok;
+    g_clock.delay_ms(20U);
+  }
+  OUTF("sent %lu/%lu PING frames (count them on the Comms RTT console)", static_cast<unsigned long>(ok),
+       static_cast<unsigned long>(n));
+}
+
+void c_ble(const Args& a) {
+  std::uint32_t slot = 0;
+  (void)a.u32(1, slot);
+  out(status_text(g_comms->mode_ble(static_cast<std::uint8_t>(slot))));
+}
+
+void c_usb(const Args&) { out(status_text(g_comms->mode_usb())); }
+
+void c_pair(const Args& a) {
+  std::uint32_t slot = 0;
+  if (!a.u32(1, slot) || !a.has(2) || std::strlen(a.v[2]) != 6U) {
+    out("ERR pair <slot 0-3> <6-digit passkey>");
+    return;
+  }
+  out(status_text(g_comms->pair(static_cast<std::uint8_t>(slot), a.v[2])));
+}
+
+void c_type(const Args& a) {
+  // Types the rest of the line (test text only: this is the bring-up image).
+  proto::HidKeystroke keys[64];
+  std::size_t n = 0;
+  for (std::size_t w = 1; w < a.n && n < 64U; ++w) {
+    if (w > 1U && vault::ascii_to_hid_us(' ', keys[n])) ++n;
+    for (const char* p = a.v[w]; *p != '\0' && n < 64U; ++p) {
+      if (vault::ascii_to_hid_us(*p, keys[n])) ++n;
+    }
+  }
+  if (n == 0U) {
+    out("ERR type <text>");
+    return;
+  }
+  out(status_text(g_comms->type_keys(keys, n)));
+}
+
+void c_pa9(const Args& a) {
+  // C4 only: drives PA9 HIGH while COMMS_EN = 0 to prove U9 (Ioff) blocks
+  // back-powering. Violates invariant 2 on purpose; needs "high yes".
+  if (!(a.is(1, "high") && a.is(2, "yes"))) {
+    out("ERR pa9 high yes  (bring-up test C4 only; any key restores LOW)");
+    return;
+  }
+  g_comms->power_down();
+  g_gpio.write(board::kVaultTx, true);
+  out("PA9 HIGH with COMMS_EN LOW: measure COMMS_3V3 now (expect < 0.1 V). Any key ends.");
+  while (!host_abort()) {
+  }
+  g_gpio.write(board::kVaultTx, false);
+  out("PA9 LOW again");
+}
+
+void c_trng(const Args&) {
+  std::uint8_t r[16];
+  if (!g_trng.fill(r, sizeof(r))) {
+    out("ERR TRNG");
+    return;
+  }
+  OUTF("%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x", r[0], r[1], r[2], r[3], r[4], r[5], r[6],
+       r[7], r[8], r[9], r[10], r[11], r[12], r[13], r[14], r[15]);
+}
+
+void c_flash(const Args& a) {
+  if (!a.is(1, "test")) {
+    OUTF("page %lu is %s; ECC errors %lu. Use: flash test [force]", static_cast<unsigned long>(kScratchPage),
+         flash_scratch_blank() ? "erased" : "NOT erased", static_cast<unsigned long>(stm32::Flash::ecc_errors()));
+    return;
+  }
+  if (!flash_scratch_blank() && !a.is(2, "force")) {
+    out("ERR page 127 holds data (vault bank B). 'flash test force' erases it.");
+    return;
+  }
+  std::uint32_t e = 0, p = 0;
+  const bool ok = flash_test(e, p);
+  OUTF("%s  erase ~%lu us  program %lu us/dword (V8)", ok ? "OK" : "FAIL", static_cast<unsigned long>(e),
+       static_cast<unsigned long>(p));
+}
+
+void c_pbkdf2(const Args& a) {
+  std::uint32_t it = 16384;
+  (void)a.u32(1, it);
+  const std::uint8_t pw[8] = {1, 2, 3, 4, 5, 6, 7, 8};
+  const std::uint8_t salt[16] = {};
+  std::uint8_t out32[32];
+  const std::uint32_t t0 = now_ms();
+  crypto::pbkdf2_sha256(pw, sizeof(pw), salt, sizeof(salt), it, out32, sizeof(out32));
+  const std::uint32_t dt = now_ms() - t0;
+  crypto::wipe(out32, sizeof(out32));
+  OUTF("PBKDF2-SHA256 %lu iterations: %lu ms (V10; product uses 16384)", static_cast<unsigned long>(it),
+       static_cast<unsigned long>(dt));
+}
+
+void c_stop2(const Args&) {
+  out("STOP2 now: wake with Up/Enter, Hall or USB. Measure current now (3.1).");
+  (void)g_oled.set_on(false);
+  g_gpio.write(board::kVaultLedN, true);
+  g_clock.delay_ms(20U);
+  const stm32::WakeSource w = stm32::enter_stop2();
+  (void)stm32::Trng::enable_clock();
+  const char* names[] = {"none", "Up", "Enter", "Hall", "VBUS"};
+  OUTF("woke: %s", names[static_cast<unsigned>(w)]);
+  (void)g_oled.set_on(true);
+}
+
+// ---- IR (Key side). IR_PWR is cut by the Hall interlock unless docked.
+bool ir_ready(const Args& a, std::size_t baud_arg) {
+  std::uint32_t baud = hw::kOpticalIrBaud;
+  (void)a.u32(baud_arg, baud);
+  if (baud < 1200U || baud > 230400U) {
+    out("ERR baud 1200..230400");
+    return false;
+  }
+  g_ir->set_baud(stm32::kCoreHz, baud);
+  g_ir_baud = baud;
+  if (!docked()) out("WARN not docked: IR_PWR is off (Hall interlock), nothing will be sent or received");
+  return true;
+}
+
+void ir_report(const bringup::IrCalStats& s, std::uint32_t t_s) {
+  char l[96];
+  bringup::format_csv(l, sizeof(l), t_s, g_ir_baud, s, g_ir->rx_errors());
+  out(l);
+}
+
+void c_ir(const Args& a) {
+  std::uint32_t secs = 10;
+  if (a.is(1, "tx") && a.is(2, "square")) {
+    if (!ir_ready(a, 3)) return;
+    (void)a.u32(4, secs);
+    std::uint8_t buf[32];
+    std::memset(buf, 0x55, sizeof(buf));
+    const std::uint32_t t0 = now_ms();
+    while (now_ms() - t0 < secs * 1000U && !host_abort()) g_ir->send(buf, sizeof(buf));
+    out("done");
+  } else if (a.is(1, "tx") && a.is(2, "prbs")) {
+    if (!ir_ready(a, 3)) return;
+    (void)a.u32(4, secs);
+    std::uint8_t f[bringup::kTestFrameBytes];
+    std::uint16_t seq = 0;
+    const std::uint32_t t0 = now_ms();
+    while (now_ms() - t0 < secs * 1000U && !host_abort()) {
+      bringup::make_test_frame(seq++, f);
+      g_ir->send(f, sizeof(f));
+    }
+    OUTF("sent %u test frames", static_cast<unsigned>(seq));
+  } else if (a.is(1, "rx") || a.is(1, "idle") || a.is(1, "ack")) {
+    // rx <baud> <s>: count test frames; idle <s>: count anything (ambient
+    // false triggers); ack <baud> <s>: answer every test frame with an ACK
+    // (round-trip timing measured on the Dock with "ir rtt").
+    const bool idle = a.is(1, "idle");
+    if (!ir_ready(a, idle ? 99 : 2)) return;
+    (void)a.u32(idle ? 2 : 3, secs);
+    if (!g_ir->rx_enable(true)) {
+      out("ERR receiver not enabled (not docked?)");
+      return;
+    }
+    bringup::IrCalRx rx;
+    vault::IrParser parser;
+    vault::IrFrame fr{};
+    std::uint32_t t0 = now_ms(), last = t0;
+    std::uint32_t acks = 0;
+    if (!a.is(1, "ack")) out(bringup::kCsvHeader);
+    while (now_ms() - t0 < secs * 1000U && !host_abort()) {
+      std::uint8_t b = 0;
+      while (g_ir->read_byte(b)) {
+        rx.feed(b);
+        if (a.is(1, "ack") && parser.feed(b, fr) && static_cast<std::uint8_t>(fr.type) == bringup::kTestType) {
+          std::uint8_t ack[16];
+          const std::size_t n = vault::encode_ir_frame(proto::IrFrameType::kAck, fr.seq, 0, nullptr, 0, ack, sizeof(ack));
+          g_ir->send(ack, n);
+          ++acks;
+        }
+      }
+      if (!a.is(1, "ack") && now_ms() - last >= 1000U) {
+        last = now_ms();
+        ir_report(rx.stats(), (last - t0) / 1000U);
+      }
+    }
+    (void)g_ir->rx_enable(false);
+    if (a.is(1, "ack")) OUTF("ACKed %lu test frames", static_cast<unsigned long>(acks));
+    ir_report(rx.stats(), (now_ms() - t0) / 1000U);
+    OUTF("BER %lu ppm, other frames %lu", static_cast<unsigned long>(bringup::ber_ppm(rx.stats())),
+         static_cast<unsigned long>(rx.stats().other_frames));
+  } else if (a.is(1, "echo")) {
+    // Own-echo: receiver on while sending (5.4).
+    if (!ir_ready(a, 2)) return;
+    std::uint32_t n = 100;
+    (void)a.u32(3, n);
+    if (!g_ir->rx_enable(true)) {
+      out("ERR receiver not enabled (not docked?)");
+      return;
+    }
+    bringup::IrCalRx rx;
+    std::uint8_t f[bringup::kTestFrameBytes];
+    for (std::uint32_t i = 0; i < n; ++i) {
+      bringup::make_test_frame(static_cast<std::uint16_t>(i), f);
+      g_ir->send(f, sizeof(f));
+      std::uint8_t b = 0;
+      while (g_ir->read_byte(b)) rx.feed(b);
+    }
+    g_clock.delay_ms(50U);
+    std::uint8_t b = 0;
+    while (g_ir->read_byte(b)) rx.feed(b);
+    (void)g_ir->rx_enable(false);
+    OUTF("sent %lu frames, own echo: %lu bytes, %lu whole frames", static_cast<unsigned long>(n),
+         static_cast<unsigned long>(rx.stats().bytes), static_cast<unsigned long>(rx.stats().frames_ok));
+  } else {
+    out("ir tx square <baud> <s> | tx prbs <baud> <s> | rx <baud> <s> | idle <s> | echo <baud> <n> | ack <baud> <s>");
+  }
+}
+
+void c_tune(const Args& a) {
+  // Same as the product's RTT "IR" lines (knd/ir_tuning.hpp).
+  if (a.n < 3) {
+    for (const ir::Param& p : ir::kParams) {
+      OUTF("%s %lu (%lu..%lu)", p.name, static_cast<unsigned long>(ir::tuning().*(p.field)),
+           static_cast<unsigned long>(p.min), static_cast<unsigned long>(p.max));
+    }
+  } else {
+    std::uint32_t v = 0;
+    out(a.u32(2, v) ? ir::result_text(ir::set(a.v[1], v)) : "ERR tune <name> <value>");
+  }
+  const char* w = ir::check(ir::tuning());
+  out(w != nullptr ? w : "IR CHECK OK");
+}
+
+const bringup::Command kCmds[] = {
+    {"selftest", ": run all non-destructive checks (also runs at boot)", c_selftest},
+    {"info", ": chip id, UID, uptime", c_info},
+    {"led", "<0|1>: LED_V", c_led},
+    {"btn", "[s]: show buttons and Hall live", c_btn},
+    {"adc", ": AAA and VDDA in mV", c_adc},
+    {"i2c", ": scan I2C1 (expect 3C 52 60)", c_i2c},
+    {"rtc", "[set <unix>|fix]: RV-3028 time, PORF, EEPROM config", c_rtc},
+    {"atecc", "[rand]: ATECC608B revision, serial, lock state (never locks)", c_atecc},
+    {"oled", "[off|pwr <0|1>]: test pattern / sleep / modular Q_OLED gate", c_oled},
+    {"comms", "[on [usb]|off]: Comms rails (U7/U8) and PA9", c_comms},
+    {"ping", "[n]: send n PING frames to Comms", c_ping},
+    {"ble", "<slot>: Comms MODE_BLE", c_ble},
+    {"usb", ": Comms MODE_USB (needs comms on usb)", c_usb},
+    {"pair", "<slot> <passkey>: BLE pairing with a 6-digit passkey", c_pair},
+    {"type", "<text>: type test text through Comms", c_type},
+    {"pa9", "high yes: test C4 only (PA9 HIGH with Comms off)", c_pa9},
+    {"trng", ": 16 random bytes", c_trng},
+    {"flash", "[test [force]]: erase/program timing on page 127", c_flash},
+    {"pbkdf2", "[iterations]: time the PIN KDF (V10)", c_pbkdf2},
+    {"stop2", ": sleep until a button/Hall/USB wake (3.1)", c_stop2},
+    {"ir", "...: IR calibration (type ir for the list)", c_ir},
+    {"tune", "[<name> <value>]: IR timing (knd/ir_tuning.hpp)", c_tune},
+};
+}  // namespace
+
+int main() {
+  stm32::Gpio::enable_clocks();
+  board::apply_safe_pin_state(g_gpio);  // invariants 2 and 5 first
+  stm32::clock_init_80mhz();
+  SysTickClock::start(stm32::kCoreHz);
+  rtt::init();
+  (void)stm32::Trng::enable_clock();
+  g_i2c.init();
+
+  static stm32::UsartTx comms_uart(stm32::kUsart1Base, stm32::kCoreHz, hw::kCommsUartBaud, false);
+  static vault::CommsLink comms{g_gpio, comms_uart, g_clock,
+                                {board::kVaultTx, board::kCommsEn, board::kUsbEn, board::kAfUsart1}};
+  static stm32::IrPort ir(g_gpio, stm32::kCoreHz);
+  g_comms_uart = &comms_uart;
+  g_comms = &comms;
+  g_ir = &ir;
+
+  g_clock.delay_ms(200U);  // give the host time to attach RTT
+  out("");
+  out("=== KEY_N_DOCK key_bringup (Key STM32L431) ===");
+  (void)selftest();
+  out("type help");
+
+  static bringup::Shell shell(kCmds, sizeof(kCmds) / sizeof(kCmds[0]), out);
+  for (;;) {
+    const int c = rtt::read_byte();
+    if (c >= 0) (void)shell.feed(static_cast<char>(c));
+  }
+}

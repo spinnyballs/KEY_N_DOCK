@@ -24,6 +24,7 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "knd/ir_tuning.hpp"
 #include "knd/protocols.hpp"
 #include "knd/vault/backup_image.hpp"
 #include "knd/vault/crypto.hpp"
@@ -48,9 +49,10 @@ class RestoreReceiver {
     kFailed,     // see error(); staging erased
   };
 
-  static constexpr std::uint32_t kHelloWaitMs = 90000U;   // Dock repeats HELLO for 60 s
-  static constexpr std::uint32_t kIdleTimeoutMs = 10000U; // > Dock's 40 x 150 ms chunk retries
-  static constexpr std::uint32_t kKeyWaitMs = 2000U;      // protocols.md §3.2
+  // Defaults; live values come from knd::ir::tuning() (bench-tunable).
+  static constexpr std::uint32_t kHelloWaitMs = knd::ir::IrTuning{}.key_restore_hello_wait_ms;  // Dock repeats HELLO for 60 s
+  static constexpr std::uint32_t kIdleTimeoutMs = knd::ir::IrTuning{}.key_restore_idle_ms;      // > Dock's 40 x 150 ms chunk retries
+  static constexpr std::uint32_t kKeyWaitMs = knd::ir::IrTuning{}.key_restore_key_wait_ms;      // protocols.md §3.2
 
   RestoreReceiver(VaultStore& store, hal::IFlash& flash) noexcept : store_(store), flash_(flash) {}
   ~RestoreReceiver() { wipe_secrets(); }
