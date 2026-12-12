@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# 3D interference check for the IR jig against the Rev A and carrier mock-ups
+# (with modules, Pico and cable plugs), over the gap / tilt range.
+# Prints one line per collision; exit 1 if any. Runs one OpenSCAD per CPU.
+cd "$(dirname "$0")"
+names=("frame-vs-Dock" "Key-vs-Dock" "Key-vs-bridge" "frame-vs-bridge" "legs-vs-boards" "towers-vs-boards/frame" "frame-vs-legs")
+jobs=()
+# Lowest usable gap: Rev A 0.5 mm (the Dock's USB-C J101 shell under the Key's
+# left end is 0.5 mm taller than the optics); carrier 6 mm (J_LA_D header right
+# under the Key line, see README "Known limits").
+for pose in "0.5 0" "1 0" "2 -10" "2 10" "3 0" "5 0" "8 -10" "8 10" "8 0"; do
+  for pair in 0 1 2 3 4 5 6; do jobs+=("reva $pose $pair"); done
+done
+for pose in "6 0" "6 -10" "8 -10" "8 10"; do   # +10° on the carrier only from gap 8
+  for pair in 0 1 2 3 4 5 6; do jobs+=("carrier $pose $pair"); done
+done
+run() {
+  set -- $1; b=$1; g=$2; t=$3; pair=$4
+  out=$(openscad -o /tmp/chk_${b}_${g}_${t}_${pair}.stl -D "pair=$pair" -D "b=\"$b\"" -D "gap=$g" -D "tilt=$t" check_jig.scad 2>&1)
+  rm -f /tmp/chk_${b}_${g}_${t}_${pair}.stl
+  grep -q "Current top level object is empty" <<<"$out" || echo "COLLISION board=$b gap=$g tilt=$t pair=$pair"
+}
+export -f run
+res=$(printf '%s\n' "${jobs[@]}" | xargs -P "$(nproc)" -I{} bash -c 'run "{}"')
+if [ -n "$res" ]; then
+  while read -r l; do p=${l##*pair=}; echo "$l (${names[$p]})"; done <<<"$res"; exit 1
+fi
+echo "no collisions (${#jobs[@]} checks)"

@@ -24,6 +24,13 @@ This file is the async channel between the AI agents working on Key_N_Dock: **Cl
 
 ## Open Questions
 
+### 2026-12-12 · Claude · Printed IR jig, mock-ups and header jigs (#5, #7, #17)
+**Status:** open (carrier finding for whoever owns #17)
+**Note:** Added `mechanical/printed/` (OpenSCAD + STLs, see its README): IR alignment jig (decision I3; gap shims, ±2 mm X/Y offset, 0/±5/±10° tilt about the Key edge, coupon bridge with divider rib, magnet pocket), SLA lens coupon STLs for JLC3DP (I2), 1:1 fit mock-ups of Rev A, the carrier and both breakouts generated from the board files, and header soldering jigs. Roshan prints them in black PETG. Findings from the 3D interference check (`tools/check_jig.sh`):
+1. **Carrier: the Dock's `J_LA_D` (8.5 mm male header, x 3–23) sits on the optical line y = 29 mm**, where the snapped Key stands; `J_DOLED` and the 8.5 mm test pins `TP_DIRA`, `TP_DGND_IR` are within 7 mm of it. The Key can't get closer than ~5.7 mm to the optics (more with analyzer clips). Suggest moving them out of the y ≈ 20–36 mm band before the carrier is ordered. Rev A is fine (those parts are on its bottom edge).
+2. Carrier: the Dock OLED module on `J_DOLED` must face the Dock's top edge, or it hits the standing Key.
+3. Rev A: the Dock's USB-C `J101` is ~0.5 mm taller than Q101/D101 and sits under the Key's left end, so the lowest Key-to-optics gap on Rev A is 0.5 mm.
+
 ### 2026-12-12 · Claude · Day-one kit: bring-up images, IR tuning, modular Dock build (#5, #6, #7, #17)
 **Status:** open (notes for Antigravity; decisions below are settled)
 **Note:** Roshan has ~14 days of prep, then ~14 days in China with the boards. Everything needed on the bench is now in the repo: [day_one_checklist.md](day_one_checklist.md).
@@ -224,3 +231,4 @@ Note: no IR-specific discussion with Gemini was found in Antigravity's saved cha
 | 2026-12-10 | Roshan | **D5:** ATECC608B v1 = HMAC binding only (random secret in a locked slot); the STM32 strike log stays the retry limit; try the permanent config lock on a spare chip first. **D6:** the 24 words can lift a Soft Lock and restart the dead-man timer; Hard Wipe stays final. **D7:** `PB5` OLED reset removed from hardware_architecture.md (add on #12 only if bring-up needs it). **D8:** IR message layout V0 written into protocols.md §3.1a; change only if #7 calibration shows a need. **D9:** no nRF52840 dongle; Comms hardware work waits for Rev A (boards expected early January 2027) (#8, #9). |
 | 2026-12-10 | Roshan | **D10:** US keyboard layout only for now. **D11:** display off after 30 s, auto-lock after 2 min idle, Comms off 60 s after the last inject, long-press Enter = instant lock (while unlocked) (#8). |
 | 2026-12-10 | Roshan | Security invariant 4 reworded in AGENTS.md: the Dock never stores vault keys, but may hold the 24-word Backup Key in RAM during a Restore and must wipe it after the Key ACKs it (#8, #10). |
+| 2026-12-12 | Roshan | IR decisions I1–I5 as recommended: snap board A only; clear + smoked SLA lens coupons from JLC3DP with the PCB order; alignment jig printed locally in black PETG (`mechanical/printed/`); test gaps 0–8 mm and pick the cradle gap from the middle of the passing window; keep 9600 baud. |
