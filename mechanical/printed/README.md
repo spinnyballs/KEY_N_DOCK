@@ -24,7 +24,8 @@ Sand the faces near the optics matte (bridge, the Key edge area of the frame). *
 | ---: | :--- | :--- |
 | 8 | M3 × 8 pan head | Dock half on the base standoffs (4), tower feet to the base (4) |
 | 1 | M3 × 10 pan head | Key H1 into the frame boss |
-| 8 | M3 × 20 + 8 M3 nuts | Frame pins through legs, spacers and arms (4), leg clamps through the tower slots (4) |
+| 6 | M3 × 20 + 6 M3 nuts | Leg clamps through the tower slots (4), upper frame pins through the tilt holes (2) |
+| 2 | M3 × 14 + 2 M3 nuts | Lower frame pins (R30 slot). Their tips stop 1 mm short of the Key's edge, so the length matters: an M3 × 16 or M3 × 20 runs into the board. If you can't find M3 × 14, use M3 × 16 with an M3 nut under the head as a spacer. X-offset runs need other lengths, see "Settings". |
 | 1+ | N52 Ø5 × 2 mm disc magnet | Magnet pocket behind U13 (spares are in the bring-up kit list) |
 
 The screws go straight into 2.7 mm holes in the PETG (self-tapping). Don't over-tighten.
@@ -33,6 +34,8 @@ The screws go straight into 2.7 mm holes in the PETG (self-tapping). Don't over-
 
 ![Rev A in the jig](preview/ir_jig_reva_gap2.png)
 
+> **Corrected 2026-12-13: reprint `frame` and `bridge` if you printed them before this date.** The first version (PR 28/30) drew the frame around a mirror image of the Key half, so it stood on the wrong side of the optics and a real board's H1 hole ended up 91 mm from the frame's screw boss. The frame and the bridge are now mirrored through the optical line. The base, towers, legs, shims and spacers have not changed.
+
 ### Parts (`stl/ir_jig/`)
 
 `base`, `tower_l`, `tower_r`, `leg_l`, `leg_r`, `frame`, `bridge`, `shims` (two sets of 0.5 + 1 + 2 + 5 mm), `spacers` (two sets of 0.5 + 1 + 2 + 2 mm).
@@ -40,9 +43,9 @@ The screws go straight into 2.7 mm holes in the PETG (self-tapping). Don't over-
 ### How it sits
 
 - The **Dock half** lies flat on four standoffs (its H5–H8 holes), components up. Its optics are at y = 29 mm (Q101 at x = 42.5, D101 at x = 57.5).
-- The **Key half** stands upright on the **frame**, B.Cu side against the frame, **F.Cu side (components) facing the Dock's top edge** (the side the Key half used to be on). One M3 screw through H1, the right edge clips under a lip on the right arm, and three rest pads keep it flat. D1/Q1 on its bottom edge line up with Q101/D101 below (15.00 mm pitch).
+- The **Key half** stands upright on the **frame**, folded up from the snap seam like a hinge and then slid forward over the optics. Its **F.Cu side (components) faces the Dock's bottom edge**, which is the front of the jig (the edge with the base label). Its B.Cu side rests against the frame, which stands behind it, on the side the Key half used to be on. Seen from the front the Key reads the same way round as on the unsnapped board: H1 top left, D1 over Q101, Q1 over D101 (15.00 mm pitch). One M3 screw through H1, the right edge clips under a lip on the right arm, and three rest pads keep it flat.
 - The frame hangs from two **legs** by two M3 screws each. The legs slide up and down in the **towers** and rest on **shims**.
-- The **bridge** sits on the Dock PCB over the optics (rib between Q101 and D101, lined up by eye; a dab of Blu Tack under its feet keeps it still). It carries the lens coupons and the matte-black divider rib between the two channels.
+- The **bridge** sits on the Dock PCB over the optics (rib between Q101 and D101, lined up by eye; a dab of Blu Tack under its feet keeps it still). It carries the lens coupons and the matte-black divider rib between the two channels. The ledge with the cut-out goes to the back, toward the frame: the magnet finger drops into it.
 - One magnet in the frame's finger sits 0.3 mm behind U13 (about 0.1 T at the sensor, far above its trip point), so `IR_PWR` is on whenever the magnet is in. Push it out through the hole at the back for the "no magnet" checks. The magnet is centred on the carrier's U13 (x = 52.5); Rev A's U13 is 2.5 mm to the left, still well inside the field. The Hall trip/release distances themselves are measured by hand (plan §3 step 1).
 
 The towers sit at y = 36–50 mm so the Rev A Dock USB-C cable (left edge, y ≈ 27) and the Pico's micro-USB on the carrier (y ≈ 12) stay free.
@@ -53,28 +56,28 @@ The towers sit at y = 36–50 mm so the Rev A Dock USB-C cable (left edge, y ≈
 | :--- | :--- | :--- |
 | **Gap** (Key edge above the optic tops) | Shim stack under each leg, the same on both sides, then tighten the leg clamps | none = 0, 0.5, 1, 2, 3 (1+2), 5, 8 (1+2+5) mm; most other half-millimetre steps up to 8.5 also possible. See "Known limits" for the lowest gap on each board. |
 | **Y offset** (across the Key) | Loosen the tower feet, slide both towers, read the notch on the base scale | ±2 mm, ticks every 0.5 mm |
-| **X offset** (along the Key edge) | Spacer stacks between each leg and arm; left + right must add to 4 mm. Offset = left stack − 2 mm (+ moves the Key toward +X) | 0: 2 + 2; +0.5: 2.5 + 1.5; +1: 3 + 1; +2: 4 + 0 (and mirrored for −) |
-| **Tilt** | Put the upper pin through the arm hole marked with the angle | 0, ±5, ±10°. Positive leans the Key top back toward the frame. The tilt axis is the Key's bottom edge on the optical line, so the gap barely changes. Only tilt from gap 2 mm up. |
+| **X offset** (along the Key edge) | Spacer stacks between each leg and arm; left + right must add to 4 mm. Offset = left stack − 2 mm (+ moves the Key toward +X, to the right seen from the front). Pick each lower pin by the stack on its side: up to 1 mm → M3 × 12, 1.5 to 3 mm → M3 × 14, 3.5 or 4 mm → M3 × 16 | 0: 2 + 2; +0.5: 2.5 + 1.5; +1: 3 + 1; +2: 4 + 0 (and mirrored for −) |
+| **Tilt** | Put the upper pin through the arm hole marked with the angle | 0, ±5, ±10°. Positive leans the Key top back toward the frame, negative leans it forward. The tilt axis is the Key's bottom edge on the optical line, so the gap barely changes. Only tilt from gap 2 mm up. |
 | **Windows** | Coupons in the bridge pocket | none, 1 or 2 stacked; single 21.7 × 12.2 mm, or two 10.1 mm halves that leave a 1.2 mm air gap over the divider |
 
-**Zero check before the first run:** with no shims, measure the Key edge to the top of Q101 with a feeler gauge or calipers. It should be 0 mm (the jig assumes 2.8 mm tall optics on the Dock and a 0.9 mm optical axis above the Key's F.Cu). If it isn't, set `optic_h` / `key_axis` in `ir_jig.scad` to the measured values and reprint the towers, or note the offset and add it to every gap reading.
+**Zero check before the first run:** with the 0.5 mm shims in (Rev A can't go lower, see "Known limits"), measure the Key edge to the top of Q101 with a feeler gauge. It should be 0.5 mm (the jig assumes 2.8 mm tall optics on the Dock and a 0.9 mm optical axis above the Key's F.Cu). If it isn't, set `optic_h` / `key_axis` in `ir_jig.scad` to the measured values and reprint the towers, or note the offset and add it to every gap reading.
 
 **With coupons:** the coupon seat is 1.2 mm above the optic tops, so the Key edge must sit above the coupon stack. Use shims of at least 1.2 mm + the stack (1 coupon of 1.0 mm → 3 mm shims at least; 2 × 1.2 mm → 5 mm). The gap to record is then the air gap above the top window: shim − 1.2 − stack.
 
 ### Assembly order
 
-1. Screw the Dock half to the standoffs. Plug its USB cable in now.
-2. Put the bridge on (rib between Q101 and D101, slot over both), coupons in if needed.
-3. Screw the towers to the base, notch on 0.
-4. Push the magnet into the frame finger. Slide the Key's right edge under the lip, screw H1.
-5. Put the shims on the tower shelves, the legs on the shims, clamp them loosely through the tower slots.
-6. Fit the frame between the legs with the spacer stacks: lower pin through the R30 slot, upper pin through the tilt hole. Tighten everything, then the leg clamps.
+1. Screw the Dock half to the standoffs (4 × M3 × 8), components up, its bottom edge at the base label. Plug its USB cable in now.
+2. Put the bridge on (rib between Q101 and D101, slot over both, cut-out to the back), coupons in if needed.
+3. Screw the towers to the base (4 × M3 × 8), notch on 0.
+4. Push the magnet into the frame finger. Hold the frame behind the Key half, the Key's components facing you: slide the Key's right edge under the lip, then screw H1 (top left) into the boss with the M3 × 10.
+5. Put the shims on the tower shelves, the legs on the shims, and clamp them loosely through the tower slots (M3 × 20 from the outside, nuts in the legs' pockets).
+6. Fit the frame between the legs, the Key's components toward the base label, with the spacer stacks: lower pin (M3 × 14) through the R30 slot, upper pin (M3 × 20) through the tilt hole. Tighten everything, then the leg clamps.
 
 ### Known limits (found by `tools/check_jig.sh`)
 
 - **Rev A: lowest gap 0.5 mm.** The Dock's USB-C receptacle J101 sits under the Key's left end and is about 0.5 mm taller than Q101/D101, so the Key edge lands on its shell first. So don't run Rev A with no shims: the 0.5 mm shim is its lowest setting.
-- **Carrier: lowest gap 4.5 mm, tilt only from 8 mm.** After the carrier fix (PR 29, Dock headers and test pins moved to y 39–41.5 mm), the Key's U1 breakout, which sticks out 11–14.6 mm from the Key's F side, lands on `J_DOLED` (x 50–60) and `TP_DGND_IR` (x 45–48) when the Key is lower than 4.5 mm. Tilting −10° swings the module further onto them, and +10° brings the magnet finger onto the Pico's edge, so tilt the carrier only from gap 8 mm. Moving `J_DOLED` and `TP_DGND_IR` to x < 45 mm (left of the U1 module) would bring the carrier down to about 0.5 mm like Rev A. Rev A has none of this.
-- On the carrier, unplug the Dock OLED module from `J_DOLED` for IR tests (the Dock logs over USB anyway). Plugged in, it sits about 18–20 mm above the Dock in the Key's path or under its U1 module whichever way it points.
+- **Carrier: lowest gap 9.5 mm as the carrier is laid out now, which is more than the shims reach (8.5 mm).** The Key's components face the Dock's bottom edge, so everything that sticks out of the Key's F side hangs over the Dock half in front of the optics. On the carrier that is the U1 breakout (11–14.6 mm out, x 45.8–66.8), its left socket `J_U1L` and the test pins `TP_KIRA`, `TP_KGND_IR`, `TP_KGND`, `TP_V33`; they land on the Dock's Pico (x 6.5–57.5, y 2–23, top 13.5 mm above the Dock PCB) and its socket `J_PICOR`. Below 2 mm the Key's `J_U1R`/`J_U2L`/`J_U2R` sockets also reach the coin cell holder `BT101` (5.4 mm tall, y 7.5–23.5). So the carrier can't do the close-gap runs until its Dock half is changed: nothing taller than about 4.5 mm in the band y 13–30 mm, for example the Pico soldered flat on its castellations or moved out of that band, and `BT101` moved. The earlier "4.5 mm" figure (PR 30) came from the mirrored model and no longer applies. Rev A has none of this.
+- On the carrier, unplug the Dock OLED module from `J_DOLED` for IR tests (the Dock logs over USB anyway). Plugged in, it sits about 18–20 mm above the Dock, in the way of the Key or of the frame, whichever way it points.
 - Tilt only from gap 2 mm up (at 0–1 mm the Key's corners would touch the optics when it leans).
 
 ## Lens coupons (decision I2)

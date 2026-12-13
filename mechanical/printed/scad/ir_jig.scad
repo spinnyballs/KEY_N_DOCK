@@ -2,7 +2,10 @@
 // Plan: docs/ir_calibration_plan.md §2 and §5 (decision I3).
 //
 // The Dock half lies flat on four standoffs. The Key half stands upright on a
-// frame, its bottom edge over the Dock's top-view optics, with
+// frame, its bottom edge over the Dock's top-view optics, folded up from the
+// snap seam like a hinge: board X stays X (D1 over Q101, Q1 over D101), so its
+// F.Cu side (components) faces -Y, the Dock's bottom edge, and its B.Cu side
+// faces +Y, where the frame holds it. Settings:
 //   gap    0..8 mm  : printed shims under the two legs (0.5 + 1 + 2 + 5 mm per side)
 //   Y offset ±2 mm  : both towers slide on slotted feet (scale on the base)
 //   X offset ±2 mm  : spacer plates between legs and frame arms
@@ -42,14 +45,20 @@ key_axis   = 0.9;      // D1/Q1 optical axis above the Key F.Cu face
 dock_top   = standoff_h + pcb_t;      // Z of the Dock F.Cu surface
 zo         = dock_top + optic_h;      // Z of the optic tops = Key edge at gap 0
 axis_y     = dock_optic_y;            // optical line
-key_f_y    = axis_y - key_axis;       // Key F.Cu face (F side faces +Y)
-key_b_y    = key_f_y - pcb_t;         // Key B.Cu face
+key_f_y    = axis_y + key_axis;       // Key F.Cu face (F side faces -Y: the board is folded up at the seam)
+key_b_y    = key_f_y + pcb_t;         // Key B.Cu face (+Y side, against the frame)
+// The frame and the optic bridge are modelled on the -Y side of the optical
+// line ("m_" values) and then mirrored to +Y by flip_y(). Mirroring in Y keeps
+// every X and height, so H1, the lip, the rest pads and the magnet stay on the
+// same board features.
+m_key_f_y  = axis_y - key_axis;
+m_key_b_y  = m_key_f_y - pcb_t;
 
 // Frame (moves with the Key). Coordinates are relative to the pivot
 // (Y = axis_y, Z = key edge); w = height above the Key edge.
 boss_l   = 8;                 // boss length: clears THT pins on the Key B.Cu side
-plate_y0 = key_b_y - boss_l - 4;   // 4 mm backing plate
-plate_y1 = key_b_y - boss_l;
+plate_y0 = m_key_b_y - boss_l - 4;   // 4 mm backing plate (mirrored: ends up at +Y)
+plate_y1 = m_key_b_y - boss_l;
 plate_w0 = 16;  plate_w1 = 56;
 boss_d   = 7;
 // [x, w, screw?]  One M3 screw through H1; the board is pressed flat on three
@@ -59,7 +68,7 @@ key_mounts = [[4.5, 48.5, true], [99, 42, false], [12, 36, false], [70, 20, fals
 clip_w   = [40, 50];    // lip over the Key's F side at its right edge (clear of carrier JP_COMMS)
 mag_x    = 52.5;        // U13 is at x 52.5 on the carrier, 50.0 on Rev A (2.5 mm off still trips)
 mag_d    = 5.3;  mag_depth = 2.1;   // one Ø5 × 2 mm N52 disc (~0.1 T at U13, far above its trip point)
-fin_y0   = 23.9;        // finger back face: the carrier's Pico ends at y = 23 (clears it at +10° tilt)
+fin_y0   = 23.9;        // finger back face before flip_y() (2.3 mm thick finger; ends up at y 31.8..34.1)
 r_slot   = 30;  r_det = 60;         // clamp slot and detent radii from the pivot
 tilts    = [-10, -5, 0, 5, 10];
 
@@ -100,6 +109,8 @@ module hex(af, h) cylinder(d = af / cos(30), h = h, $fn = 6);
 
 // Mirror helper for the right-hand parts
 module mirror_r() translate([100, 0, 0]) mirror([1, 0, 0]) children();
+// Mirror through the optical line: -Y side model -> +Y side part
+module flip_y() translate([0, 2 * axis_y, 0]) mirror([0, 1, 0]) children();
 
 // YZ-plane shape extruded along X between x0 and x1
 module yz(x0, x1) translate([x0, 0, 0]) rotate([90, 0, 90]) linear_extrude(x1 - x0) children();
@@ -181,6 +192,7 @@ module leg_r() mirror_r() leg_l();
 
 // ------------------------------------------------------------------ frame
 // Drawn with the pivot at (Y = axis_y, Z = 0); the assembly moves it to the Key edge.
+// frame_m() is the -Y side model; frame() is the real part (plate on the +Y side).
 module arm_profile() intersection() {
     translate([plate_y0, -20]) square([100, 120]);   // nothing below the plate: prints flat
     hull() {
@@ -190,7 +202,7 @@ module arm_profile() intersection() {
     }
 }
 
-module arm_l() {
+module arm_l(right = false) {
     difference() {
         yz(arm_x0, arm_x1) arm_profile();
         // detent holes at R60: the arm is rotated by `tilt`, so hole -a lines up with the leg pin
@@ -209,16 +221,25 @@ module arm_l() {
             translate([arm_x1 - m3_nut_t, p[0], p[1]]) rotate([0, 90, 0]) cylinder(d = m3_nut_af, h = m3_nut_t + 1, $fn = 16);
         }
         // tilt labels on the inner face: pin the leg through hole "a" for a tilt of a degrees
-        // (positive = Key top leans back toward the frame, -Y)
+        // (positive = Key top leans back toward the frame, +Y after flip_y())
+        // The label next to the backing plate is a little smaller and nudged away from it,
+        // so the plate does not cover its minus sign.
         for (a = tilts) {
+            near = a == tilts[0];
             p = polar(r_det - 7, a);
-            translate([arm_x1 - 0.5, p[0], p[1]]) rotate([90, 0, 90])
-                linear_extrude(1) text(str(a), size = 2.4, halign = "center", valign = "center");
+            translate([arm_x1 - 0.5, p[0] + (near ? 0.85 : 0), p[1]]) rotate([90, 0, 90])
+                linear_extrude(1) {
+                    // pre-mirrored on the left arm so it reads correctly after flip_y(); the right arm
+                    // is mirrored once more by mirror_r(), so its text stays as it is
+                    if (right) text(str(a), size = near ? 2.0 : 2.4, halign = "center", valign = "center");
+                    else mirror([1, 0, 0]) text(str(a), size = near ? 2.0 : 2.4, halign = "center", valign = "center");
+                }
         }
     }
 }
 
-module frame() {
+module frame() flip_y() frame_m();
+module frame_m() {
     difference() {
         union() {
             // backing plate with a lightening window
@@ -227,29 +248,29 @@ module frame() {
                 translate([20, plate_y0 - 1, plate_w0 + 8]) cube([60, plate_y1 - plate_y0 + 2, plate_w1 - plate_w0 - 16]);
             }
             arm_l();
-            mirror_r() arm_l();
+            mirror_r() arm_l(true);
             // bosses / rest pads between plate and Key B.Cu (6 mm, clears THT pins)
             for (m = key_mounts)
-                translate([m[0], plate_y1 - eps, m[1]]) rotate([-90, 0, 0]) cylinder(d = boss_d, h = key_b_y - plate_y1 + eps);
+                translate([m[0], plate_y1 - eps, m[1]]) rotate([-90, 0, 0]) cylinder(d = boss_d, h = m_key_b_y - plate_y1 + eps);
             // magnet finger behind U13 (narrow in X: carrier socket pins at x 47.4 and 65.2;
             // thin in Y: the carrier's Pico sits under it), joined to the plate high up
-            translate([mag_x - 3.6, fin_y0, 0.8]) cube([7.2, key_b_y - 0.3 - fin_y0, plate_w0 + 1]);
+            translate([mag_x - 3.6, fin_y0, 0.8]) cube([7.2, m_key_b_y - 0.3 - fin_y0, plate_w0 + 1]);
             translate([mag_x - 3.6, plate_y1 - eps, 14]) cube([7.2, fin_y0 - plate_y1 + 2 * eps, plate_w0 + 1 - 14]);
             // lip on the right arm that presses the Key's right edge onto the pads
-            translate([100 - 1.6, key_b_y, clip_w[0]]) cube([1.6 - arm_x1 + eps, pcb_t + 0.1 + 1.6, clip_w[1] - clip_w[0]]);
-            translate([100 + 0.3, plate_y1 - eps, clip_w[0]]) cube([-arm_x1 - 0.3 + eps, key_b_y - plate_y1 + pcb_t + 1.7, clip_w[1] - clip_w[0]]);
+            translate([100 - 1.6, m_key_b_y, clip_w[0]]) cube([1.6 - arm_x1 + eps, pcb_t + 0.1 + 1.6, clip_w[1] - clip_w[0]]);
+            translate([100 + 0.3, plate_y1 - eps, clip_w[0]]) cube([-arm_x1 - 0.3 + eps, m_key_b_y - plate_y1 + pcb_t + 1.7, clip_w[1] - clip_w[0]]);
         }
         // slot for the Key board under the lip (board slides in from the left before the H1 screw)
-        translate([100 - 1.7, key_b_y - 0.05, clip_w[0] - 1]) cube([2.0, pcb_t + 0.15, clip_w[1] - clip_w[0] + 2]);
+        translate([100 - 1.7, m_key_b_y - 0.05, clip_w[0] - 1]) cube([2.0, pcb_t + 0.15, clip_w[1] - clip_w[0] + 2]);
         // M3 screw through the Key's H1 straight into the boss
-        for (m = key_mounts) if (m[2]) translate([m[0], key_b_y - 9, m[1]]) rotate([-90, 0, 0]) cylinder(d = m3_tap, h = 10);
+        for (m = key_mounts) if (m[2]) translate([m[0], m_key_b_y - 9, m[1]]) rotate([-90, 0, 0]) cylinder(d = m3_tap, h = 10);
         // lightening holes in the rest pads are not needed; pads are solid
         // magnet pocket (opens toward the Key) + push-out hole
-        translate([mag_x, key_b_y - 0.3 - mag_depth, hall_w]) rotate([-90, 0, 0]) cylinder(d = mag_d, h = mag_depth + 1);
+        translate([mag_x, m_key_b_y - 0.3 - mag_depth, hall_w]) rotate([-90, 0, 0]) cylinder(d = mag_d, h = mag_depth + 1);
         translate([mag_x, plate_y0 - 1, hall_w]) rotate([-90, 0, 0]) cylinder(d = 2, h = 20);
         // labels
         translate([50, plate_y0 + 0.5, plate_w1 - 5]) rotate([90, 0, 0]) linear_extrude(1)
-            text("KEY B.Cu side", size = 3.5, halign = "center", valign = "center");
+            mirror([1, 0, 0]) text("KEY B.Cu side", size = 3.5, halign = "center", valign = "center");
     }
 }
 
@@ -257,7 +278,9 @@ module frame() {
 // Sits loose on the Dock PCB over Q101/D101: line the rib up between the two
 // optics by eye (the slot leaves ±3 mm of slack) and hold it with a dab of
 // Blu Tack under the feet. Z = 0 is the Dock PCB surface. Prints upside down.
-module bridge() {
+// The cut-out for the magnet finger is on the +Y ledge (the frame side).
+module bridge() flip_y() bridge_m();
+module bridge_m() {
     difference() {
         union() {
             // plate (2 mm) with the coupon pocket recessed 1 mm into its top
@@ -308,7 +331,7 @@ module coupon_half(t = 1.0) coupon((cp_x - 1.2) / 2, t);
 
 // ------------------------------------------------------------------ assembly
 module key_pose() {
-    translate([0, 0, zo + gap]) translate([0, axis_y, 0]) rotate([tilt, 0, 0]) translate([0, -axis_y, 0]) children();
+    translate([0, 0, zo + gap]) translate([0, axis_y, 0]) rotate([-tilt, 0, 0]) translate([0, -axis_y, 0]) children();
 }
 
 module assembly() {
@@ -319,7 +342,7 @@ module assembly() {
     color("#111") translate([0, 0, dock_top]) bridge();
     if (show_boards) {
         dock_placed(board_kind, true);   // Dock half lying flat, cable plugs in red
-        key_placed(board_kind);          // Key half standing up, F side facing +Y
+        key_placed(board_kind);          // Key half standing up, F side facing -Y
     }
 }
 
@@ -352,8 +375,9 @@ module mockup_half(b, region, plugs = false) {
 
 // Placed copies, used by the assembly view and by tools/check_jig.sh
 module dock_placed(b, plugs = false) translate([0, 0, standoff_h]) mockup_half(b, "dock", plugs);
-module key_placed(b) key_pose() translate([0, key_b_y, 0]) rotate([90, 0, 0]) mirror([0, 0, 1])
-    translate([0, -seam_hi, 0]) mockup_half(b, "key");
+// A pure rotation (no mirror): board x -> X, board y -> Z, F.Cu normal -> -Y.
+module key_placed(b) key_pose() translate([0, key_f_y, 0]) rotate([90, 0, 0])
+    translate([0, -seam_hi, -pcb_t]) mockup_half(b, "key");
 
 // ------------------------------------------------------------------ print layouts
 // Each part is rotated so it prints flat without supports.
@@ -363,7 +387,7 @@ else if (part == "tower_l") tower_l();
 else if (part == "tower_r") tower_r();
 else if (part == "leg_l") rotate([0, -90, 0]) translate([-leg_x0, 0, 0]) leg_l();
 else if (part == "leg_r") rotate([0, 90, 0]) translate([-(100 - leg_x0), 0, 0]) leg_r();
-else if (part == "frame") rotate([90, 0, 0]) translate([0, -plate_y0, 0]) frame();
+else if (part == "frame") rotate([-90, 0, 0]) translate([0, -(2 * axis_y - plate_y0), 0]) frame();
 else if (part == "bridge") rotate([180, 0, 0]) translate([0, 0, -(br_under + br_t)]) bridge();
 else if (part == "shims") shims();
 else if (part == "spacers") spacers();
