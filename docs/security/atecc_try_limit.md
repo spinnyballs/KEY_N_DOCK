@@ -54,7 +54,7 @@ After a wipe, setting up a **brand-new** vault (new 24 words) needs the chip's c
 - Normal case (wipe, then Restore the same vault): no change.
 - Abandon the old vault **and** lose its 24 words: the chip's slot 2 can never be unlocked again. That Key needs a new ATECC608B (about $1, reflow on `B.Cu`) or a new board.
 
-This is the price of the chip not trusting the STM32. The alternative (a factory key in STM32 flash that can always move the match) puts the oracle straight back, because a dumped STM32 would hold that key. **Decision for Roshan (D5a):** accept this cost. Recommendation: accept; the 24 words are needed after a wipe anyway.
+This is the price of the chip not trusting the STM32. The alternative (a factory key in STM32 flash that can always move the match) puts the oracle straight back, because a dumped STM32 would hold that key. **Decided (Roshan, 2026-12-13, D5a):** accept this cost; the 24 words are needed after a wipe anyway.
 
 ## 5. Bus tap (evil maid with the case open)
 
