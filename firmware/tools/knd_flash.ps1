@@ -8,6 +8,7 @@
 #   knd_flash.ps1 comms app
 #   knd_flash.ps1 dock  bringup            # RP2040 over USB (BOOTSEL), Rev A
 #   knd_flash.ps1 dock  app -Dock pico     # modular carrier: stock Pico
+#   knd_flash.ps1 dock  app-dev            # bench / IR calibration Dock image (IR commands on)
 #   knd_flash.ps1 comms recover            # nRF52840 APPROTECT recovery (erases the chip)
 #
 # Options: -Probe cmsis-dap|stlink|jlink (default cmsis-dap: Raspberry Pi
@@ -74,11 +75,17 @@ switch ($Board) {
     }
   }
   'dock' {
-    $name = if ($Image -eq 'bringup') { 'knd_dock_bringup.uf2' } elseif ($Image -eq 'app') { 'knd_dock_fw.uf2' } else { throw 'dock: use bringup or app' }
+    $name = switch ($Image) {
+      'bringup' { 'knd_dock_bringup.uf2' }
+      'app'     { 'knd_dock_fw.uf2' }
+      'app-dev' { 'knd_dock_fw_dev.uf2' }
+      default   { throw 'dock: use bringup, app or app-dev' }
+    }
     $file = Need "$out/dock-$Dock/$name"
     Write-Host "Flashing Dock ($Dock) with $file over USB ..." -ForegroundColor Cyan
-    # A running KEY_N_DOCK image can be rebooted into BOOTSEL by picotool (-f);
-    # a blank or crashed chip needs SW_BOOT (Rev A) / BOOTSEL (Pico) held while plugging USB.
+    # The bring-up and app-dev images can be rebooted into BOOTSEL by picotool (-f).
+    # The production app image cannot (USB reset is off, security_report.md F5),
+    # nor can a blank or crashed chip: hold SW_BOOT (Rev A) / BOOTSEL (Pico) while plugging USB.
     & picotool load -f -x $file
     if ($LASTEXITCODE -ne 0) {
       Write-Host 'Hold SW_BOOT (Rev A) or BOOTSEL (Pico) while plugging USB in, then run this again.' -ForegroundColor Yellow

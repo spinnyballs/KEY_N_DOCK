@@ -400,6 +400,10 @@ bool parse_u64(const char* p, std::uint64_t& out) noexcept {
 
 void DockApp::on_usb_line(const char* line, std::uint32_t now_ms) noexcept {
   // Bench tuning of the IR link timing (knd/ir_tuning.hpp), RAM only.
+  if (!d_.ir_tuning && std::strncmp(line, "IR", 2) == 0) {
+    d_.usb.write_line("ERR IR TUNING OFF (use the knd_dock_fw_dev image)");
+    return;
+  }
   if (std::strncmp(line, "IR?", 3) == 0) {
     char out[96];
     for (const knd::ir::Param& p : knd::ir::kParams) {

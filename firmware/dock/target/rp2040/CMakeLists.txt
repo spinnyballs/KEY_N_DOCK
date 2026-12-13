@@ -37,22 +37,44 @@ add_library(knd_fatfs STATIC
 )
 target_include_directories(knd_fatfs PUBLIC ${CMAKE_CURRENT_LIST_DIR}/../../../third_party/fatfs)
 
-add_executable(knd_dock_fw
-  dock_main.cpp
-  dock_drivers.cpp
-  sd_card.cpp
-)
-# Warnings as errors for our own files only (the SDK adds its sources to this target).
+# Two app images from the same sources:
+#   knd_dock_fw      production: no USB reset into BOOTSEL (a PC on the Dock's
+#                    USB cannot reboot it into the ROM bootloader and reflash it
+#                    silently) and no live IR tuning commands (security_report.md F5).
+#                    To update it, hold SW_BOOT (Rev A) / BOOTSEL (Pico) while
+#                    plugging USB in.
+#   knd_dock_fw_dev  bench / IR calibration: picotool -f reboot and `IR` commands on.
+#                    Never use it on a Dock that holds real backups.
+function(knd_dock_app name dev)
+  add_executable(${name}
+    dock_main.cpp
+    dock_drivers.cpp
+    sd_card.cpp
+  )
+  target_link_libraries(${name} PRIVATE
+    knd_dock_core knd_drivers knd_fatfs
+    pico_stdlib pico_flash hardware_flash hardware_i2c hardware_spi hardware_uart)
+  pico_enable_stdio_usb(${name} 1)
+  pico_enable_stdio_uart(${name} 0)   # UART0 is the IR link
+  if(dev)
+    target_compile_definitions(${name} PRIVATE KND_DOCK_DEV=1)
+    pico_set_program_name(${name} "KEY_N_DOCK Dock (DEV)")
+  else()
+    # Both spellings: SDK 2.x names and the older PICO_STDIO_USB_* ones it still accepts.
+    target_compile_definitions(${name} PRIVATE
+      PICO_ENABLE_USB_RESET_VIA_BAUD_RATE=0
+      PICO_ENABLE_USB_RESET_VIA_VENDOR_INTERFACE=0
+      PICO_STDIO_USB_ENABLE_RESET_VIA_BAUD_RATE=0
+      PICO_STDIO_USB_ENABLE_RESET_VIA_VENDOR_INTERFACE=0)
+    pico_set_program_name(${name} "KEY_N_DOCK Dock")
+  endif()
+  pico_add_extra_outputs(${name})     # .uf2 .bin .hex .map .dis
+endfunction()
+# Warnings as errors for our own files only (the SDK adds its sources to the targets).
 set_source_files_properties(dock_main.cpp dock_drivers.cpp sd_card.cpp PROPERTIES
   COMPILE_OPTIONS "-Wall;-Wextra;-Werror;-fno-exceptions;-fno-rtti")
-target_link_libraries(knd_dock_fw PRIVATE
-  knd_dock_core knd_drivers knd_fatfs
-  pico_stdlib pico_flash hardware_flash hardware_i2c hardware_spi hardware_uart)
-
-pico_enable_stdio_usb(knd_dock_fw 1)
-pico_enable_stdio_uart(knd_dock_fw 0)   # UART0 is the IR link
-pico_set_program_name(knd_dock_fw "KEY_N_DOCK Dock")
-pico_add_extra_outputs(knd_dock_fw)     # .uf2 .bin .hex .map .dis
+knd_dock_app(knd_dock_fw OFF)
+knd_dock_app(knd_dock_fw_dev ON)
 
 # Bring-up / self-test image (rev_a_bringup_plan.md §6): USB CDC shell.
 add_executable(knd_dock_bringup

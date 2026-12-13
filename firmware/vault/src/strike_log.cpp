@@ -25,12 +25,14 @@ std::uint32_t StrikeLog::page_addr(int which) const noexcept {
   return knd::hw::kFlashBaseAddr + (which == 0 ? kPageA : kPageB) * knd::hw::kFlashPageBytes;
 }
 
-Status StrikeLog::load() noexcept {
+Status StrikeLog::load(bool vault_present) noexcept {
   active_ = -1;
   seq_ = 0;
   for (int p = 0; p < 2; ++p) {
+    // Read the header twice: a single glitched read must not pick a page.
     const std::uint64_t h = read_dword(flash_, page_addr(p));
     if (static_cast<std::uint32_t>(h) != kMagic) continue;
+    if (read_dword(flash_, page_addr(p)) != h) continue;
     const auto seq = static_cast<std::uint32_t>(h >> 32);
     if (active_ < 0 || seq > seq_) {
       active_ = p;
@@ -38,9 +40,15 @@ Status StrikeLog::load() noexcept {
     }
   }
   if (active_ < 0) {
-    // Fresh device (or both headers lost). Start from zero strikes.
-    // NOTE: forging this state needs physical flash write access, which RDP
-    // Level 2 blocks on production units.
+    if (vault_present) {
+      // A provisioned Key always has a strike log (provision() writes it).
+      // No valid header here means erased, corrupted or glitched: fail
+      // closed and report the limit as reached, so the next unlock wipes.
+      outstanding_ = kDwordsPerPage - 1U;
+      next_ = kDwordsPerPage;
+      return Status::kOk;
+    }
+    // Fresh device with no vault: start from zero strikes.
     return format();
   }
   outstanding_ = 0;

@@ -32,8 +32,10 @@ class StrikeLog {
 
   StrikeLog(hal::IFlash& flash, hal::IBattery& battery) noexcept : flash_(flash), battery_(battery) {}
 
-  // Scans flash; formats the log if neither page has a valid header.
-  [[nodiscard]] Status load() noexcept;
+  // Scans flash. If neither page has a valid header: with no vault the log is
+  // formatted (zero strikes); with a vault present it fails closed and
+  // outstanding() reports the limit as reached.
+  [[nodiscard]] Status load(bool vault_present) noexcept;
 
   // Number of failed attempts since the last success (or since format).
   std::uint32_t outstanding() const noexcept { return outstanding_; }
