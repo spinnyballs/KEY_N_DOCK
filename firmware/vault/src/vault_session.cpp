@@ -24,9 +24,14 @@ void wrap_aad(const KeyBlock& kb, std::uint8_t purpose, std::uint8_t out[kWrapAa
 
 Status VaultSession::begin() noexcept {
   lock();
-  const Status s = strikes_.load();
+  // Vault first: the strike log needs to know whether a vault exists so a
+  // missing log on a provisioned Key fails closed instead of reading as zero.
+  const Status vs = store_.load();
+  const Status s = strikes_.load(store_.provisioned());
   if (s != Status::kOk) return s;
-  return store_.load();
+  // At (or past) the limit: wipe now rather than at the next PIN entry.
+  if (store_.provisioned() && strikes_.outstanding() >= kMaxPinAttempts) return wipe();
+  return vs;
 }
 
 Status VaultSession::derive_kek_pin(const std::uint8_t* pin, std::size_t pin_len,
@@ -217,9 +222,12 @@ Status VaultSession::delete_entry(std::uint16_t slot) noexcept {
 Status VaultSession::wipe() noexcept {
   lock();
   const bool a = store_.wipe();
+  // Clear the strikes only once the vault erase is verified. If it failed,
+  // the strikes stay at the limit and the next boot or unlock wipes again.
+  if (!a) return Status::kFlashError;
   const bool b = strikes_.erase_all();
-  (void)strikes_.load();  // re-format a clean log (needs battery; best effort)
-  return (a && b) ? Status::kWiped : Status::kFlashError;
+  (void)strikes_.load(false);  // re-format a clean log (needs battery; best effort)
+  return b ? Status::kWiped : Status::kFlashError;
 }
 
 bool VaultSession::unwrap_backup(const KeyBlock& kb, const std::uint8_t backup_key[kBackupKeyBytes],

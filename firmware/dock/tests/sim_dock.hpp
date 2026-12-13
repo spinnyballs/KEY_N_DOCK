@@ -191,13 +191,14 @@ struct Rig {
   knd::dock::DraftLayoutV0 layout;
   std::optional<knd::dock::DockApp> app;
   std::uint32_t now = 1000;
+  bool ir_tuning = true;  // bench image; tuning_over_usb() also checks it off
 
   Rig() { reboot(); }
   // Power cycle: RAM state is lost, flash and the microSD card are kept.
   void reboot() {
     nor.power_on();
     app.reset();
-    app.emplace(knd::dock::DockDeps{nor, sd, rtc, tx, disp, usb, layout});
+    app.emplace(knd::dock::DockDeps{nor, sd, rtc, tx, disp, usb, layout, ir_tuning});
     app->begin(now);
   }
 

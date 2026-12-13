@@ -204,7 +204,7 @@ void strike_log_rotation() {
   sim::SimFlash flash;
   sim::SimBattery batt;
   StrikeLog log(flash, batt);
-  CHECK(log.load() == Status::kOk);
+  CHECK(log.load(false) == Status::kOk);
   // 600 strike/success cycles rotate the 255-entry pages several times.
   for (int i = 0; i < 600; ++i) {
     CHECK(log.record_strike() == Status::kOk);
@@ -214,10 +214,71 @@ void strike_log_rotation() {
   }
   for (int i = 0; i < 300; ++i) CHECK(log.record_strike() == Status::kOk);  // forces carry
   StrikeLog again(flash, batt);
-  CHECK(again.load() == Status::kOk);
+  CHECK(again.load(false) == Status::kOk);
   CHECK_EQ(again.outstanding(), 255U);  // saturates at one page; far above kMaxPinAttempts
   CHECK_EQ(log.outstanding(), 255U);
   CHECK_EQ(flash.prog_errors, 0);
+}
+
+// The strike log fails closed: on a provisioned Key, a missing or corrupted
+// log never reads as zero strikes; the Key wipes at the next boot instead.
+void strike_log_fails_closed() {
+  for (int damage = 0; damage < 2; ++damage) {
+    Rig r;
+    (void)r.session.begin();
+    CHECK(r.session.provision(kPin, sizeof(kPin), backup_key, kFastKdf) == Status::kOk);
+    r.session.lock();
+    CHECK(r.session.unlock(kWrongPin, sizeof(kWrongPin)) == Status::kWrongPin);
+    // Attacker erases (damage 0) or corrupts (damage 1) both strike-log headers.
+    for (std::uint32_t pg = StrikeLog::kPageA; pg <= StrikeLog::kPageB; ++pg) {
+      std::uint8_t* h = r.flash.at(0x08000000U + pg * 2048U);
+      if (damage == 0) {
+        std::memset(h, 0xFF, 2048U);
+      } else {
+        h[0] ^= 0x01U;
+      }
+    }
+    Rig r2;
+    r.reboot_into(r2);
+    CHECK(r2.session.begin() == Status::kWiped);
+    CHECK(!r2.store.provisioned());
+    CHECK_EQ(r2.binder.calls, r.binder.calls);  // no PIN was ever tried
+    // After the wipe the Key is blank and its strike log is fresh.
+    Rig r3;
+    r2.reboot_into(r3);
+    CHECK(r3.session.begin() == Status::kNotProvisioned);
+    CHECK_EQ(r3.strikes.outstanding(), 0U);
+  }
+
+  // A Key that already reached the limit wipes at boot, not at the next PIN.
+  Rig r;
+  (void)r.session.begin();
+  CHECK(r.session.provision(kPin, sizeof(kPin), backup_key, kFastKdf) == Status::kOk);
+  r.session.lock();
+  for (std::uint32_t i = 0; i < kMaxPinAttempts - 1U; ++i) {
+    CHECK(r.session.unlock(kWrongPin, sizeof(kWrongPin)) == Status::kWrongPin);
+  }
+  CHECK(r.strikes.record_strike() == Status::kOk);  // 10th strike, then power cut
+  Rig r2;
+  r.reboot_into(r2);
+  CHECK(r2.session.begin() == Status::kWiped);
+  CHECK(!r2.store.provisioned());
+
+  // A failed vault erase keeps the strikes, so the wipe is retried next boot.
+  Rig f;
+  (void)f.session.begin();
+  CHECK(f.session.provision(kPin, sizeof(kPin), backup_key, kFastKdf) == Status::kOk);
+  f.session.lock();
+  for (std::uint32_t i = 0; i < kMaxPinAttempts - 1U; ++i) {
+    CHECK(f.session.unlock(kWrongPin, sizeof(kWrongPin)) == Status::kWrongPin);
+  }
+  f.flash.dead = true;
+  CHECK(f.session.wipe() == Status::kFlashError);
+  f.flash.reboot();
+  Rig f2;
+  f.reboot_into(f2);
+  (void)f2.session.begin();
+  CHECK_EQ(f2.strikes.outstanding(), kMaxPinAttempts - 1U);
 }
 
 // Power cut at every flash operation of a strike write (incl. rotations):
@@ -228,7 +289,7 @@ void strike_log_power_cuts() {
       sim::SimFlash flash;
       sim::SimBattery batt;
       StrikeLog log(flash, batt);
-      CHECK(log.load() == Status::kOk);
+      CHECK(log.load(false) == Status::kOk);
       for (int i = 0; i < pre; ++i) {
         (void)log.record_strike();
         if (i % 50 == 49) (void)log.record_success();
@@ -238,7 +299,7 @@ void strike_log_power_cuts() {
       const Status s = log.record_strike();
       flash.reboot();
       StrikeLog after(flash, batt);
-      CHECK(after.load() == Status::kOk);
+      CHECK(after.load(false) == Status::kOk);
       CHECK(after.outstanding() >= before);
       if (s == Status::kOk) CHECK(after.outstanding() == before + 1U);
     }
@@ -325,6 +386,7 @@ int main() {
   strike_log_and_wipe();
   strike_log_rotation();
   strike_log_power_cuts();
+  strike_log_fails_closed();
   vault_power_cuts();
   change_pin_and_trng_failure();
   return check::finish("test_storage");

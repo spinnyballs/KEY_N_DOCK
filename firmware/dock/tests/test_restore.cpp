@@ -184,6 +184,17 @@ void menu_edges() {
 // the live value.
 void tuning_over_usb() {
   knd::ir::reset();
+  {
+    // Production image: the IR commands are refused and change nothing.
+    dsim::Rig p;
+    p.ir_tuning = false;
+    p.reboot();
+    p.app->on_usb_line("IR restore_hello_timeout_ms 3000", p.now);
+    CHECK(p.usb.last().rfind("ERR IR TUNING OFF", 0) == 0);
+    p.app->on_usb_line("IR?", p.now);
+    CHECK(p.usb.last().rfind("ERR IR TUNING OFF", 0) == 0);
+    CHECK(knd::ir::tuning().restore_hello_timeout_ms == knd::ir::IrTuning{}.restore_hello_timeout_ms);
+  }
   dsim::Rig r;
   r.app->on_usb_line("IR restore_hello_timeout_ms 3000", r.now);
   CHECK(r.usb.last() == "OK");

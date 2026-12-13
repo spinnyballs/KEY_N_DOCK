@@ -126,7 +126,7 @@ Key on the Dock magnets (the Hall interlock powers the IR only when docked). Key
 
 Repeat at 19200/38400/57600 to measure margin; the product stays at 9600 (I5). Copy the CSV lines into `docs/ir_calibration_results.md`.
 
-**Tuning the link timing without rebuilding:** in the product images, the Dock's USB console takes `IR?` (lists every timeout and retry with its range) and `IR <name> <value>`. The Key's RTT console takes the same lines; the bring-up images use `tune`. Values reset at power-off. The console warns when the Key and Dock values would disagree. When a value is settled, change its default in `firmware/shared/include/knd/ir_tuning.hpp` and rebuild both images.
+**Tuning the link timing without rebuilding:** flash the Dock with `knd_flash.ps1 dock app-dev` (the production `app` image refuses these commands and cannot be rebooted into BOOTSEL over USB, so hold `SW_BOOT`/BOOTSEL to reflash it). The dev Dock's USB console takes `IR?` (lists every timeout and retry with its range) and `IR <name> <value>`. The Key's RTT console takes the same lines; the bring-up images use `tune`. Values reset at power-off. The console warns when the Key and Dock values would disagree. When a value is settled, change its default in `firmware/shared/include/knd/ir_tuning.hpp` and rebuild both images.
 
 ### B7. Product images and the whole flow
 

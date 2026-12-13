@@ -44,7 +44,7 @@ Sizes on 2026-12-11: Vault 62.0 KB of the 120 KB firmware area (pages 0..59), 22
 | Key app | `key/knd_vault_fw.hex` / `.elf` | Product Vault image (ATECC608B binder) |
 | Key app, dev binder | `key/knd_vault_fw_devbinder.*` | Board A only (`KND_INSECURE_DEV_BINDER`) |
 | Key bring-up | `key/knd_key_bringup.*` | RTT shell + boot self-test ([day_one_checklist.md](day_one_checklist.md) B3) |
-| Dock app / bring-up, Rev A | `dock-reva/knd_dock_fw.uf2`, `dock-reva/knd_dock_bringup.uf2` | `KND_DOCK_BOARD=reva` (default) |
+| Dock app / bring-up, Rev A | `dock-reva/knd_dock_fw.uf2` (production: no USB reset, no `IR` commands), `dock-reva/knd_dock_fw_dev.uf2` (bench / IR calibration), `dock-reva/knd_dock_bringup.uf2` | `KND_DOCK_BOARD=reva` (default) |
 | Dock app / bring-up, modular | `dock-pico/...` | `KND_DOCK_BOARD=pico`: stock Raspberry Pi Pico, 2 MB flash, data area `0x1EC000`, `LED_D` on GP17 |
 | Comms app / bring-up | `comms/knd_comms_fw.hex`, `comms/knd_comms_bringup.hex` | Bring-up = `-DEXTRA_CONF_FILE=bringup.conf` (RTT counters) |
 
