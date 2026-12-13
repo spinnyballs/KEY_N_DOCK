@@ -70,7 +70,7 @@ Lives in `key_bringup` and `dock_bringup` ([rev_a_bringup_plan.md](rev_a_bringup
 | `ir rtt` | Dock sends a 64 B chunk, Key ACKs as fast as the real Restore receiver can (including staging into flash); Dock logs the time from end of chunk to end of ACK, min/median/max over 1,000 rounds. |
 | `ir image` | Runs the real Backup (Key → Dock, 63,712 B, 996 chunks) and Restore (Dock → Key) with the real code and V0 layout, and reports time and retries. |
 
-**As built (2026-12-12):** all of the above except `ir image` are in `key_bringup` / `dock_bringup`. `ir rtt` runs on the Dock while the Key runs `ir ack <baud> <s>`. For `ir image`, use the product images (Backup and Restore from the menus) and tune their timing live with `IR <name> <value>` on the Dock USB console / Key RTT console (`knd/ir_tuning.hpp`). The per-second CSV also has a `lost` column (test frames that never arrived). Step-by-step commands: [day_one_checklist.md](day_one_checklist.md) B6.
+**As built (2026-12-12):** all of the above except `ir image` are in `key_bringup` / `dock_bringup`. `ir rtt` runs on the Dock while the Key runs `ir ack <baud> <s>`. For `ir image`, use the product images (Backup and Restore from the menus; on the Dock, the `knd_dock_fw_dev` image) and tune their timing live with `IR <name> <value>` on the Dock USB console / Key RTT console (`knd/ir_tuning.hpp`). The per-second CSV also has a `lost` column (test frames that never arrived). Step-by-step commands: [day_one_checklist.md](day_one_checklist.md) B6.
 
 Baud rates to try: **9600** (the spec), 19200, 38400, 57600, 115200. Higher rates are only to measure margin: a link that still works at 38400 has a lot of margin at 9600.
 

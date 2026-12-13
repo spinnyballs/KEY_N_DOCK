@@ -44,6 +44,10 @@ struct DockDeps {
   hal::IDisplay& display;
   hal::IUsbSerial& usb;
   const IIrLayout& layout;
+  // Live IR timing commands on USB (`IR?`, `IR <name> <value>`). Bench and
+  // calibration images only: the production image leaves this off so a PC on
+  // the Dock's USB cannot change the link timing (security_report.md F5).
+  bool ir_tuning = false;
 };
 
 class DockApp {

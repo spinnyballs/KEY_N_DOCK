@@ -65,7 +65,13 @@ int main() {
   button_init(board::kPinBtnUsbMsc);
 
   static const DraftLayoutV0 layout;
-  static DockApp app(DockDeps{flash, sd, rtc, ir, display, usb, layout});
+  static DockApp app(DockDeps{flash, sd, rtc, ir, display, usb, layout,
+#if defined(KND_DOCK_DEV)
+                                      true
+#else
+                                      false
+#endif
+  });
   static board::ButtonDecoder buttons;
 
   std::uint8_t jedec[3] = {};

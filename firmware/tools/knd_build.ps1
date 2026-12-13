@@ -10,8 +10,10 @@
 # Connect SDK v3.4.3 toolchain, see docs/firmware_toolchain.md).
 # Output (firmware/out/):
 #   key/knd_vault_fw.hex  key/knd_vault_fw_devbinder.hex  key/knd_key_bringup.hex
-#   dock-reva/knd_dock_fw.uf2  dock-reva/knd_dock_bringup.uf2
-#   dock-pico/knd_dock_fw.uf2  dock-pico/knd_dock_bringup.uf2
+#   dock-reva/knd_dock_fw.uf2  dock-reva/knd_dock_fw_dev.uf2  dock-reva/knd_dock_bringup.uf2
+#   dock-pico/knd_dock_fw.uf2  dock-pico/knd_dock_fw_dev.uf2  dock-pico/knd_dock_bringup.uf2
+#   (knd_dock_fw = production: no USB reset to BOOTSEL, no IR commands;
+#    knd_dock_fw_dev = bench / IR calibration only)
 #   comms/knd_comms_fw.hex  comms/knd_comms_bringup.hex
 #   BUILD_INFO.txt (git commit, date, sizes)
 
@@ -88,6 +90,7 @@ if ($Only -contains 'dock') {
                   "-Dpicotool_DIR=$env:USERPROFILE/embedded/picotool/picotool", "-Dpioasm_DIR=$env:USERPROFILE/embedded/pico-tools/pioasm")
       Run cmake @('--build', $bd)
       Copy-Out "$bd/knd_dock_fw.uf2" "dock-$b" 'knd_dock_fw.uf2'
+      Copy-Out "$bd/knd_dock_fw_dev.uf2" "dock-$b" 'knd_dock_fw_dev.uf2'
       Copy-Out "$bd/knd_dock_bringup.uf2" "dock-$b" 'knd_dock_bringup.uf2'
     }
   }
