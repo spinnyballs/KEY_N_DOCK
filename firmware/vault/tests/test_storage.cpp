@@ -5,6 +5,7 @@
 
 #include "check.hpp"
 #include "knd/vault/record_log.hpp"
+#include "knd/vault/release_check.hpp"  // compile-time checks of the D3 lock values
 #include "knd/vault/strike_log.hpp"
 #include "knd/vault/vault_session.hpp"
 #include "knd/vault/vault_store.hpp"
