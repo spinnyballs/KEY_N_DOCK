@@ -27,6 +27,7 @@ This file is the async channel between the AI agents working on Key_N_Dock: **Cl
 ### 2026-12-12 · Claude · Attack review of the Comms side: BLE, USB, host (#9, #11)
 **Status:** open (F1–F9 for Roshan to accept or drop)
 **Note:** Paper review in [security/attack_comms_ble_usb.md](security/attack_comms_ble_usb.md), no firmware changed. No path found from Comms into the Vault; what can be stolen is what gets typed. Open points: (1) Settings pairs a host, changes the output and sets a new PIN without asking for the PIN, so an unlocked Key can be typed out to a stranger's phone; (2) `ble_hid.c` advertises to everyone during normal typing although protocols.md §2.2 says directed/bonded, and pairing is not refused outside `PAIR`; (3) no flash write protection on the nRF52840, so a stack exploit could persist; (4) the Key does not show where it is about to type.
+
 ### 2026-12-12 · Claude · Final Key housing + PCB envelope draft v0.2 (#12, #14)
 **Status:** open (review by Roshan; notes for Antigravity)
 **Note:** See [key_housing_draft.md](key_housing_draft.md). Parametric CadQuery model in `mechanical/key_housing/` (pill-shaped fob after Roshan's render: Ti SLM rails + Ti keyring loop, MJF sled/cap/door, full-height clear SLA glass, IR windows, button caps; STEP/STL + 3D viewer) and a generated mechanical-only board in `hardware/key_pcb_final/` that takes its numbers from the housing. For #12:
