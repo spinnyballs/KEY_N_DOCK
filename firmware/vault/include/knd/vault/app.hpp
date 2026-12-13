@@ -6,7 +6,8 @@
 //
 // Decisions it implements (docs/key_firmware_plan.md §6):
 //   D1 recents saved at most weekly (ui::UsageTracker)
-//   D2 PIN = blind press sequence, 8..10 presses, long press optional
+//   D2 PIN = blind press sequence; security D2: always 10 presses, 6 symbols,
+//      growing wait after the 3rd wrong PIN
 //   D4 Restore: receive -> compare code -> words (from the Dock, or typed here)
 //      -> "replace vault?" -> new PIN -> one commit
 //   D6 the 24 words lift a Soft Lock and restart the dead-man timer
@@ -54,15 +55,19 @@ class App {
   static constexpr std::uint32_t kCommsOffMs = 60000U;     // D11
   static constexpr std::uint32_t kLockAfterTypeMs = 30000U;   // security D1 (Roshan)
   static constexpr std::uint32_t kSessionCapMs = 600000U;     // security D1
+  // Security D2: wait before the next PIN try, by strikes already used
+  // (index 0..9). Applied at boot too, so a power cut does not skip it.
+  static constexpr std::uint32_t kPinWaitMs[10] = {0U, 0U, 0U, 30000U, 60000U, 120000U,
+                                                   300000U, 600000U, 1800000U, 3600000U};
   static constexpr std::size_t kMaxIndex = 496U;
   static constexpr std::size_t kTopN = 5U;
 
   enum class View : std::uint8_t {
-    kSetupMenu, kSetupPinMode, kSetupPin, kSetupPinConfirm, kSetupWords, kSetupQuiz,
+    kSetupMenu, kSetupPin, kSetupPinConfirm, kSetupWords, kSetupQuiz,
     kLocked, kLockMenu, kSoftLock, kOverrideWords,
     kHome, kBrowse, kEntry, kTotp,
     kNewRecipe, kNewUser, kNewLabel, kNewPreview,
-    kSettings, kPinMode, kPinLen, kNewPin, kNewPinConfirm, kBlePair,
+    kSettings, kNewPin, kNewPinConfirm, kBlePair,
     kDock, kCheckin, kBackup, kPair,
     kRestoreRx, kRestoreCode, kRestoreWords, kRestoreReplace, kRestorePin, kRestorePinConfirm,
     kConfirm, kMessage,
@@ -125,6 +130,8 @@ class App {
   void start_reauth(Reauth r) noexcept;
   void build_settings() noexcept;
   void note_typed(std::uint32_t now_ms) noexcept;
+  void arm_pin_wait(std::uint32_t now_ms) noexcept;
+  bool pin_waiting(std::uint32_t now_ms) const noexcept;
   void show_soft_lock() noexcept;
   void full_wipe() noexcept;
   void build_index() noexcept;
@@ -170,6 +177,9 @@ class App {
   std::uint32_t unlocked_at_ = 0;    // start of this unlocked session (cap)
   std::uint32_t type_lock_at_ = 0;   // lock this long after the last typing
   bool type_lock_ = false;
+  std::uint32_t pin_wait_until_ = 0;
+  bool pin_wait_ = false;
+  std::uint32_t now_ms_ = 0;  // last time seen, for draw()
   Reauth reauth_ = Reauth::kSettings;
 
   // vault index (RAM, wiped on lock)

@@ -69,8 +69,20 @@ void App::begin(std::uint32_t now_ms) noexcept {
   if (!d_.store.provisioned()) {
     start_setup();
   } else {
+    arm_pin_wait(now_ms);  // a power cut does not skip a wait (security D2)
     start_pin_entry(View::kLocked, pin_len_setting(), long_press_setting());
   }
+}
+
+void App::arm_pin_wait(std::uint32_t now_ms) noexcept {
+  const std::uint32_t used = kMaxPinAttempts - d_.session.attempts_left();
+  const std::uint32_t w = used < 10U ? kPinWaitMs[used] : 0U;
+  pin_wait_ = w > 0U;
+  pin_wait_until_ = now_ms + w;
+}
+
+bool App::pin_waiting(std::uint32_t now_ms) const noexcept {
+  return pin_wait_ && static_cast<std::int32_t>(now_ms - pin_wait_until_) < 0;
 }
 
 std::size_t App::pin_len_setting() const noexcept {
@@ -151,9 +163,6 @@ void App::words_screen(const char* title) noexcept {
 void App::draw() noexcept {
   switch (view_) {
     case View::kSetupMenu: draw_menu("NEW KEY", menu_); break;
-    case View::kSetupPinMode:
-    case View::kPinMode: draw_menu("PIN TYPE", menu_); break;
-    case View::kPinLen: draw_menu("PIN LEN", menu_); break;
     case View::kSetupPin:
     case View::kSetupPinConfirm:
     case View::kLocked:
@@ -173,7 +182,11 @@ void App::draw() noexcept {
       scr_.add("");
       scr_.add(dots);
       scr_.add("");
-      if (view_ == View::kLocked || view_ == View::kReauth) {
+      if (view_ == View::kLocked && pin_waiting(now_ms_)) {
+        const std::uint32_t left_s = (pin_wait_until_ - now_ms_ + 999U) / 1000U;
+        if (left_s >= 60U) scr_.addf("WAIT %uM", static_cast<unsigned>((left_s + 59U) / 60U));
+        else scr_.addf("WAIT %uS", static_cast<unsigned>(left_s));
+      } else if (view_ == View::kLocked || view_ == View::kReauth) {
         scr_.addf("%u TRIES", static_cast<unsigned>(d_.session.attempts_left()));
         if (view_ == View::kReauth) scr_.add("B: CANCEL");
         else if (docked_) scr_.add("U+D: MENU");
@@ -348,6 +361,7 @@ void App::start_pin_entry(View v, std::size_t len, bool long_press) noexcept {
 
 void App::on_button(Btn b, std::uint32_t now_ms) noexcept {
   last_input_ms_ = now_ms;
+  now_ms_ = now_ms;
   if (!display_on_) {
     display_on_ = true;  // the first press only wakes the screen
     draw();
@@ -375,48 +389,19 @@ void App::handle(Btn b, std::uint32_t now_ms) noexcept {
           start_restore(now_ms);
           return;
         }
-        menu_.clear();
-        menu_.add("6 SYMBOLS", 1);
-        menu_.add("3 SYMBOLS", 0);
-        go(View::kSetupPinMode);
-      }
-      return;
-    case View::kSetupPinMode:
-    case View::kPinMode:
-      if (menu_.move(b)) { draw(); return; }
-      if (b == Btn::kBack) {
-        if (view_ == View::kPinMode) go(View::kSettings); else start_setup();
-        return;
-      }
-      if (b == Btn::kEnter) {
-        new_pin_long_ = menu_.sel() == 1U;
-        const View next_v = view_ == View::kSetupPinMode ? View::kSetupPin : View::kNewPin;
-        if (view_ == View::kPinMode || view_ == View::kSetupPinMode) {
-          // Length: 8..10 with long press, 10 without (D2).
-          menu_.clear();
-          for (std::size_t l = new_pin_long_ ? ui::kPinMinLen : ui::kPinMinLenShortOnly; l <= ui::kPinMaxLen; ++l) {
-            char t[ui::kCols + 1U];
-            std::snprintf(t, sizeof(t), "%u PRESSES", static_cast<unsigned>(l));
-            menu_.add(t, static_cast<std::uint16_t>(l));
-          }
-          msg_next_ = next_v;  // remembered for the length menu
-          go(View::kPinLen);
-        }
-      }
-      return;
-    case View::kPinLen:
-      if (menu_.move(b)) { draw(); return; }
-      if (b == Btn::kEnter) {
-        new_pin_len_ = menu_.sel();
-        start_pin_entry(msg_next_, new_pin_len_, new_pin_long_);
-      } else if (b == Btn::kBack) {
-        go(d_.session.unlocked() ? View::kSettings : View::kSetupMenu);
-        if (!d_.session.unlocked()) start_setup();
+        new_pin_len_ = ui::kPinMinLen;  // security D2: 10 presses, 6 symbols
+        new_pin_long_ = true;
+        start_pin_entry(View::kSetupPin, new_pin_len_, new_pin_long_);
       }
       return;
     case View::kSetupPin:
     case View::kNewPin:
     case View::kRestorePin:
+      // Back with nothing typed leaves (the PIN type and length menus are gone).
+      if (b == Btn::kBack && pin_.typed() == 0U && view_ != View::kRestorePin) {
+        if (view_ == View::kNewPin) { build_settings(); go(View::kSettings); } else start_setup();
+        return;
+      }
       if (pin_.press(b)) {
         std::memcpy(pin_first_, pin_.buffer(), pin_.length());
         const View v = view_ == View::kSetupPin ? View::kSetupPinConfirm
@@ -581,6 +566,7 @@ void App::handle(Btn b, std::uint32_t now_ms) noexcept {
         message("WIPED", "TOO MANY", View::kSetupMenu);
       } else {
         lock_now();  // a wrong PIN here locks the Key
+        arm_pin_wait(now_ms);
         message(st == Status::kWrongPin ? "WRONG PIN" : "PIN ERROR", "LOCKED", View::kLocked);
       }
       return;
@@ -594,9 +580,11 @@ void App::handle(Btn b, std::uint32_t now_ms) noexcept {
         go(View::kLockMenu);
         return;
       }
+      if (pin_waiting(now_ms)) { pin_.clear(); draw(); return; }  // security D2
       if (!pin_.press(b)) { draw(); return; }
       const Status st = d_.session.unlock(pin_.buffer(), pin_.length());
       pin_.start(pin_len_setting(), long_press_setting());
+      if (st != Status::kOk) arm_pin_wait(now_ms);
       if (st == Status::kOk) {
         after_unlock(now_ms);
       } else if (st == Status::kWiped) {
@@ -857,10 +845,9 @@ void App::handle(Btn b, std::uint32_t now_ms) noexcept {
       if (b != Btn::kEnter) return;
       switch (menu_.sel()) {
         case 0:
-          menu_.clear();
-          menu_.add("6 SYMBOLS", 1);
-          menu_.add("3 SYMBOLS", 0);
-          go(View::kPinMode);
+          new_pin_len_ = ui::kPinMinLen;  // security D2: 10 presses, 6 symbols
+          new_pin_long_ = true;
+          start_pin_entry(View::kNewPin, new_pin_len_, new_pin_long_);
           break;
         case 1: {
           DeviceConfigRecord& c = d_.config.data();
@@ -1487,6 +1474,13 @@ void App::on_ir_frame(const IrFrame& f, std::uint32_t now_ms) noexcept {
 // ------------------------------------------------------------------ tick
 
 void App::tick(std::uint32_t now_ms) noexcept {
+  now_ms_ = now_ms;
+  if (pin_wait_ && !pin_waiting(now_ms)) {
+    pin_wait_ = false;
+    if (view_ == View::kLocked) draw();  // back to "N TRIES"
+  } else if (pin_wait_ && view_ == View::kLocked) {
+    draw();  // countdown
+  }
   // Comms off 60 s after the last inject (D11).
   if (comms_timer_ && static_cast<std::int32_t>(now_ms - comms_off_at_) >= 0) {
     if (d_.comms.powered()) d_.comms.power_down();

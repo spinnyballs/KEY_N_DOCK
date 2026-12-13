@@ -18,7 +18,7 @@ using View = kv::App::View;
 
 namespace {
 
-constexpr const char* kPin = "UuDdEUDE";
+constexpr const char* kPin = "UuDdEUDEUD";
 
 // Moves IR bytes both ways while the Key sits on the Dock, and runs both
 // clocks for `ms` in 10 ms steps. Stops early when `until` returns true.
@@ -73,8 +73,6 @@ std::string lower(const char* s) {
 std::vector<std::string> setup_key(sim::KeyRig& k) {
   std::vector<std::string> words;
   CHECK(k.pick("NEW VAULT"));
-  CHECK(k.pick("6 SYMBOLS"));
-  CHECK(k.pick("8 PRESSES"));
   k.presses(kPin);
   k.presses(kPin);
   CHECK(k.view() == View::kSetupWords);
@@ -217,8 +215,8 @@ void restore_to_blank(dsim::Rig& dock, const std::vector<std::string>& words, bo
     type_words_on_key(b, words);
   }
   CHECK(b.view() == View::kRestorePin);
-  b.presses("EEEEUUUU");
-  b.presses("EEEEUUUU");
+  b.presses("EEEEUUUUEU");
+  b.presses("EEEEUUUUEU");
   CHECK(b.shows("RESTORED"));
   b.snap("restored");
   b.press(Btn::kEnter);
@@ -230,7 +228,7 @@ void restore_to_blank(dsim::Rig& dock, const std::vector<std::string>& words, bo
   CHECK(!b.ir.rx);
   // The new PIN works after a reboot.
   b.boot();
-  b.presses("EEEEUUUU");
+  b.presses("EEEEUUUUEU");
   CHECK(b.view() == View::kHome);
 }
 

@@ -55,14 +55,15 @@ void buttons() {
 
 void pin_entry() {
   ui::PinEntry p;
-  p.start(8, true);
-  const Btn seq[] = {Btn::kUp, Btn::kUpLong, Btn::kDown, Btn::kDownLong, Btn::kEnter, Btn::kEnterLong, Btn::kUp};
+  p.start(10, true);
+  const Btn seq[] = {Btn::kUp, Btn::kUpLong, Btn::kDown, Btn::kDownLong, Btn::kEnter, Btn::kEnterLong, Btn::kUp,
+                     Btn::kDown, Btn::kEnter};
   for (Btn b : seq) CHECK(!p.press(b));
-  CHECK_EQ(p.typed(), 7U);
+  CHECK_EQ(p.typed(), 9U);
   CHECK(p.press(Btn::kDown));
-  CHECK_MEM(p.buffer(), "UuDdEeUD", 8);
+  CHECK_MEM(p.buffer(), "UuDdEeUDED", 10);
   // Back clears without submitting.
-  p.start(8, true);
+  p.start(10, true);
   CHECK(!p.press(Btn::kUp));
   CHECK(!p.press(Btn::kBack));
   CHECK_EQ(p.typed(), 0U);
@@ -72,9 +73,9 @@ void pin_entry() {
   CHECK_EQ(p.typed(), 0U);
   for (int i = 0; i < 9; ++i) CHECK(!p.press(Btn::kEnter));
   CHECK(p.press(Btn::kDown));
-  // Length is clamped to 8..10.
-  p.start(3, true);
-  CHECK_EQ(p.length(), 8U);
+  // Length is clamped to 10 (security D2).
+  p.start(8, true);
+  CHECK_EQ(p.length(), 10U);
   p.start(30, true);
   CHECK_EQ(p.length(), 10U);
 }
@@ -190,8 +191,8 @@ void renderer() {
 
 // ------------------------------------------------------------------ App
 
-constexpr const char* kPin = "UuDdEUDE";  // 8 presses, long press on
-constexpr const char* kWrongPin = "UUUUUUUU";
+constexpr const char* kPin = "UuDdEUDEUD";  // 10 presses, long press on (security D2)
+constexpr const char* kWrongPin = "UUUUUUUUUU";
 
 std::string lower(const char* s) {
   std::string o;
@@ -205,12 +206,7 @@ std::vector<std::string> setup_key(sim::KeyRig& k, const char* pin = kPin, bool 
   CHECK(k.view() == View::kSetupMenu);
   if (snap) k.snap("setup_menu");
   CHECK(k.pick("NEW VAULT"));
-  CHECK(k.view() == View::kSetupPinMode);
-  CHECK(k.pick("6 SYMBOLS"));
-  CHECK(k.view() == View::kPinLen);
-  if (snap) k.snap("pin_length");
-  CHECK(k.pick("8 PRESSES"));
-  CHECK(k.view() == View::kSetupPin);
+  CHECK(k.view() == View::kSetupPin);  // security D2: no PIN type / length menus
   k.presses("UuDd");
   if (snap) k.snap("new_pin");
   k.presses(pin + 4);
@@ -299,7 +295,7 @@ void app_setup_and_entries() {
   sim::KeyRig k(1);
   const auto words = setup_key(k, kPin, true);
   k.snap("home_empty");
-  CHECK_EQ(k.config.data().pin_len, 8U);
+  CHECK_EQ(k.config.data().pin_len, 10U);
   CHECK((k.config.data().ui_flags & 1U) == 0U);
   CHECK(k.config.has_key_id());
   // Setup with a valid clock starts the dead-man timer.
@@ -432,7 +428,7 @@ void app_usage_weekly() {
   }
   k.rtc.utc += 8U * 86400U;
   k.press(Btn::kEnterLong);  // lock: a week has passed, counts are written
-  CHECK(k.session.unlock(reinterpret_cast<const std::uint8_t*>("UuDdEUDE"), 8) == Status::kOk);
+  CHECK(k.session.unlock(reinterpret_cast<const std::uint8_t*>(kPin), 10) == Status::kOk);
   CHECK(k.session.read_entry(1, e) == Status::kOk);
   CHECK_EQ(e.usage_count, 2U);
 }
@@ -454,9 +450,27 @@ void app_wrong_pins_wipe() {
   // A power cut doesn't reset the count.
   k.boot();
   CHECK_EQ(k.session.attempts_left(), 9U);
-  for (int i = 0; i < 8; ++i) {
+  // Security D2: from the 3rd wrong PIN on, the Key makes you wait first
+  // (30 s, 1, 2, 5, 10, 30, 60 min). Presses during the wait cost nothing.
+  for (std::uint32_t used = 1; used < kMaxPinAttempts - 1U; ++used) {
     k.presses(kWrongPin);
     k.press(Btn::kEnter);
+    const std::uint32_t wait = App::kPinWaitMs[used + 1U];
+    if (wait > 0U) {
+      CHECK(k.shows("WAIT"));
+      if (used + 1U == 3U) k.snap("pin_wait");
+      k.presses(kWrongPin);
+      CHECK_EQ(k.session.attempts_left(), kMaxPinAttempts - used - 1U);
+      if (used + 1U == 5U) {  // a power cut restarts the wait, never skips it
+        k.boot();
+        CHECK(k.shows("WAIT"));
+        k.presses(kWrongPin);
+        CHECK_EQ(k.session.attempts_left(), kMaxPinAttempts - used - 1U);
+      }
+      k.advance(wait + 1000U, 1000);
+      k.press(Btn::kBack);  // wakes the display
+      CHECK(!k.shows("WAIT"));
+    }
   }
   CHECK_EQ(k.session.attempts_left(), 1U);
   k.presses(kWrongPin);
@@ -499,7 +513,7 @@ void app_change_pin_and_settings() {
   CHECK(k.session.unlocked());
   // A wrong PIN here locks the Key and counts as a strike.
   CHECK(k.pick("SETTINGS"));
-  k.presses("DDDDDDDD");
+  k.presses("DDDDDDDDDD");
   CHECK(k.shows("WRONG PIN"));
   CHECK(!k.session.unlocked());
   CHECK_EQ(k.session.attempts_left(), kMaxPinAttempts - 1U);
@@ -514,34 +528,35 @@ void app_change_pin_and_settings() {
   CHECK(k.pick("OUT: BLE1"));
   CHECK(k.shows("OUT: BLE2"));
   CHECK_EQ(k.config.data().output, 1U);
-  // New PIN with long press off: 10 presses only.
+  // New PIN: always 10 presses with long press (security D2). Back leaves.
   CHECK(k.pick("NEW PIN"));
-  CHECK(k.pick("3 SYMBOLS"));
-  CHECK(!k.shows("8 PRESSES"));
-  CHECK(k.pick("10 PRESSES"));
   CHECK(k.view() == View::kNewPin);
-  k.presses("UDEUDEUDEU");
+  k.press(Btn::kBack);
+  CHECK(k.view() == View::kSettings);
+  CHECK(k.pick("NEW PIN"));
+  k.presses("UDEUDEUDEu");
   CHECK(k.view() == View::kNewPinConfirm);
-  k.presses("UDEUDEUDED");  // mismatch
+  k.presses("UDEUDEUDEU");  // mismatch (short instead of long press)
   CHECK(k.shows("NO MATCH"));
   k.press(Btn::kEnter);
   CHECK(k.view() == View::kNewPin);
-  k.presses("UDEUDEUDEU");
-  k.presses("UuDEUDEUDEU");  // the long press is ignored when switched off
+  k.presses("UDEUDEUDEu");
+  k.presses("UDEUDEUDEu");
   CHECK(k.shows("PIN SAVED"));
   k.press(Btn::kEnter);
   CHECK_EQ(k.config.data().pin_len, 10U);
-  CHECK((k.config.data().ui_flags & 1U) == 1U);
+  CHECK((k.config.data().ui_flags & 1U) == 0U);
   k.press(Btn::kEnterLong);
-  k.presses(kPin);  // old PIN: 8 presses don't even submit (length is 10)
+  k.presses(kPin);  // old PIN no longer opens it
+  CHECK(k.shows("WRONG PIN"));
+  k.press(Btn::kEnter);
   CHECK(k.view() == View::kLocked);
-  k.press(Btn::kBack);
-  k.presses("UDEUDEUDEU");
+  k.presses("UDEUDEUDEu");
   CHECK(k.view() == View::kHome);
 
   // BLE host pairing shows a 6-digit passkey.
   CHECK(k.pick("SETTINGS"));
-  k.presses("UDEUDEUDEU");
+  k.presses("UDEUDEUDEu");
   CHECK(k.pick("PAIR HOST"));
   CHECK(k.view() == View::kBlePair);
   k.snap("ble_pair");
@@ -554,9 +569,9 @@ void app_change_pin_and_settings() {
   // Wipe all from settings.
   CHECK(k.view() == View::kLocked);  // 3 min idle also auto-locked
   k.press(Btn::kUp);                  // wakes the display only
-  k.presses("UDEUDEUDEU");
+  k.presses("UDEUDEUDEu");
   CHECK(k.pick("SETTINGS"));
-  k.presses("UDEUDEUDEU");
+  k.presses("UDEUDEUDEu");
   CHECK(k.pick("WIPE ALL"));
   CHECK(k.pick("YES"));
   CHECK(k.shows("WIPED"));
