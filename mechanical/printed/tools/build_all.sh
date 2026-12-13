@@ -23,11 +23,13 @@ for b in reva carrier; do echo "header_jigs/$b"; osc -o $O/header_jigs/${b}_head
 echo "header_jigs/breakout"; osc -o $O/header_jigs/breakout_header_jig.stl -D 'board="u1"' $S/header_jig.scad
 
 png() { xvfb-run -a openscad --imgsize=1600,1100 --colorscheme=Tomorrow "$@" >/dev/null 2>&1; }
-png -o $P/ir_jig_reva_gap2.png --camera=50,25,35,60,0,150,330 -D 'gap=2' $S/ir_jig.scad
-png -o $P/ir_jig_carrier_gap8_tilt10.png --camera=50,25,35,60,0,150,330 -D 'gap=8' -D 'tilt=10' -D 'board_kind="carrier"' $S/ir_jig.scad
-png -o $P/ir_jig_side_tilt10.png --camera=50,25,35,90,0,90,240 -D 'gap=8' -D 'tilt=10' -D 'board_kind="carrier"' $S/ir_jig.scad
-png -o $P/ir_jig_back.png --camera=50,25,35,60,0,330,330 -D 'gap=2' $S/ir_jig.scad
-png -o $P/ir_jig_optics_closeup.png --camera=50,29,14,55,0,200,90 -D 'gap=2' $S/ir_jig.scad
+# The Key's F side faces -Y (the Dock's bottom edge): that is the front of the jig.
+png -o $P/ir_jig_reva_gap2.png --camera=50,25,35,60,0,330,330 -D 'gap=2' $S/ir_jig.scad
+png -o $P/ir_jig_reva_gap8_tilt10.png --camera=50,25,35,60,0,330,330 -D 'gap=8' -D 'tilt=10' $S/ir_jig.scad
+png -o $P/ir_jig_side_tilt10.png --camera=50,25,35,90,0,90,240 -D 'gap=8' -D 'tilt=10' $S/ir_jig.scad
+png -o $P/ir_jig_back.png --camera=50,25,35,60,0,150,330 -D 'gap=2' $S/ir_jig.scad
+png -o $P/ir_jig_optics_closeup.png --camera=50,29,14,55,0,20,90 -D 'gap=2' $S/ir_jig.scad
+png -o $P/ir_jig_carrier_gap9p5.png --camera=50,25,35,75,0,300,330 -D 'gap=9.5' -D 'board_kind="carrier"' $S/ir_jig.scad
 png -o $P/header_jig_carrier.png --viewall --autocenter --camera=0,0,0,50,0,20,0 -D 'board="carrier"' $S/header_jig.scad
 png -o $P/mockup_carrier.png --viewall --autocenter --camera=0,0,0,50,0,20,0 -D 'board="carrier"' $S/mockup.scad
 echo done
