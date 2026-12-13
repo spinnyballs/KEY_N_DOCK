@@ -298,7 +298,7 @@ void app_setup_and_entries() {
   CHECK_EQ(k.config.data().pin_len, 10U);
   CHECK((k.config.data().ui_flags & 1U) == 0U);
   CHECK(k.config.has_key_id());
-  // Setup with a valid clock starts the dead-man timer.
+  // Setup with a valid clock records the time (floor for a Dock's clock).
   CHECK_EQ(k.config.data().last_checkin_utc, k.rtc.utc);
   // The words decode to the vault's Backup Key.
   std::uint16_t idx[24];
@@ -578,39 +578,40 @@ void app_change_pin_and_settings() {
   CHECK(!k.store.provisioned());
 }
 
-void app_soft_lock_words() {
+// Security D6: no dead-man switch. Months without a Dock never lock or wipe;
+// the home title only nags for a Backup. The 24 words still open the vault.
+void app_no_dead_man() {
   sim::KeyRig k(5);
   const auto words = setup_key(k);
   add_entry(k, "PIN 6", "NO USER", "MAIL");
+  CHECK(k.shows("BACKUP!"));  // never backed up
   k.press(Btn::kEnterLong);
-  // 31 days without a check-in: Soft Lock after the PIN.
-  k.rtc.utc += 31U * 86400U;
+  k.rtc.utc += 400U * 86400U;
+  for (int i = 0; i < 250; ++i) {  // far past the old 200-unlock wipe
+    unlock(k);
+    CHECK(k.view() == View::kHome);
+    k.press(Btn::kEnterLong);
+  }
+  CHECK(k.store.provisioned());
+  // A recent Backup clears the reminder; it comes back after 30 days.
+  k.config.data().last_backup_utc = k.rtc.utc - 86400U;
   unlock(k);
-  CHECK(k.view() == View::kSoftLock);
-  CHECK(k.a().soft_locked());
-  CHECK_EQ(k.a().index_size(), 0U);
-  k.snap("soft_lock");
-  // Not docked: check-in can't run, and the vault stays closed.
-  CHECK(k.pick("CHECK-IN"));
-  CHECK(k.shows("NOT DOCKED"));
-  k.press(Btn::kEnter);
-  CHECK(k.view() == View::kSoftLock);
-  CHECK(k.shows("PAIR DOCK"));  // never paired
-  // The 24 words lift it and restart the timer (D6).
+  CHECK(k.shows("HOME") && !k.shows("BACKUP!"));
+  k.press(Btn::kEnterLong);
+  k.rtc.utc += 30U * 86400U;
+  unlock(k);
+  CHECK(k.shows("BACKUP!"));
+  CHECK_EQ(k.a().index_size(), 1U);
+  // Forgot the PIN: the 24 words open the vault, with or without a clock.
+  k.press(Btn::kEnterLong);
+  k.rtc.valid = false;
+  k.press(Btn::kBack);
   CHECK(k.pick("24 WORDS"));
   CHECK(k.view() == View::kOverrideWords);
   k.snap("words_entry");
   type_words_on_key(k, words);
   CHECK(k.view() == View::kHome);
-  CHECK(!k.a().soft_locked());
   CHECK_EQ(k.a().index_size(), 1U);
-  CHECK_EQ(k.config.data().last_checkin_utc, k.rtc.utc);
-  // 61 days: Hard Wipe on the next unlock.
-  k.press(Btn::kEnterLong);
-  k.rtc.utc += 61U * 86400U;
-  unlock(k);
-  CHECK(k.shows("WIPED"));
-  CHECK(!k.store.provisioned());
 }
 
 void app_words_from_lock_menu() {
@@ -634,11 +635,11 @@ void screens_sample() {
   sim::KeyRig k(7);
   k.rtc.valid = false;
   (void)setup_key(k);
-  CHECK_EQ(k.config.data().last_checkin_utc, 0U);  // no clock: dead-man not started
+  CHECK_EQ(k.config.data().last_checkin_utc, 0U);  // no clock: nothing recorded
   add_entry(k, "PIN 6", "NO USER", "CODE");
   k.press(Btn::kEnterLong);
   unlock(k);
-  CHECK(k.view() == View::kSoftLock);  // never checked in, no clock
+  CHECK(k.view() == View::kHome);  // no dead-man switch (security D6)
   k.rtc.valid = true;
   k.press(Btn::kEnterLong);
   ui::Screen s;
@@ -668,7 +669,7 @@ int main() {
   app_wrong_pins_wipe();
   app_session_cap();
   app_change_pin_and_settings();
-  app_soft_lock_words();
+  app_no_dead_man();
   app_words_from_lock_menu();
   screens_sample();
   return check::finish("test_app");

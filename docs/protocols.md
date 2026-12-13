@@ -12,7 +12,7 @@ Base address: `0x0800_0000` – `0x0803_FFFF`.
 | :--- | :--- | ---: | ---: | :--- |
 | **Vault Firmware** | `0x0800_0000 – 0x0801_DFFF` | `0..59` | `120 KB` | Application code + read-only lookup tables (protected by `RDP L1/L2`) |
 | **PIN Strike Log** | `0x0801_E000 – 0x0801_EFFF` | `60..61` | `4 KB` | Append-only monotonic bit-clearing strike log written **before** PIN verification (2 pages rotated on reset) |
-| **Device Config & Pairing** | `0x0801_F000 – 0x0801_FFFF` | `62..63` | `4 KB` | A/B atomic Dock pairing key (`K_DOCK`), dead-man counters, keyboard layout, UI prefs |
+| **Device Config & Pairing** | `0x0801_F000 – 0x0801_FFFF` | `62..63` | `4 KB` | A/B atomic Dock pairing key (`K_DOCK`), last check-in and last Backup time, keyboard layout, UI prefs (dead-man counters removed 2026-12-13, security D6) |
 | **Vault Bank A** | `0x0802_0000 – 0x0802_FFFF` | `64..95` | `64 KB` | Vault Header (`2 KB`, Page 64) + up to `496` fixed `128 B` encrypted entries (`62 KB`, Pages 65..95) |
 | **Vault Bank B** | `0x0803_0000 – 0x0803_FFFF` | `96..127` | `64 KB` | Spare A/B mirror bank for atomic copy-on-write page updates + read-back verification before erasing active bank |
 
@@ -107,10 +107,10 @@ Fingerprint `NNN-NNN` = first 20 bits of the SHA-256 (big-endian) mod `1,000,000
    - If the words were entered on the Dock, it then sends `IR_RESTORE_KEY` (draft type `0x21`, `SEQ = 0xFFFE`, payload `backup_key[32]`, in the clear inside the cradle, like `PAIR_OFFER`); Key replies `IR_ACK(0xFFFE)`, same retry rule. If no key frame arrives within `2 s` of the last chunk, the Key asks for the 24 words on its own screen (letter wheel fallback).
    - Key unwraps the vault key from the staged image with the Backup Key, re-reads the staged pages from flash and verifies the full-file MAC (§3.3), asks "Replace vault?", asks for a new PIN, then commits the restored vault and both key wraps in one header write and displays `RESTORED NNN-NNN ✓`. The Backup Key is wiped from Key RAM after the commit or on cancel.
 
-3. **Dead-Man Check-In & UTC Sync (`Key ↔ Dock`, Auto-Detected on Hall Dock Insertion):**
+3. **Check-In & UTC Sync (`Key ↔ Dock`, Auto-Detected on Hall Dock Insertion):**
    - Key sends `IR_CHECKIN_REQ` (`key_nonce[16]`).
    - Dock reads `RV-3028-C7` UTC timestamp `unix_time_s` (`u64`), computes `HMAC-SHA256(K_DOCK, key_nonce || unix_time_s)`, and replies `IR_CHECKIN_RESP` (`unix_time_s`, `mac[32]`).
-   - Key verifies `mac` in constant time, resets Dead-Man Timer (`30 days` / `100 unlocks`), updates `RV-3028-C7` & STM32 RTC UTC time, and displays `CHECK-IN OK`.
+   - Key verifies `mac` in constant time, records the check-in time (the dead-man timer was removed 2026-12-13, security D6), updates `RV-3028-C7` & STM32 RTC UTC time, and displays `CHECK-IN OK`.
 
 ### 3.3 `vault.enc` Backup Image (decided 2026-12-09)
 

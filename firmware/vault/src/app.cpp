@@ -220,14 +220,15 @@ void App::draw() noexcept {
       break;
     }
     case View::kLockMenu: draw_menu("MENU", menu_); break;
-    case View::kSoftLock: draw_menu("DOCK NOW", menu_); break;
     case View::kOverrideWords: words_screen("24 WORDS"); break;
     case View::kRestoreWords: words_screen("RESTORE"); break;
     case View::kHome: {
       std::uint64_t t = 0;
       const bool tv = now_utc(t);
-      const DeadManLevel lvl = evaluate_dead_man(d_.policy, d_.config.dead_man(), t, tv);
-      draw_menu(lvl == DeadManLevel::kWarning ? "CHECK IN!" : "HOME", menu_);
+      // Security D6: a reminder only; it never locks or wipes anything.
+      const std::uint64_t last = d_.config.last_backup_utc();
+      const bool nag = tv && (last == 0U || (t > last && (t - last) / 86400U >= kBackupNagDays));
+      draw_menu(nag ? "BACKUP!" : "HOME", menu_);
       break;
     }
     case View::kBrowse: draw_menu("ENTRIES", menu_); break;
@@ -499,13 +500,10 @@ void App::handle(Btn b, std::uint32_t now_ms) noexcept {
           crypto::wipe(setup_key_, sizeof(setup_key_));
           crypto::wipe(setup_words_, sizeof(setup_words_));
           if (st == Status::kOk) {
-            // Setting up is a fresh start for the dead-man timer when the
-            // clock is known; otherwise the first Dock pairing sets it.
+            // The setup time is the floor for a Dock's clock at pairing;
+            // without a clock the first Dock pairing sets it.
             std::uint64_t tc = 0;
-            if (now_utc(tc)) {
-              d_.config.data().last_checkin_utc = tc;
-              d_.config.data().unlocks_since_checkin = 0;
-            }
+            if (now_utc(tc)) d_.config.data().last_checkin_utc = tc;
             (void)d_.config.save();
           }
           if (st != Status::kOk) {
@@ -612,20 +610,6 @@ void App::handle(Btn b, std::uint32_t now_ms) noexcept {
         start_pin_entry(View::kLocked, pin_len_setting(), long_press_setting());
       }
       return;
-    case View::kSoftLock:
-      if (menu_.move(b)) { draw(); return; }
-      if (b != Btn::kEnter) return;
-      if (menu_.sel() == 1U) {
-        start_checkin(now_ms);
-      } else if (menu_.sel() == 4U) {
-        if (docked_) start_pair(now_ms); else message("DOCK THE", "KEY FIRST", View::kSoftLock);
-      } else if (menu_.sel() == 2U) {
-        words_.reset();
-        go(View::kOverrideWords);
-      } else if (menu_.sel() == 3U) {
-        lock_now();
-      }
-      return;
     case View::kOverrideWords:
     case View::kRestoreWords: {
       const bool restore = view_ == View::kRestoreWords;
@@ -635,7 +619,7 @@ void App::handle(Btn b, std::uint32_t now_ms) noexcept {
       else if (b == Btn::kBack && !words_.back()) {
         words_.wipe();
         if (restore) { restore_.cancel(); ir_rx(false); }
-        if (d_.session.unlocked()) go(View::kSoftLock); else start_pin_entry(View::kLocked, pin_len_setting(), long_press_setting());
+        if (d_.session.unlocked()) build_home(); else start_pin_entry(View::kLocked, pin_len_setting(), long_press_setting());
         if (restore && !d_.store.provisioned()) start_setup();
         return;
       }
@@ -670,18 +654,12 @@ void App::handle(Btn b, std::uint32_t now_ms) noexcept {
         }
         return;
       }
-      // D6: the 24 words lift a Soft Lock and restart the dead-man timer.
-      std::uint64_t t = 0;
+      // The 24 words open the vault like the PIN (a forgotten PIN, or the
+      // secure element's try limit reached).
       if (st != Status::kOk) {
         message("WRONG", "WORDS", View::kLocked);
         return;
       }
-      if (!now_utc(t)) {
-        d_.session.lock();
-        message("NO CLOCK", "DOCK FIRST", View::kLocked);
-        return;
-      }
-      (void)d_.config.note_checkin(t);
       after_unlock(now_ms);
       return;
     }
@@ -904,7 +882,7 @@ void App::handle(Btn b, std::uint32_t now_ms) noexcept {
       return;
     case View::kBackup:
       if (b == Btn::kBack) {
-        exporter_ = nullptr;
+        finish_backup();
         build_dock_menu();
       }
       return;
@@ -988,7 +966,6 @@ void App::handle(Btn b, std::uint32_t now_ms) noexcept {
           case View::kSetupWords: setup_page_ = 0; go(View::kSetupWords); break;
           case View::kRestoreWords: words_.reset(); go(View::kRestoreWords); break;
           case View::kOverrideWords: go(View::kOverrideWords); break;
-          case View::kSoftLock: go(View::kSoftLock); break;
           default: go(msg_next_); break;
         }
       }
@@ -1031,20 +1008,7 @@ void App::after_unlock(std::uint32_t now_ms) noexcept {
   type_lock_ = false;
   std::uint64_t t = 0;
   const bool tv = now_utc(t);
-  (void)d_.config.note_unlock();
-  const DeadManLevel lvl = evaluate_dead_man(d_.policy, d_.config.dead_man(), t, tv);
-  if (lvl == DeadManLevel::kHardWipe) {
-    full_wipe();
-    message("WIPED", "NO CHECKIN", View::kSetupMenu);
-    return;
-  }
   usage_.reset(tv ? t : 0U);
-  soft_ = lvl == DeadManLevel::kSoftLock;
-  if (soft_) {
-    // Unlocked, but the vault stays closed until a check-in or the 24 words.
-    show_soft_lock();
-    return;
-  }
   build_index();
   if (docked_) {
     build_dock_menu();
@@ -1054,21 +1018,16 @@ void App::after_unlock(std::uint32_t now_ms) noexcept {
   build_home();
 }
 
-void App::show_soft_lock() noexcept {
-  menu_.clear();
-  menu_.add("DOCK REQ.", 0);
-  menu_.add("CHECK-IN", 1);
-  menu_.add("24 WORDS", 2);
-  menu_.add("LOCK", 3);
-  // A Key that never had a Dock (new, or just restored) may pair from here:
-  // pairing ends with a check-in, so it proves a Dock is present too.
-  if (d_.config.data().dock_paired == 0U) menu_.add("PAIR DOCK", 4);
-  menu_.cursor = 1;
-  go(View::kSoftLock);
+void App::finish_backup() noexcept {
+  // Security D6: remember when a Backup was last sent in full, for the
+  // home-screen reminder. The Key cannot see the Dock's "saved", so one full
+  // loop of frames counts.
+  std::uint64_t t = 0;
+  if (exporter_ != nullptr && backup_loops_ >= 1U && now_utc(t)) (void)d_.config.note_backup(t);
+  exporter_ = nullptr;
 }
 
 void App::lock_now() noexcept {
-  soft_ = false;
   type_lock_ = false;
   flush_usage();
   checkin_.cancel();
@@ -1132,7 +1091,6 @@ void App::build_index() noexcept {
 }
 
 void App::build_home() noexcept {
-  if (soft_) { show_soft_lock(); return; }
   menu_.clear();
   // Top 5: favourites first, then most used.
   bool taken[kMaxIndex] = {};
@@ -1308,7 +1266,7 @@ void App::on_dock(bool docked, std::uint32_t now_ms) noexcept {
     // Lifted: every IR session ends (the Hall switch also cut IR power).
     checkin_.cancel();
     pairing_.cancel();
-    exporter_ = nullptr;
+    finish_backup();
     const bool restoring = view_ == View::kRestoreRx;
     if (restoring) restore_.cancel();
     ir_rx(false);
@@ -1321,7 +1279,7 @@ void App::on_dock(bool docked, std::uint32_t now_ms) noexcept {
     }
     return;
   }
-  if (d_.session.unlocked() && !soft_) {
+  if (d_.session.unlocked()) {
     build_dock_menu();
     start_checkin(now_ms);  // automatic check-in on docking
   } else if (view_ == View::kSetupMenu) {
@@ -1332,7 +1290,6 @@ void App::on_dock(bool docked, std::uint32_t now_ms) noexcept {
 }
 
 void App::build_dock_menu() noexcept {
-  if (soft_) { show_soft_lock(); return; }
   menu_.clear();
   menu_.add("CHECK-IN", 0);
   menu_.add("BACKUP", 1);
@@ -1380,7 +1337,7 @@ void App::start_backup() noexcept {
 
 void App::start_pair(std::uint32_t now_ms) noexcept {
   ir_rx(true);
-  if (pairing_.begin(d_.trng, d_.config.key_id(), d_.config.dead_man().last_checkin_utc, now_ms) != Status::kOk) {
+  if (pairing_.begin(d_.trng, d_.config.key_id(), d_.config.last_checkin_utc(), now_ms) != Status::kOk) {
     ir_rx(false);
     message("RNG ERROR", "", View::kDock);
     return;
@@ -1429,14 +1386,14 @@ void App::restore_progress() noexcept {
 
 void App::after_restore(std::uint32_t now_ms) noexcept {
   // New vault key: the old sealed K_DOCK can't be opened, so the Key must
-  // pair again; the 24 words count as a fresh start for the dead-man timer.
+  // pair again. A Backup exists by definition, so the reminder restarts.
   DeviceConfigRecord& c = d_.config.data();
   c.dock_paired = 0U;
   std::uint64_t t = 0;
   const bool tv = now_utc(t);
   if (tv) {
     c.last_checkin_utc = t;
-    c.unlocks_since_checkin = 0;
+    c.last_backup_utc = t;
   }
   (void)d_.config.save();
   ir_rx(false);
@@ -1495,10 +1452,6 @@ void App::tick(std::uint32_t now_ms) noexcept {
       if (s == CheckinState::kOk) {
         (void)record_checkin(d_.config, checkin_);
         (void)d_.rtc.set(checkin_.unix_time_s());  // UTC from the Dock (protocols.md §3.2)
-        if (soft_) {  // a good check-in lifts the Soft Lock
-          soft_ = false;
-          build_index();
-        }
         message("CHECK-IN", "OK", View::kDock);
       } else if (s == CheckinState::kWrongDock) {
         message("WRONG DOCK", "", View::kDock);
@@ -1520,10 +1473,6 @@ void App::tick(std::uint32_t now_ms) noexcept {
         const Status st = pairing_.commit(d_.session, d_.config, d_.trng);
         if (st == Status::kOk) (void)d_.rtc.set(dock_t);  // UTC from the Dock, as for a check-in
         ir_rx(false);
-        if (st == Status::kOk && soft_) {  // pairing included a check-in
-          soft_ = false;
-          build_index();
-        }
         if (st == Status::kOk) message("PAIRED", fp_, View::kDock);
         else message("NOT SAVED", st == Status::kLowBattery ? "LOW BATT" : "", View::kDock);
         pairing_.cancel();

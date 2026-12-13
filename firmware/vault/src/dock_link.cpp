@@ -75,7 +75,7 @@ Status start_checkin(VaultSession& session, const DeviceConfig& config, hal::ITr
   st = config.open_k_dock(subkey, k_dock);
   crypto::wipe(subkey, sizeof(subkey));
   if (st == Status::kOk) {
-    out_len = cs.start(trng, k_dock, config.dead_man().last_checkin_utc, now_ms, out, cap);
+    out_len = cs.start(trng, k_dock, config.last_checkin_utc(), now_ms, out, cap);
     if (out_len == 0) st = Status::kTrngError;
   }
   crypto::wipe(k_dock, sizeof(k_dock));

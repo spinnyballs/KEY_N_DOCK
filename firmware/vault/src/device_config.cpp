@@ -1,4 +1,4 @@
-#include "knd/vault/dead_man.hpp"
+#include "knd/vault/device_config.hpp"
 
 #include <cstring>
 
@@ -6,36 +6,6 @@
 #include "knd/vault/crypto.hpp"
 
 namespace knd::vault {
-
-DeadManLevel evaluate_dead_man(const DeadManPolicy& p, const DeadManState& s,
-                               std::uint64_t now_utc, bool clock_valid) noexcept {
-  // Unlock counter works without a clock.
-  DeadManLevel by_unlocks = DeadManLevel::kOk;
-  if (s.unlocks_since_checkin >= p.hard_wipe_unlocks) {
-    by_unlocks = DeadManLevel::kHardWipe;
-  } else if (s.unlocks_since_checkin >= p.soft_lock_unlocks) {
-    by_unlocks = DeadManLevel::kSoftLock;
-  } else if (s.unlocks_since_checkin + p.warning_unlocks_left >= p.soft_lock_unlocks) {
-    by_unlocks = DeadManLevel::kWarning;
-  }
-
-  DeadManLevel by_time;
-  if (!clock_valid || s.last_checkin_utc == 0U || now_utc < s.last_checkin_utc) {
-    by_time = DeadManLevel::kSoftLock;  // no trusted time: Dock required, but never wipe
-  } else {
-    const std::uint64_t days = (now_utc - s.last_checkin_utc) / 86400U;
-    if (days >= p.hard_wipe_days) {
-      by_time = DeadManLevel::kHardWipe;
-    } else if (days >= p.soft_lock_days) {
-      by_time = DeadManLevel::kSoftLock;
-    } else if (days + p.warning_days_left >= p.soft_lock_days) {
-      by_time = DeadManLevel::kWarning;
-    } else {
-      by_time = DeadManLevel::kOk;
-    }
-  }
-  return by_time > by_unlocks ? by_time : by_unlocks;
-}
 
 void DeviceConfig::load() noexcept {
   if (!log_.load(reinterpret_cast<std::uint8_t*>(&rec_))) {
@@ -51,14 +21,13 @@ Status DeviceConfig::save() noexcept {
   return Status::kOk;
 }
 
-Status DeviceConfig::note_unlock() noexcept {
-  if (rec_.unlocks_since_checkin != 0xFFFFFFFFU) ++rec_.unlocks_since_checkin;
+Status DeviceConfig::note_checkin(std::uint64_t utc) noexcept {
+  rec_.last_checkin_utc = utc;
   return save();
 }
 
-Status DeviceConfig::note_checkin(std::uint64_t utc) noexcept {
-  rec_.last_checkin_utc = utc;
-  rec_.unlocks_since_checkin = 0;
+Status DeviceConfig::note_backup(std::uint64_t utc) noexcept {
+  rec_.last_backup_utc = utc;
   return save();
 }
 
@@ -99,7 +68,6 @@ Status DeviceConfig::save_pairing(const std::uint8_t subkey[32], const std::uint
                                   std::uint64_t checkin_utc, hal::ITrng& trng) noexcept {
   const DeviceConfigRecord before = rec_;
   rec_.last_checkin_utc = checkin_utc;
-  rec_.unlocks_since_checkin = 0;
   const Status st = seal_k_dock(subkey, k_dock, trng);  // one save() covers all of it
   if (st != Status::kOk) rec_ = before;
   return st;

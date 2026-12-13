@@ -1,13 +1,13 @@
 #pragma once
-// Dead-Man check-in timer (project_spec.md §5.1, protocols.md §3.2 flow 3).
+// Persistent device settings of the Key.
 //
-// Staged expiry: Ok -> Warning (5 days / 5 unlocks left) -> SoftLock ("Dock
-// Required") -> HardWipe. Thresholds come from the spec (30 days OR 100
-// unlocks for SoftLock); the HardWipe thresholds are NOT in the spec.
-// ASSUMPTION (open question): HardWipe at 2x the SoftLock limits.
-// A lost or rolled-back clock goes straight to SoftLock (spec: "VBAT
-// clock-loss triggers Soft Lock") and never to HardWipe, so a dead RTC coin
-// cell cannot destroy the vault on its own.
+// The dead-man switch (Soft Lock after 30 days / 100 unlocks without a Dock
+// check-in, Hard Wipe at 60 days / 200 unlocks) was removed on 2026-12-13
+// (security D6, Roshan): with the ATECC608B enforcing the PIN try limit it
+// stopped no realistic attacker, could be gamed through the clock, and mostly
+// wiped the owner's own Key, forcing the 24 words out. It is replaced by a
+// reminder on the home screen when the last Backup is over kBackupNagDays old,
+// which never locks or wipes anything.
 
 #include <cstdint>
 
@@ -17,35 +17,18 @@
 
 namespace knd::vault {
 
-struct DeadManPolicy {
-  std::uint32_t soft_lock_days = 30U;
-  std::uint32_t soft_lock_unlocks = 100U;
-  std::uint32_t warning_days_left = 5U;
-  std::uint32_t warning_unlocks_left = 5U;
-  std::uint32_t hard_wipe_days = 60U;      // ASSUMPTION
-  std::uint32_t hard_wipe_unlocks = 200U;  // ASSUMPTION
-};
-
-enum class DeadManLevel : std::uint8_t { kOk, kWarning, kSoftLock, kHardWipe };
-
-struct DeadManState {
-  std::uint64_t last_checkin_utc;  // 0 = never checked in (fresh device)
-  std::uint32_t unlocks_since_checkin;
-};
-
-DeadManLevel evaluate_dead_man(const DeadManPolicy& policy, const DeadManState& state,
-                               std::uint64_t now_utc, bool clock_valid) noexcept;
+inline constexpr std::uint32_t kBackupNagDays = 30U;
 
 // Persistent device config (protocols.md §1: pages 62..63, "A/B atomic Dock
-// pairing key, dead-man counters, keyboard layout, UI prefs").
+// pairing key, keyboard layout, UI prefs").
 // K_DOCK is stored sealed under a key derived from the MVK, so a flash dump
 // does not reveal it and a check-in needs an unlocked Key.
 #pragma pack(push, 1)
 struct DeviceConfigRecord {
   std::uint32_t magic;  // "KNDC"
   std::uint32_t seq;
-  std::uint64_t last_checkin_utc;
-  std::uint32_t unlocks_since_checkin;
+  std::uint64_t last_checkin_utc;       // last Dock check-in or pairing (clock sync)
+  std::uint32_t unused_unlocks;         // was the dead-man unlock counter; unused since 2026-12-13
   std::uint8_t keyboard_layout;  // 0 = US
   std::uint8_t ui_flags;         // bit 0: long press is NOT a PIN symbol (D2)
   std::uint8_t dock_paired;      // 1 if sealed_k_dock is valid
@@ -54,9 +37,10 @@ struct DeviceConfigRecord {
   std::uint8_t k_dock_ct[32];
   std::uint8_t k_dock_tag[16];
   std::uint8_t key_id[8];        // random, made once (ensure_key_id); all-zero = not set yet
-  std::uint8_t pin_len;          // presses in the PIN (8..10, D2); 0 = default 8
+  std::uint8_t pin_len;          // presses in the PIN (10 since security D2); 0 = default
   std::uint8_t output;           // 0..3 = BLE host slot, 4 = USB
-  std::uint8_t reserved[26];
+  std::uint64_t last_backup_utc;   // last Backup export sent in full; 0 = never
+  std::uint8_t reserved[18];
   std::uint32_t reserved1;
   std::uint32_t crc32;
 };
@@ -75,11 +59,12 @@ class DeviceConfig {
   // Loads the newest record, or defaults (never checked in) if none.
   void load() noexcept;
   DeviceConfigRecord& data() noexcept { return rec_; }
-  DeadManState dead_man() const noexcept { return {rec_.last_checkin_utc, rec_.unlocks_since_checkin}; }
+  std::uint64_t last_checkin_utc() const noexcept { return rec_.last_checkin_utc; }
+  std::uint64_t last_backup_utc() const noexcept { return rec_.last_backup_utc; }
 
   [[nodiscard]] Status save() noexcept;
-  [[nodiscard]] Status note_unlock() noexcept;                 // ++unlocks_since_checkin, save
-  [[nodiscard]] Status note_checkin(std::uint64_t utc) noexcept;  // reset counters, save
+  [[nodiscard]] Status note_checkin(std::uint64_t utc) noexcept;  // records the check-in time, save
+  [[nodiscard]] Status note_backup(std::uint64_t utc) noexcept;   // records the Backup time, save
 
   // K_DOCK sealing with a 32 B key from VaultSession::derive_subkey("KND-KDOCK-v1").
   [[nodiscard]] Status seal_k_dock(const std::uint8_t subkey[32], const std::uint8_t k_dock[32],
@@ -89,7 +74,7 @@ class DeviceConfig {
 
   // The Key's 8 B id that the Dock uses to tell its (up to 2) paired Keys
   // apart (PAIR_OFFER). Made from the TRNG the first time and kept for the
-  // life of the device config: a Restore keeps it, a Hard Wipe (erase_all)
+  // life of the device config: a Restore keeps it, a wipe (erase_all)
   // makes a new one at the next call.
   [[nodiscard]] Status ensure_key_id(hal::ITrng& trng) noexcept;
   bool has_key_id() const noexcept;

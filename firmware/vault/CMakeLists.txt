@@ -19,7 +19,7 @@ add_library(knd_vault_core STATIC
   src/comms_link.cpp
   src/ir_link.cpp
   src/backup_image.cpp
-  src/dead_man.cpp
+  src/device_config.cpp
   src/dock_link.cpp
   src/bip39.cpp
   src/restore_receiver.cpp

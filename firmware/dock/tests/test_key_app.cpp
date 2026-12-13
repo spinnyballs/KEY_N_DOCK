@@ -282,6 +282,8 @@ void full_cycle() {
   CHECK(dock.disp.l1 == std::string("SAVED ") + k.scr().lines[1]);
   l.place(false);
   CHECK(k.view() == View::kHome);
+  CHECK_EQ(k.config.last_backup_utc(), k.rtc.utc);  // security D6 reminder restarts
+  CHECK(!k.shows("BACKUP!"));
 
   // Docking again later: automatic check-in.
   dock.rtc.t += 86400;
@@ -292,21 +294,19 @@ void full_cycle() {
   k.press(Btn::kEnter);
   l.place(false);
 
-  // Soft Lock after 31 days: docking + CHECK-IN from the Soft Lock menu lifts it.
+  // 31 days later (no dead-man switch, security D6): the PIN opens the vault,
+  // and docking checks in on its own.
   k.press(Btn::kEnterLong);
   k.rtc.utc += 31U * 86400U;
   dock.rtc.t = k.rtc.utc;
   k.presses(kPin);
-  CHECK(k.view() == View::kSoftLock);
-  CHECK(!k.shows("PAIR DOCK"));  // already paired: only check-in or the words
+  CHECK(k.view() == View::kHome);
+  CHECK(k.shows("BACKUP!"));  // the last Backup is now over 30 days old
   l.place(true);
-  CHECK(k.view() == View::kSoftLock);  // no automatic vault access
-  CHECK(k.pick("CHECK-IN"));
   CHECK(l.run(5000, [&] { return k.view() == View::kMessage; }));
   CHECK(k.shows("OK"));
   k.press(Btn::kEnter);
   CHECK(k.view() == View::kDock);
-  CHECK(!k.a().soft_locked());
   CHECK_EQ(k.a().index_size(), 1U);
   l.place(false);
 
@@ -316,24 +316,25 @@ void full_cycle() {
   CHECK_EQ(k.gpio.invariant2_violations, 0);
 }
 
-void new_key_pairs_from_soft_lock() {
-  // A Key set up without a clock is soft-locked at its first unlock; it can
-  // pair from the Soft Lock menu, which also lifts the lock.
+void new_key_without_clock_pairs() {
+  // A Key set up without a clock opens normally (no dead-man switch) and
+  // gets the time from its first Dock pairing.
   sim::KeyRig k(12);
   k.rtc.valid = false;
   dsim::Rig dock;
   (void)setup_key(k);
   k.press(Btn::kEnterLong);
   k.presses(kPin);
-  CHECK(k.view() == View::kSoftLock);
+  CHECK(k.view() == View::kHome);
   Link l{k, dock, {}, false};
   l.place(true);
+  CHECK(l.run(5000, [&] { return k.view() == View::kMessage || k.view() == View::kDock; }));
+  if (k.view() == View::kMessage) k.press(Btn::kEnter);
   CHECK(k.pick("PAIR DOCK"));
   CHECK(l.run(10000, [&] { return dock.app->mode() == kd::DockApp::Mode::kConfirmPair; }));
   dock.app->on_ui(kd::UiEvent::kConfirm, dock.now);
   CHECK(l.run(10000, [&] { return k.view() == View::kMessage; }));
   CHECK(k.shows("PAIRED"));
-  CHECK(!k.a().soft_locked());
   CHECK(k.rtc.valid);
   CHECK_EQ(k.rtc.utc, dock.rtc.t);
 }
@@ -342,6 +343,6 @@ void new_key_pairs_from_soft_lock() {
 
 int main() {
   full_cycle();
-  new_key_pairs_from_soft_lock();
+  new_key_without_clock_pairs();
   return check::finish("test_key_app");
 }

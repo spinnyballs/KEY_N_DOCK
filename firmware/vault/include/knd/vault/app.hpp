@@ -10,7 +10,9 @@
 //      growing wait after the 3rd wrong PIN
 //   D4 Restore: receive -> compare code -> words (from the Dock, or typed here)
 //      -> "replace vault?" -> new PIN -> one commit
-//   D6 the 24 words lift a Soft Lock and restart the dead-man timer
+//   D6 (security, 2026-12-13): no dead-man switch; the home title says
+//      BACKUP! when the last Backup is over 30 days old. The 24 words on the
+//      lock menu still open the vault (forgotten PIN).
 //   D11 display off 30 s, auto-lock 2 min, Comms off 60 s after the last
 //      inject, long-press Enter in menus locks at once
 //   Security D1 (2026-12-13, security_report.md F1): the PIN is asked again
@@ -24,7 +26,7 @@
 #include "knd/vault/backup_image.hpp"
 #include "knd/vault/bip39.hpp"
 #include "knd/vault/comms_link.hpp"
-#include "knd/vault/dead_man.hpp"
+#include "knd/vault/device_config.hpp"
 #include "knd/vault/dock_link.hpp"
 #include "knd/vault/hal.hpp"
 #include "knd/vault/restore_receiver.hpp"
@@ -45,7 +47,6 @@ struct AppDeps {
   CommsLink& comms;
   const char* const* username_presets = nullptr;  // e.g. the user's e-mail addresses
   std::size_t preset_count = 0;
-  DeadManPolicy policy{};
 };
 
 class App {
@@ -64,7 +65,7 @@ class App {
 
   enum class View : std::uint8_t {
     kSetupMenu, kSetupPin, kSetupPinConfirm, kSetupWords, kSetupQuiz,
-    kLocked, kLockMenu, kSoftLock, kOverrideWords,
+    kLocked, kLockMenu, kOverrideWords,
     kHome, kBrowse, kEntry, kTotp,
     kNewRecipe, kNewUser, kNewLabel, kNewPreview,
     kSettings, kNewPin, kNewPinConfirm, kBlePair,
@@ -90,7 +91,6 @@ class App {
   View view() const noexcept { return view_; }
   bool docked() const noexcept { return docked_; }
   std::size_t index_size() const noexcept { return n_index_; }
-  bool soft_locked() const noexcept { return soft_; }
 
  private:
   struct IndexItem {
@@ -132,7 +132,7 @@ class App {
   void note_typed(std::uint32_t now_ms) noexcept;
   void arm_pin_wait(std::uint32_t now_ms) noexcept;
   bool pin_waiting(std::uint32_t now_ms) const noexcept;
-  void show_soft_lock() noexcept;
+  void finish_backup() noexcept;
   void full_wipe() noexcept;
   void build_index() noexcept;
   void build_home() noexcept;
@@ -170,7 +170,6 @@ class App {
   bool display_on_ = true;
   bool docked_ = false;
   bool rx_on_ = false;
-  bool soft_ = false;  // Soft Lock: unlocked for check-in / words only
   std::uint32_t last_input_ms_ = 0;
   std::uint32_t comms_off_at_ = 0;
   bool comms_timer_ = false;

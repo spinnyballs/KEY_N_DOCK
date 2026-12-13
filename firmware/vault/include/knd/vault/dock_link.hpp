@@ -24,7 +24,7 @@
 
 #include "knd/ir_tuning.hpp"
 #include "knd/protocols.hpp"
-#include "knd/vault/dead_man.hpp"
+#include "knd/vault/device_config.hpp"
 #include "knd/vault/hal.hpp"
 #include "knd/vault/ir_link.hpp"
 #include "knd/vault/status.hpp"

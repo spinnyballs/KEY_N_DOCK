@@ -4,7 +4,7 @@
 #include <vector>
 
 #include "check.hpp"
-#include "knd/vault/dead_man.hpp"
+#include "knd/vault/device_config.hpp"
 #include "knd/vault/dock_link.hpp"
 #include "knd/vault/ir_link.hpp"
 #include "sim_dock.hpp"
@@ -63,7 +63,7 @@ kv::PairState run_pairing(Key& key, dsim::Rig& dock, kv::PairingSession& ps, lon
                           std::uint32_t max_ms = kv::kPairTimeoutMs + 5000U) {
   std::size_t seen = dock.tx.frames.size();
   const std::uint32_t t0 = dock.now;
-  CHECK(ps.begin(key.trng, key.config.key_id(), key.config.dead_man().last_checkin_utc, t0) ==
+  CHECK(ps.begin(key.trng, key.config.key_id(), key.config.last_checkin_utc(), t0) ==
         kv::Status::kOk);
   bool pressed = false;
   std::uint8_t buf[kv::kIrMaxFrame];
@@ -149,14 +149,12 @@ void pair_then_checkin() {
   CHECK(key.config.data().dock_paired == 0U);
   CHECK(ps.commit(key.session, key.config, key.trng) == kv::Status::kOk);
   CHECK(ps.state() == kv::PairState::kSaved);
-  CHECK_EQ(key.config.dead_man().last_checkin_utc, dock.rtc.t);
+  CHECK_EQ(key.config.last_checkin_utc(), dock.rtc.t);
   // Later check-in, after the clock moved on, survives a reboot of the Key.
   key.reboot();
-  CHECK_EQ(key.config.note_unlock(), kv::Status::kOk);
   dock.rtc.t += 86400U;
   CHECK(run_checkin(key, dock) == kv::CheckinState::kOk);
-  CHECK_EQ(key.config.dead_man().unlocks_since_checkin, 0U);
-  CHECK_EQ(key.config.dead_man().last_checkin_utc, dock.rtc.t);
+  CHECK_EQ(key.config.last_checkin_utc(), dock.rtc.t);
   // K_DOCK is never in Key flash in the clear.
   const std::uint8_t* kd0 = dock.app->config().slot(0).k_dock;
   bool leaked = false;
@@ -199,7 +197,7 @@ void wrong_dock_and_clock() {
   kv::PairingSession po;
   CHECK(run_pairing(other, away, po, 1200) == kv::PairState::kConfirmed);
   CHECK(po.commit(other.session, other.config, other.trng) == kv::Status::kOk);
-  const std::uint64_t last = key.config.dead_man().last_checkin_utc;
+  const std::uint64_t last = key.config.last_checkin_utc();
   away.rtc.t = home.rtc.t + 100U;
   CHECK(run_checkin(key, away) == kv::CheckinState::kWrongDock);   // paired with another Key
   CHECK(run_checkin(key, empty) == kv::CheckinState::kNoReply);    // unpaired Dock is silent
@@ -208,7 +206,7 @@ void wrong_dock_and_clock() {
   home.rtc.valid = true;
   home.rtc.t = last - 60U;
   CHECK(run_checkin(key, home) == kv::CheckinState::kClockBehind);  // rolled-back Dock clock
-  CHECK_EQ(key.config.dead_man().last_checkin_utc, last);           // nothing recorded
+  CHECK_EQ(key.config.last_checkin_utc(), last);           // nothing recorded
 }
 
 void declined_timeout_and_replace() {
