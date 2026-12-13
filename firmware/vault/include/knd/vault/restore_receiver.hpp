@@ -10,9 +10,10 @@
 //      of that page (VaultStore::stage_page) as soon as it is complete. The
 //      L431 has 64 KB of RAM, so the 63,712 B image is never held whole.
 //      SHA-256 runs over the stream and must match the HELLO.
-//   4. If the user typed the 24 words on the Dock, IR_RESTORE_KEY follows
-//      (SEQ 0xFFFE) and is ACKed. Without it for kKeyWaitMs the receiver says
-//      kNeedWords and the Key asks for the words itself.
+//   4. If the user typed words 1-12 on the Dock, IR_RESTORE_WORDS follows
+//      (SEQ 0xFFFE) and is ACKed; the Key then asks only for words 13-24
+//      (security D4: the Dock never sees all 24). Without it for kKeyWaitMs
+//      the receiver says kNeedWords and the Key asks for all 24.
 //   5. verify(): unwrap the vault key from the image header with the Backup
 //      Key and check the file MAC, reading the staged pages back from flash.
 //   6. commit(): "Replace vault?" and the new PIN are the caller's screens;
@@ -41,9 +42,8 @@ class RestoreReceiver {
     kIdle,
     kWaitHello,  // Restore menu open, nothing heard yet
     kReceiving,
-    kReceived,   // whole image staged, SHA-256 matches; waiting up to kKeyWaitMs for IR_RESTORE_KEY
-    kKeyReady,   // the Dock sent the Backup Key
-    kNeedWords,  // no key from the Dock: ask for the 24 words on the Key
+    kReceived,   // whole image staged, SHA-256 matches; waiting up to kKeyWaitMs for IR_RESTORE_WORDS
+    kNeedWords,  // ask for the words on the Key (13-24 if dock_words() is set, else all 24)
     kVerified,   // file MAC OK, vault key in RAM: ask "Replace vault?" + new PIN, then commit()
     kDone,
     kFailed,     // see error(); staging erased
@@ -73,7 +73,9 @@ class RestoreReceiver {
   // "NNN-NNN" of the image SHA-256 (valid from kReceiving on).
   void fingerprint(char out[8]) const noexcept { backup_fingerprint(sha_expected_, out); }
 
-  // Step 5. `backup_key` == nullptr uses the key the Dock sent (kKeyReady).
+  // The first 12 words the Dock sent, or nullptr.
+  const std::uint16_t* dock_words() const noexcept { return has_dock_words_ ? dock_words_ : nullptr; }
+  // Step 5, with the Backup Key from all 24 words.
   // kAuthFailed = wrong words or a damaged file; the state stays so the user
   // can type the words again (kNeedWords).
   [[nodiscard]] Status verify(const std::uint8_t* backup_key) noexcept;
@@ -101,7 +103,8 @@ class RestoreReceiver {
   HeaderRecord header_{};    // image bytes [0, 192)
   std::uint8_t mac_[32] = {};
   std::uint8_t page_buf_[2048] = {};
-  std::uint8_t dock_key_[kBackupKeyBytes] = {};
+  std::uint16_t dock_words_[knd::proto::kIrRestoreHalfWords] = {};
+  bool has_dock_words_ = false;
   std::uint8_t mvk_[32] = {};
 };
 

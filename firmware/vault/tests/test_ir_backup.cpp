@@ -3,7 +3,7 @@
 
 #include "check.hpp"
 #include "knd/vault/backup_image.hpp"
-#include "knd/vault/dead_man.hpp"
+#include "knd/vault/device_config.hpp"
 #include "knd/vault/ir_link.hpp"
 #include "sim_hal.hpp"
 
@@ -182,37 +182,25 @@ void checkin() {
   CHECK(verify_checkin_response(k_dock, nonce, resp, 0).status == Status::kAuthFailed);
 }
 
-void dead_man_policy() {
-  DeadManPolicy p;
-  const std::uint64_t t0 = 1765270000ULL, day = 86400ULL;
-  CHECK(evaluate_dead_man(p, {t0, 0}, t0 + 10 * day, true) == DeadManLevel::kOk);
-  CHECK(evaluate_dead_man(p, {t0, 0}, t0 + 25 * day, true) == DeadManLevel::kWarning);
-  CHECK(evaluate_dead_man(p, {t0, 0}, t0 + 30 * day, true) == DeadManLevel::kSoftLock);
-  CHECK(evaluate_dead_man(p, {t0, 0}, t0 + 60 * day, true) == DeadManLevel::kHardWipe);
-  CHECK(evaluate_dead_man(p, {t0, 95}, t0, true) == DeadManLevel::kWarning);
-  CHECK(evaluate_dead_man(p, {t0, 100}, t0, true) == DeadManLevel::kSoftLock);
-  CHECK(evaluate_dead_man(p, {t0, 200}, t0, true) == DeadManLevel::kHardWipe);
-  // Lost clock / rollback / never paired: SoftLock, never HardWipe by time.
-  CHECK(evaluate_dead_man(p, {t0, 0}, t0 + 999 * day, false) == DeadManLevel::kSoftLock);
-  CHECK(evaluate_dead_man(p, {t0, 0}, t0 - 1, true) == DeadManLevel::kSoftLock);
-  CHECK(evaluate_dead_man(p, {0, 0}, t0, true) == DeadManLevel::kSoftLock);
-
+void device_config() {
+  const std::uint64_t t0 = 1765270000ULL;
   // Config persistence + sealed K_DOCK.
   sim::SimFlash flash;
   sim::SimBattery batt;
   sim::SimTrng trng;
   DeviceConfig cfg(flash, batt);
   cfg.load();
-  CHECK_EQ(cfg.dead_man().last_checkin_utc, 0U);
+  CHECK_EQ(cfg.last_checkin_utc(), 0U);
+  CHECK_EQ(cfg.last_backup_utc(), 0U);
   const std::uint8_t subkey[32] = {7};
   const std::uint8_t k_dock[32] = {0xD0, 0xC4};
   CHECK(cfg.seal_k_dock(subkey, k_dock, trng) == Status::kOk);
   CHECK(cfg.note_checkin(t0) == Status::kOk);
-  for (int i = 0; i < 40; ++i) CHECK(cfg.note_unlock() == Status::kOk);  // wraps the 16-record page
+  for (int i = 0; i < 40; ++i) CHECK(cfg.note_backup(t0 + static_cast<std::uint64_t>(i)) == Status::kOk);  // wraps the 16-record page
   DeviceConfig again(flash, batt);
   again.load();
-  CHECK_EQ(again.dead_man().last_checkin_utc, t0);
-  CHECK_EQ(again.dead_man().unlocks_since_checkin, 40U);
+  CHECK_EQ(again.last_checkin_utc(), t0);
+  CHECK_EQ(again.last_backup_utc(), t0 + 39U);
   std::uint8_t out[32];
   CHECK(again.open_k_dock(subkey, out) == Status::kOk);
   CHECK_MEM(out, k_dock, 32);
@@ -225,7 +213,7 @@ void dead_man_policy() {
   }
   CHECK(!leaked);
   batt.mv = 900;
-  CHECK(again.note_unlock() == Status::kLowBattery);
+  CHECK(again.note_backup(t0 + 99U) == Status::kLowBattery);
 }
 }  // namespace
 
@@ -234,6 +222,6 @@ int main() {
   fingerprint();
   backup_export_roundtrip();
   checkin();
-  dead_man_policy();
+  device_config();
   return check::finish("test_ir_backup");
 }

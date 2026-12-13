@@ -112,11 +112,28 @@ bool words_to_key(const std::uint16_t idx[kWords], std::uint8_t key[kKeyBytes]) 
 
 // ------------------------------------------------------------------ WordEntry
 
-void WordEntry::reset() noexcept {
+void WordEntry::reset(std::size_t target) noexcept {
   crypto::wipe(idx_, sizeof(idx_));
   crypto::wipe(typed_, sizeof(typed_));
   n_words_ = 0;
   n_typed_ = 0;
+  target_ = (target == 0U || target > kWords) ? kWords : target;
+  floor_ = 0;
+  refresh();
+}
+
+void WordEntry::preload(const std::uint16_t* first, std::size_t n) noexcept {
+  reset(kWords);
+  if (first == nullptr || n >= kWords) return;
+  for (std::size_t i = 0; i < n; ++i) {
+    if (first[i] >= kWordCount) {  // not a word: preload nothing
+      reset(kWords);
+      return;
+    }
+    idx_[i] = first[i];
+  }
+  n_words_ = n;
+  floor_ = n;
   refresh();
 }
 
@@ -131,7 +148,7 @@ bool WordEntry::letter_ok(char c) const noexcept {
 }
 
 void WordEntry::refresh() noexcept {
-  if (n_words_ >= kWords) {
+  if (n_words_ >= target_) {
     mode_ = Mode::kDone;
     return;
   }
@@ -188,7 +205,7 @@ bool WordEntry::back() noexcept {
     refresh();
     return true;
   }
-  if (n_words_ > 0U) {
+  if (n_words_ > floor_) {
     idx_[--n_words_] = 0;
     refresh();
     return true;

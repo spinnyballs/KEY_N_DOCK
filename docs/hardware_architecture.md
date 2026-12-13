@@ -120,7 +120,7 @@ PCB layout coordinate convention (matches KiCad `key_pcb.kicad_pcb`): **`X = 0.0
 Moving `U2` (`MDBT50Q-1MV2`) to `B.Cu` and removing the OLED ZIF gives **100% single-sided soldering** on `B.Cu` with a completely flat, component-free `F.Cu` underside during reflow:
 1. **Option A — JLCPCB Economic PCBA + Low-Temp Hand Reflow (Recommended):** Order 4-layer ENIG boards with JLCPCB Economic 1-side `B.Cu` SMT (`217 °C` lead-free `SAC305`). Place the flat empty `F.Cu` face directly onto a temperature-controlled hot plate (`165–172 °C` peak), stencil/dispense **`138 °C` `Sn42/Bi58` low-temperature solder paste** onto `U2` LGA pads, and reflow `MDBT50Q-1MV2` cleanly in one pass. The **`45 °C` thermal margin** below `SAC305`'s `217 °C` liquidus guarantees zero reflow, tombstoning, or movement of JLCPCB-soldered Vault/Comms parts.
 2. **Option B — Full DIY Single-Pass Hot-Plate Reflow:** Because zero components sit on `F.Cu`, all `B.Cu` parts (including `U2`) can be stenciled and reflowed together in a single hot-plate pass.
-3. **Final Bench Steps:** Flash & verify Vault (`STM32L431`) and Comms (`nRF52840`) via the split `2.54 mm` left-edge SWD tabs → lock `RDP L1/L2` and `APPROTECT` → snap both mouse-bite tabs off flush to `22.5 × 52.0 mm` → adhere `DISP1` onto `F.Cu` foam gasket and hand-tack the OLED FPC onto the flat `F.Cu` ENIG `OLED_FPC` pads → solder rear AAA tray leads to `PAD_BATT+` and `PAD_BATT-`.
+3. **Final Bench Steps:** Flash & verify Vault (`STM32L431`) and Comms (`nRF52840`) via the split `2.54 mm` left-edge SWD tabs → flash the release image and lock **`RDP L2`** (`knd_flash.ps1 key lock`, security D3) and `APPROTECT` → snap both mouse-bite tabs off flush to `22.5 × 52.0 mm` → adhere `DISP1` onto `F.Cu` foam gasket and hand-tack the OLED FPC onto the flat `F.Cu` ENIG `OLED_FPC` pads → solder rear AAA tray leads to `PAD_BATT+` and `PAD_BATT-`.
 
 ### 3.3 Key Z-Stackup & JLC3DP DFM Compliance Check (Net Z Change = `0.00 mm`)
 
@@ -176,7 +176,7 @@ The Dock PCB (**`62.0 × 40.0 × 1.6 mm`**, 4-layer FR4, 100% Economic single-si
 | **IR RX Power Gate (`IR_RX_EN_N`)** | `PB10` | **GPIO Out (Open-Drain!)** | Drives `Q5 AO3401A` gate (`100 kΩ` PU to `IR_PWR`). **Must be Open-Drain** (Hi-Z when undocked so `PB10` never back-powers `IR_PWR = 0 V`). |
 | **Vault Status LED** | `PB12` | GPIO Out (PWM/TIM) | Drives `KT-0603R` Basic status LED (`C2286`) via `1 kΩ` Basic resistor. |
 | **32.768 kHz Clock In** | `PC14` | `OSC32_IN` (Bypass) | Optional `CLKOUT` from `RV-3028-C7` (eliminates standalone crystal; `RV-3028` is authoritative RTC). |
-| **SWD Debug (`J_SWD_VAULT`)** | `PA13` / `PA14` / `NRST` | `SWDIO` / `SWCLK` / `NRST` | Routed to lower left-edge snap-off `1×5` `2.54 mm` breakaway tab (`3V3, SWDIO, SWDCLK, NRST, GND`); lock `RDP L1/L2` and snap flush before assembly. |
+| **SWD Debug (`J_SWD_VAULT`)** | `PA13` / `PA14` / `NRST` | `SWDIO` / `SWCLK` / `NRST` | Routed to lower left-edge snap-off `1×5` `2.54 mm` breakaway tab (`3V3, SWDIO, SWDCLK, NRST, GND`); lock **`RDP L2`** (security D3) and snap flush before assembly. |
 
 ### 5.2 Key — Untrusted Comms MCU (`Raytac MDBT50Q-1MV2` / `nRF52840`, Bottom `B.Cu` Reflow)
 

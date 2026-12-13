@@ -308,45 +308,31 @@ void DockApp::show_words() noexcept {
     char w[knd::bip39::kMaxWordLen + 1U];
     knd::bip39::word(static_cast<std::uint16_t>(words_.list_first() + words_.list_pos()), w);
     for (char* p = w; *p != '\0'; ++p) *p = static_cast<char>(*p - 'a' + 'A');
-    std::snprintf(l1, sizeof(l1), "WORD %u/24 PICK", n);
+    std::snprintf(l1, sizeof(l1), "WORD %u/12 PICK", n);
     std::snprintf(l2, sizeof(l2), "%s %u/%u", w, static_cast<unsigned>(words_.list_pos() + 1U),
                   static_cast<unsigned>(words_.list_count()));
   } else {
-    std::snprintf(l1, sizeof(l1), "WORD %u/24", n);
+    std::snprintf(l1, sizeof(l1), "WORD %u/12", n);
     std::snprintf(l2, sizeof(l2), "%s<%c>", typed, static_cast<char>(words_.current_letter() - 'a' + 'A'));
   }
   d_.display.show(l1, l2);
 }
 
 void DockApp::words_finished(std::uint32_t now_ms) noexcept {
-  std::uint8_t key[32];
-  if (!words_.key(key)) {
-    knd::crypto::wipe(key, sizeof(key));
-    d_.display.show("WORDS WRONG", "BACK TO FIX");  // checksum: a typo somewhere
-    return;
-  }
-  // Check the words open this backup before sending anything: catches the
-  // wrong snapshot or wrong words now instead of after an 80 s transfer.
-  knd::vault::HeaderRecord hdr{};
-  bool ok = d_.sd.read(list_[list_i_].name, 0, reinterpret_cast<std::uint8_t*>(&hdr), sizeof(hdr)) ==
-            hal::FsResult::kOk;
-  std::uint8_t mvk[32] = {};
-  ok = ok && hdr.magic == knd::vault::kHeaderMagic && knd::vault::VaultSession::unwrap_backup(hdr.keys, key, mvk);
-  knd::crypto::wipe(mvk, sizeof(mvk));
-  if (!ok) {
-    knd::crypto::wipe(key, sizeof(key));
-    d_.display.show("WORDS DON'T FIT", "THIS BACKUP. BACK");
-    return;
-  }
-  start_restore(now_ms, key);
-  knd::crypto::wipe(key, sizeof(key));
+  // Security D4: only the first 12 words are typed here. The Dock cannot
+  // check them (the checksum is in word 24); the Key checks all 24 once the
+  // user types 13-24 there.
+  std::uint16_t first[knd::proto::kIrRestoreHalfWords];
+  std::memcpy(first, words_.indices(), sizeof(first));
+  start_restore(now_ms, first);
+  knd::crypto::wipe(first, sizeof(first));
 }
 
 void DockApp::leave_words() noexcept { words_.wipe(); }
 
-void DockApp::start_restore(std::uint32_t now_ms, const std::uint8_t* backup_key) noexcept {
+void DockApp::start_restore(std::uint32_t now_ms, const std::uint16_t* first_words) noexcept {
   leave_words();
-  if (!sender_.start(list_[list_i_].name, restore_sha_, now_ms, backup_key)) {
+  if (!sender_.start(list_[list_i_].name, restore_sha_, now_ms, first_words)) {
     mode_ = Mode::kIdle;
     d_.display.show("SD ERROR", "");
     return;
@@ -490,12 +476,13 @@ void DockApp::on_ui(UiEvent e, std::uint32_t now_ms) noexcept {
           return;
         }
         mode_ = Mode::kWordsChoice;
-        d_.display.show("TYPE 24 WORDS", "OK=HERE BACK=KEY");
+        // Security D4: words 1-12 here and 13-24 on the Key, or all on the Key.
+        d_.display.show("WORDS 1-12 HERE?", "OK=YES BACK=ALL ON KEY");
       }
       break;
     case Mode::kWordsChoice:
       if (e == UiEvent::kConfirm) {
-        words_.reset();
+        words_.reset(knd::proto::kIrRestoreHalfWords);
         mode_ = Mode::kWordEntry;
         show_words();
       } else if (e == UiEvent::kCancel) {

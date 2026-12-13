@@ -19,7 +19,7 @@ add_library(knd_vault_core STATIC
   src/comms_link.cpp
   src/ir_link.cpp
   src/backup_image.cpp
-  src/dead_man.cpp
+  src/device_config.cpp
   src/dock_link.cpp
   src/bip39.cpp
   src/restore_receiver.cpp
@@ -54,6 +54,16 @@ if(KND_TARGET STREQUAL "stm32l431")
   option(KND_RTT "SEGGER RTT console over SWD (bring-up builds)" ON)
   option(KND_INSECURE_DEV_BINDER
          "DEV BOARD ONLY: software stand-in for an unlocked ATECC608B (no offline-guessing protection)" OFF)
+  # Security D3: the image for a Key that holds real passwords. No RTT, no
+  # dev binder, and the vault only runs on a chip at RDP Level 2 with the
+  # BOOT0 pin ignored (knd/vault/release_check.hpp).
+  option(KND_RELEASE "Release image for real Keys (RDP 2 check, no RTT, no dev binder)" OFF)
+  if(KND_RELEASE AND KND_RTT)
+    message(FATAL_ERROR "KND_RELEASE needs -DKND_RTT=OFF (RTT is a debug console)")
+  endif()
+  if(KND_RELEASE AND KND_INSECURE_DEV_BINDER)
+    message(FATAL_ERROR "KND_RELEASE cannot use KND_INSECURE_DEV_BINDER")
+  endif()
   add_executable(knd_vault_fw
     ${KND_STM32_SOURCES}
     target/stm32l431/startup.cpp
@@ -64,6 +74,9 @@ if(KND_TARGET STREQUAL "stm32l431")
   target_compile_options(knd_vault_fw PRIVATE -Wall -Wextra -Werror)
   if(KND_RTT)
     target_compile_definitions(knd_vault_fw PRIVATE KND_RTT=1)
+  endif()
+  if(KND_RELEASE)
+    target_compile_definitions(knd_vault_fw PRIVATE KND_RELEASE=1)
   endif()
   if(KND_INSECURE_DEV_BINDER)
     target_compile_definitions(knd_vault_fw PRIVATE KND_INSECURE_DEV_BINDER=1)

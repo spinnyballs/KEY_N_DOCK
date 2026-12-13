@@ -6,12 +6,19 @@
 //
 // Decisions it implements (docs/key_firmware_plan.md §6):
 //   D1 recents saved at most weekly (ui::UsageTracker)
-//   D2 PIN = blind press sequence, 8..10 presses, long press optional
+//   D2 PIN = blind press sequence; security D2: always 10 presses, 6 symbols,
+//      growing wait after the 3rd wrong PIN
 //   D4 Restore: receive -> compare code -> words (from the Dock, or typed here)
 //      -> "replace vault?" -> new PIN -> one commit
-//   D6 the 24 words lift a Soft Lock and restart the dead-man timer
+//   D6 (security, 2026-12-13): no dead-man switch; the home title says
+//      BACKUP! when the last Backup is over 30 days old. The 24 words on the
+//      lock menu still open the vault (forgotten PIN).
 //   D11 display off 30 s, auto-lock 2 min, Comms off 60 s after the last
 //      inject, long-press Enter in menus locks at once
+//   Security D1 (2026-12-13, security_report.md F1): the PIN is asked again
+//      before Settings (new PIN, output, host pairing, wipe) and before a
+//      Backup; the Key locks 30 s after a password or code is typed; an
+//      unlocked session never lasts more than 10 min
 
 #include <cstddef>
 #include <cstdint>
@@ -19,7 +26,7 @@
 #include "knd/vault/backup_image.hpp"
 #include "knd/vault/bip39.hpp"
 #include "knd/vault/comms_link.hpp"
-#include "knd/vault/dead_man.hpp"
+#include "knd/vault/device_config.hpp"
 #include "knd/vault/dock_link.hpp"
 #include "knd/vault/hal.hpp"
 #include "knd/vault/restore_receiver.hpp"
@@ -40,7 +47,6 @@ struct AppDeps {
   CommsLink& comms;
   const char* const* username_presets = nullptr;  // e.g. the user's e-mail addresses
   std::size_t preset_count = 0;
-  DeadManPolicy policy{};
 };
 
 class App {
@@ -48,18 +54,25 @@ class App {
   static constexpr std::uint32_t kDisplayOffMs = 30000U;   // D11
   static constexpr std::uint32_t kAutoLockMs = 120000U;    // D11
   static constexpr std::uint32_t kCommsOffMs = 60000U;     // D11
+  static constexpr std::uint32_t kLockAfterTypeMs = 30000U;   // security D1 (Roshan)
+  static constexpr std::uint32_t kSessionCapMs = 600000U;     // security D1
+  // Security D2: wait before the next PIN try, by strikes already used
+  // (index 0..9). Applied at boot too, so a power cut does not skip it.
+  static constexpr std::uint32_t kPinWaitMs[10] = {0U, 0U, 0U, 30000U, 60000U, 120000U,
+                                                   300000U, 600000U, 1800000U, 3600000U};
   static constexpr std::size_t kMaxIndex = 496U;
   static constexpr std::size_t kTopN = 5U;
 
   enum class View : std::uint8_t {
-    kSetupMenu, kSetupPinMode, kSetupPin, kSetupPinConfirm, kSetupWords, kSetupQuiz,
-    kLocked, kLockMenu, kSoftLock, kOverrideWords,
+    kSetupMenu, kSetupPin, kSetupPinConfirm, kSetupWords, kSetupQuiz,
+    kLocked, kLockMenu, kOverrideWords,
     kHome, kBrowse, kEntry, kTotp,
     kNewRecipe, kNewUser, kNewLabel, kNewPreview,
-    kSettings, kPinMode, kPinLen, kNewPin, kNewPinConfirm, kBlePair,
+    kSettings, kNewPin, kNewPinConfirm, kBlePair,
     kDock, kCheckin, kBackup, kPair,
     kRestoreRx, kRestoreCode, kRestoreWords, kRestoreReplace, kRestorePin, kRestorePinConfirm,
     kConfirm, kMessage,
+    kReauth,  // PIN asked again before a sensitive action (security D1)
   };
 
   explicit App(const AppDeps& d) noexcept;
@@ -78,7 +91,6 @@ class App {
   View view() const noexcept { return view_; }
   bool docked() const noexcept { return docked_; }
   std::size_t index_size() const noexcept { return n_index_; }
-  bool soft_locked() const noexcept { return soft_; }
 
  private:
   struct IndexItem {
@@ -100,6 +112,7 @@ class App {
     std::uint16_t sel() const noexcept { return value[cursor]; }
   };
   enum class Act : std::uint8_t { kNone, kDeleteEntry, kInjectAgain, kWipeAll, kReplaceVault };
+  enum class Reauth : std::uint8_t { kSettings, kBackup };
 
   // views
   void go(View v) noexcept;
@@ -114,7 +127,12 @@ class App {
   void start_pin_entry(View v, std::size_t len, bool long_press) noexcept;
   void after_unlock(std::uint32_t now_ms) noexcept;
   void lock_now() noexcept;
-  void show_soft_lock() noexcept;
+  void start_reauth(Reauth r) noexcept;
+  void build_settings() noexcept;
+  void note_typed(std::uint32_t now_ms) noexcept;
+  void arm_pin_wait(std::uint32_t now_ms) noexcept;
+  bool pin_waiting(std::uint32_t now_ms) const noexcept;
+  void finish_backup() noexcept;
   void full_wipe() noexcept;
   void build_index() noexcept;
   void build_home() noexcept;
@@ -132,6 +150,7 @@ class App {
   void restore_progress() noexcept;
   void after_restore(std::uint32_t now_ms) noexcept;
   void words_screen(const char* title) noexcept;
+  void restart_restore_words() noexcept;
   void save_new_entry() noexcept;
   void do_act(Act a, std::uint32_t now_ms) noexcept;
   bool now_utc(std::uint64_t& t) noexcept;
@@ -152,10 +171,16 @@ class App {
   bool display_on_ = true;
   bool docked_ = false;
   bool rx_on_ = false;
-  bool soft_ = false;  // Soft Lock: unlocked for check-in / words only
   std::uint32_t last_input_ms_ = 0;
   std::uint32_t comms_off_at_ = 0;
   bool comms_timer_ = false;
+  std::uint32_t unlocked_at_ = 0;    // start of this unlocked session (cap)
+  std::uint32_t type_lock_at_ = 0;   // lock this long after the last typing
+  bool type_lock_ = false;
+  std::uint32_t pin_wait_until_ = 0;
+  bool pin_wait_ = false;
+  std::uint32_t now_ms_ = 0;  // last time seen, for draw()
+  Reauth reauth_ = Reauth::kSettings;
 
   // vault index (RAM, wiped on lock)
   IndexItem index_[kMaxIndex] = {};

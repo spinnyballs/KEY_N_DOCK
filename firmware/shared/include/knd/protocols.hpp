@@ -59,13 +59,16 @@ enum class IrFrameType : std::uint8_t {
   kCheckinReq   = 0x10U,
   kCheckinResp  = 0x11U,
   kPairOffer    = 0x20U,  // key_id[8] + k_dock[32]; protocols.md §3.1a
-  kRestoreKey   = 0x21U,  // DRAFT: backup_key[32], SEQ = kIrSeqRestoreKey; protocols.md §3.2
+  kRestoreWords = 0x21U,  // DRAFT: first 12 Backup words, u16 LE [12] (24 B), SEQ = kIrSeqRestoreWords;
+                          // protocols.md §3.2. Security D4 (2026-12-13): the Dock never sees all 24 words.
 };
 
 // Message layout V0 (protocols.md §3.1a).
 inline constexpr std::uint16_t kIrSeqHello      = 0xFFFFU;
-inline constexpr std::uint16_t kIrSeqRestoreKey = 0xFFFEU;
+inline constexpr std::uint16_t kIrSeqRestoreWords = 0xFFFEU;
 inline constexpr std::size_t kIrKeyIdBytes      = 8U;
+inline constexpr std::size_t kIrRestoreHalfWords = 12U;  // words typed on the Dock (security D4)
+inline constexpr std::size_t kIrRestoreWordsBytes = kIrRestoreHalfWords * 2U;
 
 #pragma pack(push, 1)
 struct IrHeader {

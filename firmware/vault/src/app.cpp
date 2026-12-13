@@ -69,8 +69,20 @@ void App::begin(std::uint32_t now_ms) noexcept {
   if (!d_.store.provisioned()) {
     start_setup();
   } else {
+    arm_pin_wait(now_ms);  // a power cut does not skip a wait (security D2)
     start_pin_entry(View::kLocked, pin_len_setting(), long_press_setting());
   }
+}
+
+void App::arm_pin_wait(std::uint32_t now_ms) noexcept {
+  const std::uint32_t used = kMaxPinAttempts - d_.session.attempts_left();
+  const std::uint32_t w = used < 10U ? kPinWaitMs[used] : 0U;
+  pin_wait_ = w > 0U;
+  pin_wait_until_ = now_ms + w;
+}
+
+bool App::pin_waiting(std::uint32_t now_ms) const noexcept {
+  return pin_wait_ && static_cast<std::int32_t>(now_ms - pin_wait_until_) < 0;
 }
 
 std::size_t App::pin_len_setting() const noexcept {
@@ -123,10 +135,19 @@ void App::draw_menu(const char* title, const Menu& m) noexcept {
   }
 }
 
+void App::restart_restore_words() noexcept {
+  // Security D4: if the Dock sent words 1-12, only 13-24 are typed here.
+  const std::uint16_t* first = restore_.dock_words();
+  if (first != nullptr) words_.preload(first, knd::proto::kIrRestoreHalfWords);
+  else words_.reset();
+  go(View::kRestoreWords);
+}
+
 void App::words_screen(const char* title) noexcept {
   scr_.clear();
   scr_.set_title(title);
-  scr_.addf("WORD %u/24", static_cast<unsigned>(words_.words_done() + 1U));
+  scr_.addf("WORD %u/%u", static_cast<unsigned>(words_.words_done() + 1U),
+            static_cast<unsigned>(words_.target()));
   char typed[bip39::kMaxWordLen + 1U];
   upper_copy(typed, words_.typed(), bip39::kMaxWordLen);
   if (words_.mode() == bip39::WordEntry::Mode::kList) {
@@ -151,28 +172,33 @@ void App::words_screen(const char* title) noexcept {
 void App::draw() noexcept {
   switch (view_) {
     case View::kSetupMenu: draw_menu("NEW KEY", menu_); break;
-    case View::kSetupPinMode:
-    case View::kPinMode: draw_menu("PIN TYPE", menu_); break;
-    case View::kPinLen: draw_menu("PIN LEN", menu_); break;
     case View::kSetupPin:
     case View::kSetupPinConfirm:
     case View::kLocked:
     case View::kNewPin:
     case View::kNewPinConfirm:
     case View::kRestorePin:
-    case View::kRestorePinConfirm: {
+    case View::kRestorePinConfirm:
+    case View::kReauth: {
       scr_.clear();
       const bool again = view_ == View::kSetupPinConfirm || view_ == View::kNewPinConfirm ||
                          view_ == View::kRestorePinConfirm;
-      scr_.set_title(view_ == View::kLocked ? "LOCKED" : (again ? "PIN AGAIN" : "NEW PIN"));
+      scr_.set_title(view_ == View::kLocked ? "LOCKED"
+                     : view_ == View::kReauth ? "ENTER PIN"
+                                              : (again ? "PIN AGAIN" : "NEW PIN"));
       char dots[ui::kCols + 1U] = {};
       for (std::size_t i = 0; i < pin_.length() && i < ui::kCols; ++i) dots[i] = i < pin_.typed() ? '*' : '_';
       scr_.add("");
       scr_.add(dots);
       scr_.add("");
-      if (view_ == View::kLocked) {
+      if (view_ == View::kLocked && pin_waiting(now_ms_)) {
+        const std::uint32_t left_s = (pin_wait_until_ - now_ms_ + 999U) / 1000U;
+        if (left_s >= 60U) scr_.addf("WAIT %uM", static_cast<unsigned>((left_s + 59U) / 60U));
+        else scr_.addf("WAIT %uS", static_cast<unsigned>(left_s));
+      } else if (view_ == View::kLocked || view_ == View::kReauth) {
         scr_.addf("%u TRIES", static_cast<unsigned>(d_.session.attempts_left()));
-        if (docked_) scr_.add("U+D: MENU");
+        if (view_ == View::kReauth) scr_.add("B: CANCEL");
+        else if (docked_) scr_.add("U+D: MENU");
       } else {
         scr_.add(view_hint(pin_.long_press()));
         scr_.add("U+D: CLEAR");
@@ -203,14 +229,15 @@ void App::draw() noexcept {
       break;
     }
     case View::kLockMenu: draw_menu("MENU", menu_); break;
-    case View::kSoftLock: draw_menu("DOCK NOW", menu_); break;
     case View::kOverrideWords: words_screen("24 WORDS"); break;
     case View::kRestoreWords: words_screen("RESTORE"); break;
     case View::kHome: {
       std::uint64_t t = 0;
       const bool tv = now_utc(t);
-      const DeadManLevel lvl = evaluate_dead_man(d_.policy, d_.config.dead_man(), t, tv);
-      draw_menu(lvl == DeadManLevel::kWarning ? "CHECK IN!" : "HOME", menu_);
+      // Security D6: a reminder only; it never locks or wipes anything.
+      const std::uint64_t last = d_.config.last_backup_utc();
+      const bool nag = tv && (last == 0U || (t > last && (t - last) / 86400U >= kBackupNagDays));
+      draw_menu(nag ? "BACKUP!" : "HOME", menu_);
       break;
     }
     case View::kBrowse: draw_menu("ENTRIES", menu_); break;
@@ -344,6 +371,7 @@ void App::start_pin_entry(View v, std::size_t len, bool long_press) noexcept {
 
 void App::on_button(Btn b, std::uint32_t now_ms) noexcept {
   last_input_ms_ = now_ms;
+  now_ms_ = now_ms;
   if (!display_on_) {
     display_on_ = true;  // the first press only wakes the screen
     draw();
@@ -353,7 +381,7 @@ void App::on_button(Btn b, std::uint32_t now_ms) noexcept {
   // where long press is a PIN symbol or a text action).
   const bool pin_view = view_ == View::kLocked || view_ == View::kSetupPin || view_ == View::kSetupPinConfirm ||
                         view_ == View::kNewPin || view_ == View::kNewPinConfirm || view_ == View::kRestorePin ||
-                        view_ == View::kRestorePinConfirm;
+                        view_ == View::kRestorePinConfirm || view_ == View::kReauth;
   if (b == Btn::kEnterLong && !pin_view && d_.session.unlocked()) {
     lock_now();
     return;
@@ -371,48 +399,19 @@ void App::handle(Btn b, std::uint32_t now_ms) noexcept {
           start_restore(now_ms);
           return;
         }
-        menu_.clear();
-        menu_.add("6 SYMBOLS", 1);
-        menu_.add("3 SYMBOLS", 0);
-        go(View::kSetupPinMode);
-      }
-      return;
-    case View::kSetupPinMode:
-    case View::kPinMode:
-      if (menu_.move(b)) { draw(); return; }
-      if (b == Btn::kBack) {
-        if (view_ == View::kPinMode) go(View::kSettings); else start_setup();
-        return;
-      }
-      if (b == Btn::kEnter) {
-        new_pin_long_ = menu_.sel() == 1U;
-        const View next_v = view_ == View::kSetupPinMode ? View::kSetupPin : View::kNewPin;
-        if (view_ == View::kPinMode || view_ == View::kSetupPinMode) {
-          // Length: 8..10 with long press, 10 without (D2).
-          menu_.clear();
-          for (std::size_t l = new_pin_long_ ? ui::kPinMinLen : ui::kPinMinLenShortOnly; l <= ui::kPinMaxLen; ++l) {
-            char t[ui::kCols + 1U];
-            std::snprintf(t, sizeof(t), "%u PRESSES", static_cast<unsigned>(l));
-            menu_.add(t, static_cast<std::uint16_t>(l));
-          }
-          msg_next_ = next_v;  // remembered for the length menu
-          go(View::kPinLen);
-        }
-      }
-      return;
-    case View::kPinLen:
-      if (menu_.move(b)) { draw(); return; }
-      if (b == Btn::kEnter) {
-        new_pin_len_ = menu_.sel();
-        start_pin_entry(msg_next_, new_pin_len_, new_pin_long_);
-      } else if (b == Btn::kBack) {
-        go(d_.session.unlocked() ? View::kSettings : View::kSetupMenu);
-        if (!d_.session.unlocked()) start_setup();
+        new_pin_len_ = ui::kPinMinLen;  // security D2: 10 presses, 6 symbols
+        new_pin_long_ = true;
+        start_pin_entry(View::kSetupPin, new_pin_len_, new_pin_long_);
       }
       return;
     case View::kSetupPin:
     case View::kNewPin:
     case View::kRestorePin:
+      // Back with nothing typed leaves (the PIN type and length menus are gone).
+      if (b == Btn::kBack && pin_.typed() == 0U && view_ != View::kRestorePin) {
+        if (view_ == View::kNewPin) { build_settings(); go(View::kSettings); } else start_setup();
+        return;
+      }
       if (pin_.press(b)) {
         std::memcpy(pin_first_, pin_.buffer(), pin_.length());
         const View v = view_ == View::kSetupPin ? View::kSetupPinConfirm
@@ -510,13 +509,10 @@ void App::handle(Btn b, std::uint32_t now_ms) noexcept {
           crypto::wipe(setup_key_, sizeof(setup_key_));
           crypto::wipe(setup_words_, sizeof(setup_words_));
           if (st == Status::kOk) {
-            // Setting up is a fresh start for the dead-man timer when the
-            // clock is known; otherwise the first Dock pairing sets it.
+            // The setup time is the floor for a Dock's clock at pairing;
+            // without a clock the first Dock pairing sets it.
             std::uint64_t tc = 0;
-            if (now_utc(tc)) {
-              d_.config.data().last_checkin_utc = tc;
-              d_.config.data().unlocks_since_checkin = 0;
-            }
+            if (now_utc(tc)) d_.config.data().last_checkin_utc = tc;
             (void)d_.config.save();
           }
           if (st != Status::kOk) {
@@ -558,6 +554,30 @@ void App::handle(Btn b, std::uint32_t now_ms) noexcept {
       return;
 
     // ---------------------------------------------------------- locked
+    case View::kReauth: {
+      if (b == Btn::kBack && pin_.typed() == 0U) {
+        pin_.clear();
+        if (reauth_ == Reauth::kBackup) build_dock_menu(); else build_home();
+        return;
+      }
+      if (!pin_.press(b)) { draw(); return; }
+      // A full unlock again: the strike is written first and counts like any
+      // other try. The vault key is re-derived; the RAM index is kept.
+      const Status st = d_.session.unlock(pin_.buffer(), pin_.length());
+      pin_.clear();
+      if (st == Status::kOk) {
+        if (reauth_ == Reauth::kBackup) start_backup();
+        else { build_settings(); go(View::kSettings); }
+      } else if (st == Status::kWiped) {
+        full_wipe();
+        message("WIPED", "TOO MANY", View::kSetupMenu);
+      } else {
+        lock_now();  // a wrong PIN here locks the Key
+        arm_pin_wait(now_ms);
+        message(st == Status::kWrongPin ? "WRONG PIN" : "PIN ERROR", "LOCKED", View::kLocked);
+      }
+      return;
+    }
     case View::kLocked: {
       if (b == Btn::kBack && pin_.typed() == 0U) {
         menu_.clear();
@@ -567,9 +587,11 @@ void App::handle(Btn b, std::uint32_t now_ms) noexcept {
         go(View::kLockMenu);
         return;
       }
+      if (pin_waiting(now_ms)) { pin_.clear(); draw(); return; }  // security D2
       if (!pin_.press(b)) { draw(); return; }
       const Status st = d_.session.unlock(pin_.buffer(), pin_.length());
       pin_.start(pin_len_setting(), long_press_setting());
+      if (st != Status::kOk) arm_pin_wait(now_ms);
       if (st == Status::kOk) {
         after_unlock(now_ms);
       } else if (st == Status::kWiped) {
@@ -597,20 +619,6 @@ void App::handle(Btn b, std::uint32_t now_ms) noexcept {
         start_pin_entry(View::kLocked, pin_len_setting(), long_press_setting());
       }
       return;
-    case View::kSoftLock:
-      if (menu_.move(b)) { draw(); return; }
-      if (b != Btn::kEnter) return;
-      if (menu_.sel() == 1U) {
-        start_checkin(now_ms);
-      } else if (menu_.sel() == 4U) {
-        if (docked_) start_pair(now_ms); else message("DOCK THE", "KEY FIRST", View::kSoftLock);
-      } else if (menu_.sel() == 2U) {
-        words_.reset();
-        go(View::kOverrideWords);
-      } else if (menu_.sel() == 3U) {
-        lock_now();
-      }
-      return;
     case View::kOverrideWords:
     case View::kRestoreWords: {
       const bool restore = view_ == View::kRestoreWords;
@@ -620,7 +628,7 @@ void App::handle(Btn b, std::uint32_t now_ms) noexcept {
       else if (b == Btn::kBack && !words_.back()) {
         words_.wipe();
         if (restore) { restore_.cancel(); ir_rx(false); }
-        if (d_.session.unlocked()) go(View::kSoftLock); else start_pin_entry(View::kLocked, pin_len_setting(), long_press_setting());
+        if (d_.session.unlocked()) build_home(); else start_pin_entry(View::kLocked, pin_len_setting(), long_press_setting());
         if (restore && !d_.store.provisioned()) start_setup();
         return;
       }
@@ -655,18 +663,12 @@ void App::handle(Btn b, std::uint32_t now_ms) noexcept {
         }
         return;
       }
-      // D6: the 24 words lift a Soft Lock and restart the dead-man timer.
-      std::uint64_t t = 0;
+      // The 24 words open the vault like the PIN (a forgotten PIN, or the
+      // secure element's try limit reached).
       if (st != Status::kOk) {
         message("WRONG", "WORDS", View::kLocked);
         return;
       }
-      if (!now_utc(t)) {
-        d_.session.lock();
-        message("NO CLOCK", "DOCK FIRST", View::kLocked);
-        return;
-      }
-      (void)d_.config.note_checkin(t);
       after_unlock(now_ms);
       return;
     }
@@ -687,18 +689,7 @@ void App::handle(Btn b, std::uint32_t now_ms) noexcept {
           break;
         }
         case 0xF003U: build_dock_menu(); break;
-        case 0xF004U: {
-          menu_.clear();
-          menu_.add("NEW PIN", 0);
-          char out[ui::kCols + 1U];
-          const std::uint8_t o = d_.config.data().output;
-          if (o >= 4U) std::snprintf(out, sizeof(out), "OUT: USB"); else std::snprintf(out, sizeof(out), "OUT: BLE%u", static_cast<unsigned>(o + 1U));
-          menu_.add(out, 1);
-          menu_.add("PAIR HOST", 2);
-          menu_.add("WIPE ALL", 3);
-          go(View::kSettings);
-          break;
-        }
+        case 0xF004U: start_reauth(Reauth::kSettings); break;
         case 0xF005U: lock_now(); break;
         default: open_entry(menu_.sel()); break;
       }
@@ -748,6 +739,7 @@ void App::handle(Btn b, std::uint32_t now_ms) noexcept {
         if (ok && ensure_comms(now_ms)) {
           (void)d_.comms.type_keys(keys, kTotpDigits);
           usage_.note_use(cur_slot_);
+          note_typed(now_ms);
         }
         crypto::wipe(code, sizeof(code));
         crypto::wipe(keys, sizeof(keys));
@@ -840,10 +832,9 @@ void App::handle(Btn b, std::uint32_t now_ms) noexcept {
       if (b != Btn::kEnter) return;
       switch (menu_.sel()) {
         case 0:
-          menu_.clear();
-          menu_.add("6 SYMBOLS", 1);
-          menu_.add("3 SYMBOLS", 0);
-          go(View::kPinMode);
+          new_pin_len_ = ui::kPinMinLen;  // security D2: 10 presses, 6 symbols
+          new_pin_long_ = true;
+          start_pin_entry(View::kNewPin, new_pin_len_, new_pin_long_);
           break;
         case 1: {
           DeviceConfigRecord& c = d_.config.data();
@@ -889,7 +880,7 @@ void App::handle(Btn b, std::uint32_t now_ms) noexcept {
       if (b != Btn::kEnter) return;
       switch (menu_.sel()) {
         case 0: start_checkin(now_ms); break;
-        case 1: start_backup(); break;
+        case 1: start_reauth(Reauth::kBackup); break;
         case 2: start_restore(now_ms); break;
         case 3: start_pair(now_ms); break;
         default: break;
@@ -900,7 +891,7 @@ void App::handle(Btn b, std::uint32_t now_ms) noexcept {
       return;
     case View::kBackup:
       if (b == Btn::kBack) {
-        exporter_ = nullptr;
+        finish_backup();
         build_dock_menu();
       }
       return;
@@ -925,20 +916,11 @@ void App::handle(Btn b, std::uint32_t now_ms) noexcept {
       }
       if (b != Btn::kEnter) return;
       ir_rx(false);  // transfer is over
-      if (restore_.state() == RestoreReceiver::State::kKeyReady && restore_.verify(nullptr) == Status::kOk) {
-        menu_.clear();
-        menu_.add("NO", 0);
-        menu_.add("YES", 1);
-        if (d_.store.provisioned()) go(View::kRestoreReplace);
-        else { new_pin_len_ = ui::kPinMinLen; new_pin_long_ = true; start_pin_entry(View::kRestorePin, new_pin_len_, new_pin_long_); }
-        return;
-      }
       if (restore_.state() == RestoreReceiver::State::kFailed) {
         message("BAD FILE", "NO RESTORE", d_.session.unlocked() ? View::kHome : View::kLocked);
         return;
       }
-      words_.reset();  // the Dock sent no key, or wrong words: type them here
-      go(View::kRestoreWords);
+      restart_restore_words();
       return;
     case View::kRestoreReplace:
       if (menu_.move(b)) { draw(); return; }
@@ -963,13 +945,7 @@ void App::handle(Btn b, std::uint32_t now_ms) noexcept {
           menu_.add("REGEN", 2);
           menu_.add("SAVE", 3);
         }
-        if (confirm_back_ == View::kSettings) {
-          menu_.clear();
-          menu_.add("NEW PIN", 0);
-          menu_.add("OUTPUT", 1);
-          menu_.add("PAIR HOST", 2);
-          menu_.add("WIPE ALL", 3);
-        }
+        if (confirm_back_ == View::kSettings) build_settings();
         go(confirm_back_);
         return;
       }
@@ -979,14 +955,7 @@ void App::handle(Btn b, std::uint32_t now_ms) noexcept {
       if (b == Btn::kEnter || b == Btn::kBack) {
         switch (msg_next_) {
           case View::kHome: build_home(); break;
-          case View::kSettings:
-            menu_.clear();
-            menu_.add("NEW PIN", 0);
-            menu_.add("OUTPUT", 1);
-            menu_.add("PAIR HOST", 2);
-            menu_.add("WIPE ALL", 3);
-            go(View::kSettings);
-            break;
+          case View::kSettings: build_settings(); go(View::kSettings); break;
           case View::kSetupMenu: start_setup(); break;
           case View::kLocked: start_pin_entry(View::kLocked, pin_len_setting(), long_press_setting()); break;
           case View::kEntry: build_entry_menu(); go(View::kEntry); break;
@@ -995,9 +964,10 @@ void App::handle(Btn b, std::uint32_t now_ms) noexcept {
           case View::kNewPin:
           case View::kRestorePin: start_pin_entry(msg_next_, new_pin_len_, new_pin_long_); break;
           case View::kSetupWords: setup_page_ = 0; go(View::kSetupWords); break;
-          case View::kRestoreWords: words_.reset(); go(View::kRestoreWords); break;
+          case View::kRestoreWords:  // keep what was typed after a typo
+            if (words_.words_done() > words_.preloaded()) go(View::kRestoreWords); else restart_restore_words();
+            break;
           case View::kOverrideWords: go(View::kOverrideWords); break;
-          case View::kSoftLock: go(View::kSoftLock); break;
           default: go(msg_next_); break;
         }
       }
@@ -1036,23 +1006,11 @@ void App::do_act(Act a, std::uint32_t now_ms) noexcept {
 // ------------------------------------------------------------------ unlock / lock
 
 void App::after_unlock(std::uint32_t now_ms) noexcept {
-  (void)now_ms;
+  unlocked_at_ = now_ms;
+  type_lock_ = false;
   std::uint64_t t = 0;
   const bool tv = now_utc(t);
-  (void)d_.config.note_unlock();
-  const DeadManLevel lvl = evaluate_dead_man(d_.policy, d_.config.dead_man(), t, tv);
-  if (lvl == DeadManLevel::kHardWipe) {
-    full_wipe();
-    message("WIPED", "NO CHECKIN", View::kSetupMenu);
-    return;
-  }
   usage_.reset(tv ? t : 0U);
-  soft_ = lvl == DeadManLevel::kSoftLock;
-  if (soft_) {
-    // Unlocked, but the vault stays closed until a check-in or the 24 words.
-    show_soft_lock();
-    return;
-  }
   build_index();
   if (docked_) {
     build_dock_menu();
@@ -1062,21 +1020,17 @@ void App::after_unlock(std::uint32_t now_ms) noexcept {
   build_home();
 }
 
-void App::show_soft_lock() noexcept {
-  menu_.clear();
-  menu_.add("DOCK REQ.", 0);
-  menu_.add("CHECK-IN", 1);
-  menu_.add("24 WORDS", 2);
-  menu_.add("LOCK", 3);
-  // A Key that never had a Dock (new, or just restored) may pair from here:
-  // pairing ends with a check-in, so it proves a Dock is present too.
-  if (d_.config.data().dock_paired == 0U) menu_.add("PAIR DOCK", 4);
-  menu_.cursor = 1;
-  go(View::kSoftLock);
+void App::finish_backup() noexcept {
+  // Security D6: remember when a Backup was last sent in full, for the
+  // home-screen reminder. The Key cannot see the Dock's "saved", so one full
+  // loop of frames counts.
+  std::uint64_t t = 0;
+  if (exporter_ != nullptr && backup_loops_ >= 1U && now_utc(t)) (void)d_.config.note_backup(t);
+  exporter_ = nullptr;
 }
 
 void App::lock_now() noexcept {
-  soft_ = false;
+  type_lock_ = false;
   flush_usage();
   checkin_.cancel();
   pairing_.cancel();
@@ -1139,7 +1093,6 @@ void App::build_index() noexcept {
 }
 
 void App::build_home() noexcept {
-  if (soft_) { show_soft_lock(); return; }
   menu_.clear();
   // Top 5: favourites first, then most used.
   bool taken[kMaxIndex] = {};
@@ -1227,6 +1180,30 @@ bool App::ensure_comms(std::uint32_t now_ms) noexcept {
   return true;
 }
 
+void App::start_reauth(Reauth r) noexcept {
+  reauth_ = r;
+  pin_.start(pin_len_setting(), long_press_setting());
+  go(View::kReauth);
+}
+
+void App::build_settings() noexcept {
+  menu_.clear();
+  menu_.add("NEW PIN", 0);
+  char out[ui::kCols + 1U];
+  const std::uint8_t o = d_.config.data().output;
+  if (o >= 4U) std::snprintf(out, sizeof(out), "OUT: USB"); else std::snprintf(out, sizeof(out), "OUT: BLE%u", static_cast<unsigned>(o + 1U));
+  menu_.add(out, 1);
+  menu_.add("PAIR HOST", 2);
+  menu_.add("WIPE ALL", 3);
+}
+
+void App::note_typed(std::uint32_t now_ms) noexcept {
+  // Security D1 (Roshan's rule): once something has been typed, the Key locks
+  // 30 s later whatever the user does; typing again restarts the 30 s.
+  type_lock_ = true;
+  type_lock_at_ = now_ms + kLockAfterTypeMs;
+}
+
 void App::type_entry(bool with_user, std::uint32_t now_ms) noexcept {
   EntryPlaintext e = cur_;
   e.entry_flags = static_cast<std::uint16_t>(with_user ? (e.entry_flags | kFlagTypeUsername)
@@ -1235,6 +1212,7 @@ void App::type_entry(bool with_user, std::uint32_t now_ms) noexcept {
   if (ensure_comms(now_ms)) st = d_.comms.type_entry(e, d_.username_presets, d_.preset_count);
   crypto::wipe(&e, sizeof(e));
   if (st == Status::kOk && cur_slot_ != 0xFFFFU) usage_.note_use(cur_slot_);
+  if (st == Status::kOk) note_typed(now_ms);
   if (st != Status::kOk) message("NOT TYPED", "", view_ == View::kNewPreview ? View::kNewPreview : View::kEntry);
 }
 
@@ -1290,7 +1268,7 @@ void App::on_dock(bool docked, std::uint32_t now_ms) noexcept {
     // Lifted: every IR session ends (the Hall switch also cut IR power).
     checkin_.cancel();
     pairing_.cancel();
-    exporter_ = nullptr;
+    finish_backup();
     const bool restoring = view_ == View::kRestoreRx;
     if (restoring) restore_.cancel();
     ir_rx(false);
@@ -1303,7 +1281,7 @@ void App::on_dock(bool docked, std::uint32_t now_ms) noexcept {
     }
     return;
   }
-  if (d_.session.unlocked() && !soft_) {
+  if (d_.session.unlocked()) {
     build_dock_menu();
     start_checkin(now_ms);  // automatic check-in on docking
   } else if (view_ == View::kSetupMenu) {
@@ -1314,7 +1292,6 @@ void App::on_dock(bool docked, std::uint32_t now_ms) noexcept {
 }
 
 void App::build_dock_menu() noexcept {
-  if (soft_) { show_soft_lock(); return; }
   menu_.clear();
   menu_.add("CHECK-IN", 0);
   menu_.add("BACKUP", 1);
@@ -1362,7 +1339,7 @@ void App::start_backup() noexcept {
 
 void App::start_pair(std::uint32_t now_ms) noexcept {
   ir_rx(true);
-  if (pairing_.begin(d_.trng, d_.config.key_id(), d_.config.dead_man().last_checkin_utc, now_ms) != Status::kOk) {
+  if (pairing_.begin(d_.trng, d_.config.key_id(), d_.config.last_checkin_utc(), now_ms) != Status::kOk) {
     ir_rx(false);
     message("RNG ERROR", "", View::kDock);
     return;
@@ -1411,14 +1388,14 @@ void App::restore_progress() noexcept {
 
 void App::after_restore(std::uint32_t now_ms) noexcept {
   // New vault key: the old sealed K_DOCK can't be opened, so the Key must
-  // pair again; the 24 words count as a fresh start for the dead-man timer.
+  // pair again. A Backup exists by definition, so the reminder restarts.
   DeviceConfigRecord& c = d_.config.data();
   c.dock_paired = 0U;
   std::uint64_t t = 0;
   const bool tv = now_utc(t);
   if (tv) {
     c.last_checkin_utc = t;
-    c.unlocks_since_checkin = 0;
+    c.last_backup_utc = t;
   }
   (void)d_.config.save();
   ir_rx(false);
@@ -1456,6 +1433,13 @@ void App::on_ir_frame(const IrFrame& f, std::uint32_t now_ms) noexcept {
 // ------------------------------------------------------------------ tick
 
 void App::tick(std::uint32_t now_ms) noexcept {
+  now_ms_ = now_ms;
+  if (pin_wait_ && !pin_waiting(now_ms)) {
+    pin_wait_ = false;
+    if (view_ == View::kLocked) draw();  // back to "N TRIES"
+  } else if (pin_wait_ && view_ == View::kLocked) {
+    draw();  // countdown
+  }
   // Comms off 60 s after the last inject (D11).
   if (comms_timer_ && static_cast<std::int32_t>(now_ms - comms_off_at_) >= 0) {
     if (d_.comms.powered()) d_.comms.power_down();
@@ -1470,10 +1454,6 @@ void App::tick(std::uint32_t now_ms) noexcept {
       if (s == CheckinState::kOk) {
         (void)record_checkin(d_.config, checkin_);
         (void)d_.rtc.set(checkin_.unix_time_s());  // UTC from the Dock (protocols.md §3.2)
-        if (soft_) {  // a good check-in lifts the Soft Lock
-          soft_ = false;
-          build_index();
-        }
         message("CHECK-IN", "OK", View::kDock);
       } else if (s == CheckinState::kWrongDock) {
         message("WRONG DOCK", "", View::kDock);
@@ -1495,10 +1475,6 @@ void App::tick(std::uint32_t now_ms) noexcept {
         const Status st = pairing_.commit(d_.session, d_.config, d_.trng);
         if (st == Status::kOk) (void)d_.rtc.set(dock_t);  // UTC from the Dock, as for a check-in
         ir_rx(false);
-        if (st == Status::kOk && soft_) {  // pairing included a check-in
-          soft_ = false;
-          build_index();
-        }
         if (st == Status::kOk) message("PAIRED", fp_, View::kDock);
         else message("NOT SAVED", st == Status::kLowBattery ? "LOW BATT" : "", View::kDock);
         pairing_.cancel();
@@ -1532,7 +1508,7 @@ void App::tick(std::uint32_t now_ms) noexcept {
         ir_rx(false);
         message("RESTORE", restore_.error() == Status::kLowBattery ? "LOW BATT" : "FAILED",
                 d_.session.unlocked() ? View::kHome : (d_.store.provisioned() ? View::kLocked : View::kSetupMenu));
-      } else if (s == RestoreReceiver::State::kKeyReady || s == RestoreReceiver::State::kNeedWords) {
+      } else if (s == RestoreReceiver::State::kNeedWords) {
         restore_.fingerprint(fp_);
         go(View::kRestoreCode);
       }
@@ -1553,7 +1529,18 @@ void App::tick(std::uint32_t now_ms) noexcept {
                     view_ == View::kCheckin;
   const std::uint32_t idle = now_ms - last_input_ms_;
   if (!busy && display_on_ && idle >= kDisplayOffMs) display_on_ = false;
-  if (!busy && d_.session.unlocked() && idle >= kAutoLockMs) lock_now();
+  if (!busy && d_.session.unlocked() && idle >= kAutoLockMs) { lock_now(); return; }
+  // Security D1: 30 s after typing, and a hard 10 min cap on any session.
+  // Neither is reset by button presses.
+  if (d_.session.unlocked() && type_lock_ && static_cast<std::int32_t>(now_ms - type_lock_at_) >= 0) {
+    lock_now();
+    display_on_ = false;
+    return;
+  }
+  if (!busy && d_.session.unlocked() && now_ms - unlocked_at_ >= kSessionCapMs) {
+    lock_now();
+    display_on_ = false;
+  }
 }
 
 }  // namespace knd::vault

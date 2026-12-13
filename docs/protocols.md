@@ -12,7 +12,7 @@ Base address: `0x0800_0000` – `0x0803_FFFF`.
 | :--- | :--- | ---: | ---: | :--- |
 | **Vault Firmware** | `0x0800_0000 – 0x0801_DFFF` | `0..59` | `120 KB` | Application code + read-only lookup tables (protected by `RDP L1/L2`) |
 | **PIN Strike Log** | `0x0801_E000 – 0x0801_EFFF` | `60..61` | `4 KB` | Append-only monotonic bit-clearing strike log written **before** PIN verification (2 pages rotated on reset) |
-| **Device Config & Pairing** | `0x0801_F000 – 0x0801_FFFF` | `62..63` | `4 KB` | A/B atomic Dock pairing key (`K_DOCK`), dead-man counters, keyboard layout, UI prefs |
+| **Device Config & Pairing** | `0x0801_F000 – 0x0801_FFFF` | `62..63` | `4 KB` | A/B atomic Dock pairing key (`K_DOCK`), last check-in and last Backup time, keyboard layout, UI prefs (dead-man counters removed 2026-12-13, security D6) |
 | **Vault Bank A** | `0x0802_0000 – 0x0802_FFFF` | `64..95` | `64 KB` | Vault Header (`2 KB`, Page 64) + up to `496` fixed `128 B` encrypted entries (`62 KB`, Pages 65..95) |
 | **Vault Bank B** | `0x0803_0000 – 0x0803_FFFF` | `96..127` | `64 KB` | Spare A/B mirror bank for atomic copy-on-write page updates + read-back verification before erasing active bank |
 
@@ -88,7 +88,7 @@ Written down from the draft both firmwares already use (`firmware/vault/include/
 | `0x10` | `IR_CHECKIN_REQ` | `0` | `0` | `key_nonce[16]` |
 | `0x11` | `IR_CHECKIN_RESP` | `0` | `0` | `u64 unix_time_s`, `mac[32]` (40 B); the Dock sends one per paired Key |
 | `0x20` | `IR_PAIR_OFFER` | `0` | `0` | `key_id[8]`, `k_dock[32]` (40 B), in the clear inside the cradle |
-| `0x21` | `IR_RESTORE_KEY` *(draft)* | `0xFFFE` | `0` | `backup_key[32]`, see §3.2 Restore |
+| `0x21` | `IR_RESTORE_WORDS` *(draft)* | `0xFFFE` | `0` | `u16 word_index[12]` LE (24 B): words 1–12 of the Backup Key, see §3.2 Restore (was `IR_RESTORE_KEY` with `backup_key[32]` until 2026-12-13) |
 
 Fingerprint `NNN-NNN` = first 20 bits of the SHA-256 (big-endian) mod `1,000,000`. `mac = HMAC-SHA256(K_DOCK, key_nonce || u64le unix_time_s)`; the Key rejects a time older than its last accepted check-in. `0x20`/`0x21` and the `SEQ` constants are in `protocols.hpp`.
 
@@ -99,18 +99,18 @@ Fingerprint `NNN-NNN` = first 20 bits of the SHA-256 (big-endian) mod `1,000,000
    - Key loops continuously: `IR_HELLO_BACKUP` (`total_bytes`, `total_chunks`, `sha256[32]`, `vault_gen`) followed by `IR_DATA_CHUNK` (`SEQ = 0..N-1`, `64 B` ciphertext each).
    - Dock collects all chunks, writes `vault_<gen>_<hash>.enc` to microSD, **reads the file back from microSD**, computes `SHA-256`, verifies exact match against `IR_HELLO_BACKUP`, and displays `SAVED NNN-NNN ✓` on Dock OLED. User compares both screens and lifts Key.
 
-2. **Restore (`Dock → Key`, 2-Way with `ACK`/`NACK`, Key enables `IR_RX_EN` explicitly in Restore menu):** *(24-word entry on the Dock decided 2026-12-10; `IR_RESTORE_KEY` frame is a draft)*
+2. **Restore (`Dock → Key`, 2-Way with `ACK`/`NACK`, Key enables `IR_RX_EN` explicitly in Restore menu):** *(split word entry decided 2026-12-13, security D4; `IR_RESTORE_WORDS` frame is a draft)*
    - User selects snapshot on Dock OLED and starts `Restore` on Key.
-   - **24 words, normally on the Dock:** the user types the 24-word Backup Key on the Dock with its joystick (letter wheel; a word is complete once its prefix is unique, at most 4 letters for BIP-39). The Dock checks the BIP-39 checksum and that the words open this snapshot's backup wrap before anything is sent, so a typo or the wrong snapshot is caught early. The Dock keeps the words and the 32 B Backup Key **in RAM only**: never on flash, microSD or USB, wiped as soon as the Key ACKs `IR_RESTORE_KEY` or the Restore is cancelled. The user can instead choose "enter on Key", and the Dock then sends no key frame.
+   - **Words split between Dock and Key (security D4, Roshan 2026-12-13):** by default the user types **words 1–12** on the Dock with its joystick (letter wheel; a word is complete once its prefix is unique) and **words 13–24** on the Key. The Dock never sees all 24 words, so a tampered Dock or an IR sniffer learns only half (the other half is still a 128-bit secret). The Dock cannot check the words (the checksum is in word 24); the Key checks all 24 and the backup wrap. The Dock keeps its 12 words **in RAM only**: never on flash, microSD or USB, wiped as soon as the Key ACKs `IR_RESTORE_WORDS` or the Restore is cancelled. The user can instead choose "all on Key", and the Dock then sends no word frame. Typing all 24 on the Dock is no longer offered.
    - Dock sends `IR_HELLO_RESTORE` (`total_bytes`, `total_chunks`, `sha256[32]`). Key replies `IR_ACK(0xFFFF)`. Both screens show `NNN-NNN`.
    - Dock streams `IR_DATA_CHUNK(seq)`; Key replies `IR_ACK(seq)` or `IR_NACK(seq)` (timeout retry `150 ms`). The Key stages the image in the non-live copies of its vault data pages; the live vault is not touched.
-   - If the words were entered on the Dock, it then sends `IR_RESTORE_KEY` (draft type `0x21`, `SEQ = 0xFFFE`, payload `backup_key[32]`, in the clear inside the cradle, like `PAIR_OFFER`); Key replies `IR_ACK(0xFFFE)`, same retry rule. If no key frame arrives within `2 s` of the last chunk, the Key asks for the 24 words on its own screen (letter wheel fallback).
+   - If words 1–12 were entered on the Dock, it then sends `IR_RESTORE_WORDS` (draft type `0x21`, `SEQ = 0xFFFE`, payload `u16 word_index[12]` LE, in the clear inside the cradle, like `PAIR_OFFER`); Key replies `IR_ACK(0xFFFE)` (or `IR_NACK` if an index is ≥ 2048), same retry rule. The Key then asks for words 13–24 only. If no word frame arrives within `2 s` of the last chunk, the Key asks for all 24 words on its own screen.
    - Key unwraps the vault key from the staged image with the Backup Key, re-reads the staged pages from flash and verifies the full-file MAC (§3.3), asks "Replace vault?", asks for a new PIN, then commits the restored vault and both key wraps in one header write and displays `RESTORED NNN-NNN ✓`. The Backup Key is wiped from Key RAM after the commit or on cancel.
 
-3. **Dead-Man Check-In & UTC Sync (`Key ↔ Dock`, Auto-Detected on Hall Dock Insertion):**
+3. **Check-In & UTC Sync (`Key ↔ Dock`, Auto-Detected on Hall Dock Insertion):**
    - Key sends `IR_CHECKIN_REQ` (`key_nonce[16]`).
    - Dock reads `RV-3028-C7` UTC timestamp `unix_time_s` (`u64`), computes `HMAC-SHA256(K_DOCK, key_nonce || unix_time_s)`, and replies `IR_CHECKIN_RESP` (`unix_time_s`, `mac[32]`).
-   - Key verifies `mac` in constant time, resets Dead-Man Timer (`30 days` / `100 unlocks`), updates `RV-3028-C7` & STM32 RTC UTC time, and displays `CHECK-IN OK`.
+   - Key verifies `mac` in constant time, records the check-in time (the dead-man timer was removed 2026-12-13, security D6), updates `RV-3028-C7` & STM32 RTC UTC time, and displays `CHECK-IN OK`.
 
 ### 3.3 `vault.enc` Backup Image (decided 2026-12-09)
 
@@ -122,6 +122,6 @@ A fixed-size snapshot of the live vault, streamed as-is from flash. Always `63,7
 | `192` | `31 × 2048 B` | Live data pages 1..31 in logical order (`496` sealed `128 B` slots; unused slots are `0xFF`). |
 | `63,680` | `32 B` | File MAC = `HMAC-SHA256(K_file, bytes [0, 63,680))`, `K_file = HMAC-SHA256(vault key, "KND-BACKUP-FILE-v1")`. |
 
-- The Dock treats the file as opaque ciphertext: it stores it, reads it back, and checks `SHA-256` against `IR_HELLO_BACKUP`. It never stores a key. The only time it handles one is the Restore above, when the user types the 24 words on the Dock: the Backup Key then lives in Dock RAM until the Key ACKs it.
-- Restore always uses the 24-word Backup Key (typed on the Dock or on the Key), onto the same Key or a different one. After writing the vault, the Key asks the user to set a PIN, which creates a new PIN wrap bound to that Key's own `ATECC608B`.
+- The Dock treats the file as opaque ciphertext: it stores it, reads it back, and checks `SHA-256` against `IR_HELLO_BACKUP`. It never stores a key. It never handles the Backup Key either: in a Restore it holds at most words 1–12 in RAM until the Key ACKs them (security D4).
+- Restore always uses the 24-word Backup Key (12 + 12 on Dock and Key, or all on the Key), onto the same Key or a different one. After writing the vault, the Key asks the user to set a PIN, which creates a new PIN wrap bound to that Key's own `ATECC608B`.
 - Reference implementation: `firmware/vault/src/backup_image.cpp`.

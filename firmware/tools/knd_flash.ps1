@@ -4,6 +4,10 @@
 #   knd_flash.ps1 key   bringup            # Key STM32 over SWD (J_SWD_V)
 #   knd_flash.ps1 key   app                # product Vault image (ATECC608B binder)
 #   knd_flash.ps1 key   app-dev            # board A only: software binder (unlocked ATECC)
+#   knd_flash.ps1 key   app-release        # real Keys: release image (security D3)
+#   knd_flash.ps1 key   lock -IUnderstandPermanent
+#                                          # real Keys, after app-release: RDP 2 + boot from flash.
+#                                          # PERMANENT: no SWD and no reflashing ever again.
 #   knd_flash.ps1 comms bringup            # nRF52840 over SWD (J_SWD_C); Comms must be powered
 #   knd_flash.ps1 comms app
 #   knd_flash.ps1 dock  bringup            # RP2040 over USB (BOOTSEL), Rev A
@@ -17,7 +21,8 @@
 
 param(
   [Parameter(Mandatory = $true, Position = 0)][ValidateSet('key', 'comms', 'dock')][string]$Board,
-  [Parameter(Position = 1)][ValidateSet('bringup', 'app', 'app-dev', 'recover')][string]$Image = 'bringup',
+  [Parameter(Position = 1)][ValidateSet('bringup', 'app', 'app-dev', 'app-release', 'lock', 'recover')][string]$Image = 'bringup',
+  [switch]$IUnderstandPermanent,
   [ValidateSet('cmsis-dap', 'stlink', 'jlink')][string]$Probe = 'cmsis-dap',
   [ValidateSet('reva', 'pico')][string]$Dock = 'reva',
   [switch]$Build,
@@ -44,6 +49,20 @@ if ($Probe -eq 'cmsis-dap' -or $Probe -eq 'jlink') { $speed = @('-c', 'transport
 
 switch ($Board) {
   'key' {
+    if ($Image -eq 'lock') {
+      # Security D3: RDP Level 2 + nSWBOOT0 = 0 + nBOOT0 = 1 (FLASH_OPTR offset
+      # 0x20, value 0x080000CC, mask 0x0C0000FF: knd/vault/release_check.hpp).
+      # This cannot be undone: SWD is gone and the chip can never be reflashed.
+      if (-not $IUnderstandPermanent) {
+        throw 'key lock is PERMANENT (RDP 2). Flash app-release first, check it works, then add -IUnderstandPermanent.'
+      }
+      $answer = Read-Host 'Type LOCK to set RDP Level 2 on this Key forever'
+      if ($answer -ne 'LOCK') { throw 'Not locked.' }
+      & openocd -f $iface @speed -f target/stm32l4x.cfg -c 'init' -c 'reset halt' `
+        -c 'stm32l4x option_write 0 0x20 0x080000CC 0x0C0000FF' -c 'stm32l4x option_load 0' -c 'exit'
+      Write-Host 'Locked. SWD no longer answers (expected). Power-cycle the Key: it must NOT show "NOT LOCKED".' -ForegroundColor Yellow
+      break
+    }
     $file = switch ($Image) {
       'bringup' { Need "$out/key/knd_key_bringup.elf" }
       'app' { Need "$out/key/knd_vault_fw.elf" }
@@ -51,7 +70,11 @@ switch ($Board) {
         Write-Warning 'DEV BINDER image: board A only, never a real vault (no offline PIN-guessing protection).'
         Need "$out/key/knd_vault_fw_devbinder.elf"
       }
-      default { throw 'key: use bringup, app or app-dev' }
+      'app-release' {
+        Write-Host 'Release image: shows NOT LOCKED until "knd_flash.ps1 key lock" sets RDP 2.' -ForegroundColor Yellow
+        Need "$out/key/knd_vault_fw_release.elf"
+      }
+      default { throw 'key: use bringup, app, app-dev, app-release or lock' }
     }
     Write-Host "Flashing Key (STM32L431) with $file via $Probe ..." -ForegroundColor Cyan
     # connect-under-reset: works even if the running firmware sleeps in STOP2.

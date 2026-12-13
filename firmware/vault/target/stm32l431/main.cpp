@@ -25,6 +25,7 @@
 #include "knd/vault/app.hpp"
 #include "knd/vault/board_rev_a.hpp"
 #include "knd/vault/ir_link.hpp"
+#include "knd/vault/release_check.hpp"
 #include "regs.hpp"
 #include "stm32l431_hal.hpp"
 #if defined(KND_RTT)
@@ -121,6 +122,29 @@ int main() {
   static drv::Ssd1306 oled(i2c);
   static stm32::KeyDisplay display(oled);
   const bool oled_ok = display.init();
+
+#if defined(KND_RELEASE)
+  // Security D3: never run the vault on a chip that is not locked down.
+  {
+    const std::uint32_t optr = *reinterpret_cast<const volatile std::uint32_t*>(0x40022020U);  // FLASH_OPTR
+    const vault::LockState ls = vault::check_option_bytes(optr);
+    if (ls != vault::LockState::kLocked) {
+      ui::Screen s;
+      s.set_title("NOT LOCKED");
+      s.add(ls == vault::LockState::kRdpLevel0   ? "RDP 0"
+            : ls == vault::LockState::kRdpLevel1 ? "RDP 1"
+                                                 : "BOOT PIN");
+      s.add("");
+      s.add("NO VAULT");
+      s.add("RUN KEY");
+      s.add("LOCK");
+      display.show(s, true);
+      for (;;) {
+        __asm volatile("wfi");
+      }
+    }
+  }
+#endif
 
   static drv::Atecc608 atecc(i2c);
 #if defined(KND_INSECURE_DEV_BINDER)

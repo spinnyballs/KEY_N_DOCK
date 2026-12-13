@@ -9,7 +9,7 @@
 # and Pico builds, app + bring-up), comms (app + bring-up; needs the nRF
 # Connect SDK v3.4.3 toolchain, see docs/firmware_toolchain.md).
 # Output (firmware/out/):
-#   key/knd_vault_fw.hex  key/knd_vault_fw_devbinder.hex  key/knd_key_bringup.hex
+#   key/knd_vault_fw.hex  key/knd_vault_fw_release.hex  key/knd_vault_fw_devbinder.hex  key/knd_key_bringup.hex
 #   dock-reva/knd_dock_fw.uf2  dock-reva/knd_dock_fw_dev.uf2  dock-reva/knd_dock_bringup.uf2
 #   dock-pico/knd_dock_fw.uf2  dock-pico/knd_dock_fw_dev.uf2  dock-pico/knd_dock_bringup.uf2
 #   (knd_dock_fw = production: no USB reset to BOOTSEL, no IR commands;
@@ -71,6 +71,16 @@ if ($Only -contains 'key') {
     Copy-Out "$fw/build-vault/vault/knd_vault_fw.elf" 'key' 'knd_vault_fw.elf'
     Copy-Out "$fw/build-vault/vault/knd_key_bringup.hex" 'key' 'knd_key_bringup.hex'
     Copy-Out "$fw/build-vault/vault/knd_key_bringup.elf" 'key' 'knd_key_bringup.elf'
+  }
+  # Security D3: the image for a Key that holds real passwords. No RTT, no dev
+  # binder; it shows NOT LOCKED and never opens a vault unless the chip is at
+  # RDP 2 with the BOOT0 pin ignored (knd_flash.ps1 key lock).
+  Step 'key: release app (real Keys)' {
+    Run cmake @('-S', $fw, '-B', "$fw/build-vault-release", '-G', 'Ninja', "-DCMAKE_TOOLCHAIN_FILE=$tc", '-DCMAKE_BUILD_TYPE=MinSizeRel',
+                '-DKND_RELEASE=ON', '-DKND_RTT=OFF', '-DKND_INSECURE_DEV_BINDER=OFF')
+    Run cmake @('--build', "$fw/build-vault-release", '--target', 'knd_vault_fw')
+    Copy-Out "$fw/build-vault-release/vault/knd_vault_fw.hex" 'key' 'knd_vault_fw_release.hex'
+    Copy-Out "$fw/build-vault-release/vault/knd_vault_fw.elf" 'key' 'knd_vault_fw_release.elf'
   }
   # Board A only: its ATECC608B is never locked (bring-up §4.4), so the app
   # needs the software stand-in. Never ship this image.

@@ -18,7 +18,7 @@ using View = kv::App::View;
 
 namespace {
 
-constexpr const char* kPin = "UuDdEUDE";
+constexpr const char* kPin = "UuDdEUDEUD";
 
 // Moves IR bytes both ways while the Key sits on the Dock, and runs both
 // clocks for `ms` in 10 ms steps. Stops early when `until` returns true.
@@ -73,8 +73,6 @@ std::string lower(const char* s) {
 std::vector<std::string> setup_key(sim::KeyRig& k) {
   std::vector<std::string> words;
   CHECK(k.pick("NEW VAULT"));
-  CHECK(k.pick("6 SYMBOLS"));
-  CHECK(k.pick("8 PRESSES"));
   k.presses(kPin);
   k.presses(kPin);
   CHECK(k.view() == View::kSetupWords);
@@ -126,6 +124,7 @@ std::vector<std::uint16_t> indices(const std::vector<std::string>& words) {
 // Letter wheel with a mirror, as in test_interop (Dock: Next / Confirm).
 void type_words_on_dock(dsim::Rig& dock, const std::vector<std::uint16_t>& idx) {
   knd::bip39::WordEntry mirror;
+  mirror.reset(idx.size());
   auto press = [&](kd::UiEvent e) {
     dock.app->on_ui(e, dock.now);
     if (e == kd::UiEvent::kNext) mirror.next();
@@ -168,7 +167,8 @@ void type_words_on_key(sim::KeyRig& k, const std::vector<std::string>& words) {
 }
 
 // Restores Key `b` from the Dock's newest backup. words_on_dock: the user
-// types the 24 words on the Dock (normal path) or on the Key (fallback).
+// types words 1-12 on the Dock and 13-24 on the Key (security D4, default),
+// or all 24 on the Key.
 void restore_to_blank(dsim::Rig& dock, const std::vector<std::string>& words, bool words_on_dock,
                       std::uint64_t seed) {
   sim::KeyRig b(seed);
@@ -188,7 +188,9 @@ void restore_to_blank(dsim::Rig& dock, const std::vector<std::string>& words, bo
   CHECK(dock.app->mode() == kd::DockApp::Mode::kWordsChoice);
   if (words_on_dock) {
     dock.app->on_ui(kd::UiEvent::kConfirm, dock.now);
-    type_words_on_dock(dock, indices(words));
+    CHECK(dock.disp.l1 == "WORD 1/12");
+    const auto all = indices(words);
+    type_words_on_dock(dock, std::vector<std::uint16_t>(all.begin(), all.begin() + 12));
   } else {
     dock.app->on_ui(kd::UiEvent::kCancel, dock.now);
   }
@@ -209,16 +211,21 @@ void restore_to_blank(dsim::Rig& dock, const std::vector<std::string>& words, bo
   if (words_on_dock) {
     // The Key's ACK of the key frame reaches the Dock, which wipes the words.
     CHECK(lb.run(3000, [&] { return dock.app->restore().state() == kd::RestoreSender::State::kDone; }));
-    CHECK(!dock.app->restore().holds_key());
+    CHECK(!dock.app->restore().holds_words());
   }
   b.press(Btn::kEnter);  // "same as Dock?" yes
-  if (!words_on_dock) {
-    CHECK(b.view() == View::kRestoreWords);
+  CHECK(b.view() == View::kRestoreWords);
+  if (words_on_dock) {
+    CHECK(b.shows("WORD 13/24"));  // the Dock's 12 are already in
+    if (snapped) b.snap("restore_words_13");
+    type_words_on_key(b, std::vector<std::string>(words.begin() + 12, words.end()));
+  } else {
+    CHECK(b.shows("WORD 1/24"));
     type_words_on_key(b, words);
   }
   CHECK(b.view() == View::kRestorePin);
-  b.presses("EEEEUUUU");
-  b.presses("EEEEUUUU");
+  b.presses("EEEEUUUUEU");
+  b.presses("EEEEUUUUEU");
   CHECK(b.shows("RESTORED"));
   b.snap("restored");
   b.press(Btn::kEnter);
@@ -230,7 +237,7 @@ void restore_to_blank(dsim::Rig& dock, const std::vector<std::string>& words, bo
   CHECK(!b.ir.rx);
   // The new PIN works after a reboot.
   b.boot();
-  b.presses("EEEEUUUU");
+  b.presses("EEEEUUUUEU");
   CHECK(b.view() == View::kHome);
 }
 
@@ -275,6 +282,8 @@ void full_cycle() {
 
   // Backup Export: 1-way, IR receiver off, loops until the Key is lifted.
   CHECK(k.pick("BACKUP"));
+  CHECK(k.view() == View::kReauth);  // security D1: PIN again before a Backup
+  k.presses(kPin);
   CHECK(k.view() == View::kBackup);
   CHECK(!k.ir.rx);
   CHECK(l.run(60000, [&] { return !dock.sd.files.empty() && dock.disp.l1.rfind("SAVED", 0) == 0; }));
@@ -282,6 +291,8 @@ void full_cycle() {
   CHECK(dock.disp.l1 == std::string("SAVED ") + k.scr().lines[1]);
   l.place(false);
   CHECK(k.view() == View::kHome);
+  CHECK_EQ(k.config.last_backup_utc(), k.rtc.utc);  // security D6 reminder restarts
+  CHECK(!k.shows("BACKUP!"));
 
   // Docking again later: automatic check-in.
   dock.rtc.t += 86400;
@@ -292,21 +303,19 @@ void full_cycle() {
   k.press(Btn::kEnter);
   l.place(false);
 
-  // Soft Lock after 31 days: docking + CHECK-IN from the Soft Lock menu lifts it.
+  // 31 days later (no dead-man switch, security D6): the PIN opens the vault,
+  // and docking checks in on its own.
   k.press(Btn::kEnterLong);
   k.rtc.utc += 31U * 86400U;
   dock.rtc.t = k.rtc.utc;
   k.presses(kPin);
-  CHECK(k.view() == View::kSoftLock);
-  CHECK(!k.shows("PAIR DOCK"));  // already paired: only check-in or the words
+  CHECK(k.view() == View::kHome);
+  CHECK(k.shows("BACKUP!"));  // the last Backup is now over 30 days old
   l.place(true);
-  CHECK(k.view() == View::kSoftLock);  // no automatic vault access
-  CHECK(k.pick("CHECK-IN"));
   CHECK(l.run(5000, [&] { return k.view() == View::kMessage; }));
   CHECK(k.shows("OK"));
   k.press(Btn::kEnter);
   CHECK(k.view() == View::kDock);
-  CHECK(!k.a().soft_locked());
   CHECK_EQ(k.a().index_size(), 1U);
   l.place(false);
 
@@ -316,24 +325,25 @@ void full_cycle() {
   CHECK_EQ(k.gpio.invariant2_violations, 0);
 }
 
-void new_key_pairs_from_soft_lock() {
-  // A Key set up without a clock is soft-locked at its first unlock; it can
-  // pair from the Soft Lock menu, which also lifts the lock.
+void new_key_without_clock_pairs() {
+  // A Key set up without a clock opens normally (no dead-man switch) and
+  // gets the time from its first Dock pairing.
   sim::KeyRig k(12);
   k.rtc.valid = false;
   dsim::Rig dock;
   (void)setup_key(k);
   k.press(Btn::kEnterLong);
   k.presses(kPin);
-  CHECK(k.view() == View::kSoftLock);
+  CHECK(k.view() == View::kHome);
   Link l{k, dock, {}, false};
   l.place(true);
+  CHECK(l.run(5000, [&] { return k.view() == View::kMessage || k.view() == View::kDock; }));
+  if (k.view() == View::kMessage) k.press(Btn::kEnter);
   CHECK(k.pick("PAIR DOCK"));
   CHECK(l.run(10000, [&] { return dock.app->mode() == kd::DockApp::Mode::kConfirmPair; }));
   dock.app->on_ui(kd::UiEvent::kConfirm, dock.now);
   CHECK(l.run(10000, [&] { return k.view() == View::kMessage; }));
   CHECK(k.shows("PAIRED"));
-  CHECK(!k.a().soft_locked());
   CHECK(k.rtc.valid);
   CHECK_EQ(k.rtc.utc, dock.rtc.t);
 }
@@ -342,6 +352,6 @@ void new_key_pairs_from_soft_lock() {
 
 int main() {
   full_cycle();
-  new_key_pairs_from_soft_lock();
+  new_key_without_clock_pairs();
   return check::finish("test_key_app");
 }

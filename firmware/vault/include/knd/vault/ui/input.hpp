@@ -43,12 +43,12 @@ class ButtonDecoder {
 };
 
 // ------------------------------------------------------------------ PIN
-// D2: the PIN is a blind sequence of presses. Symbols: Up, Down, Enter and,
-// unless disabled, Up/Down/Enter long = 6 symbols. Length is fixed when the
-// PIN is set (8..10), so entry submits itself at the last press. Back (Up+
-// Down) clears what was typed without costing a try.
-inline constexpr std::size_t kPinMinLen = 8U;
-inline constexpr std::size_t kPinMinLenShortOnly = 10U;  // only 3 symbols: need more presses
+// D2: the PIN is a blind sequence of presses. Symbols: Up, Down, Enter and
+// Up/Down/Enter long = 6 symbols. Security D2 (Roshan, 2026-12-13): every new
+// PIN is 10 presses with long press on (6^10 = 60 M PINs); the 3-symbol and
+// 8-press options are gone. Entry submits itself at the last press. Back
+// (Up+Down) clears what was typed without costing a try.
+inline constexpr std::size_t kPinMinLen = 10U;
 inline constexpr std::size_t kPinMaxLen = 10U;
 
 class PinEntry {

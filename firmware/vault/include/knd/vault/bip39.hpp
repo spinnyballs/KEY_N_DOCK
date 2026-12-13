@@ -46,7 +46,14 @@ class WordEntry {
   static constexpr std::size_t kListMax = 4U;
   enum class Mode : std::uint8_t { kLetters, kList, kDone };
 
-  void reset() noexcept;
+  // `target`: words to enter before kDone (24, or 12 for the Dock's half of
+  // a split Restore, security D4).
+  void reset(std::size_t target = kWords) noexcept;
+  // Split Restore (security D4): the first `n` words came from the Dock; the
+  // user types the rest here. back() never removes preloaded words.
+  void preload(const std::uint16_t* first, std::size_t n) noexcept;
+  std::size_t target() const noexcept { return target_; }
+  std::size_t preloaded() const noexcept { return floor_; }
   void next() noexcept;
   void prev() noexcept;
   void select() noexcept;
@@ -73,6 +80,8 @@ class WordEntry {
   void step_letter(int dir) noexcept;
   std::uint16_t idx_[kWords] = {};
   std::size_t n_words_ = 0;
+  std::size_t target_ = kWords;
+  std::size_t floor_ = 0;
   char typed_[kMaxWordLen + 1U] = {};
   std::size_t n_typed_ = 0;
   char letter_ = 'a';

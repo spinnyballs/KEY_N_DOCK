@@ -133,7 +133,6 @@ struct KeyRig {
   knd::vault::CommsLink comms{gpio, uart, clock,
                               {knd::board::kVaultTx, knd::board::kCommsEn, knd::board::kUsbEn, knd::board::kAfUsart1}};
   const char* presets[2] = {"me@example.com", "work@example.com"};
-  knd::vault::DeadManPolicy policy{};
   std::optional<knd::vault::App> app;
   std::uint32_t now = 1000;
   static int& shots() { static int n = 0; return n; }
@@ -152,7 +151,7 @@ struct KeyRig {
     session.lock();
     (void)session.begin();
     config.load();
-    app.emplace(knd::vault::AppDeps{session, store, config, flash, trng, rtc, ir, comms, presets, 2, policy});
+    app.emplace(knd::vault::AppDeps{session, store, config, flash, trng, rtc, ir, comms, presets, 2});
     app->begin(now);
   }
   knd::vault::App& a() { return *app; }
