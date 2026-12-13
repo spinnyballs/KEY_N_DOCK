@@ -275,6 +275,8 @@ void full_cycle() {
 
   // Backup Export: 1-way, IR receiver off, loops until the Key is lifted.
   CHECK(k.pick("BACKUP"));
+  CHECK(k.view() == View::kReauth);  // security D1: PIN again before a Backup
+  k.presses(kPin);
   CHECK(k.view() == View::kBackup);
   CHECK(!k.ir.rx);
   CHECK(l.run(60000, [&] { return !dock.sd.files.empty() && dock.disp.l1.rfind("SAVED", 0) == 0; }));

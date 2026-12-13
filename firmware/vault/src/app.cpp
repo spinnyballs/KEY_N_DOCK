@@ -160,19 +160,23 @@ void App::draw() noexcept {
     case View::kNewPin:
     case View::kNewPinConfirm:
     case View::kRestorePin:
-    case View::kRestorePinConfirm: {
+    case View::kRestorePinConfirm:
+    case View::kReauth: {
       scr_.clear();
       const bool again = view_ == View::kSetupPinConfirm || view_ == View::kNewPinConfirm ||
                          view_ == View::kRestorePinConfirm;
-      scr_.set_title(view_ == View::kLocked ? "LOCKED" : (again ? "PIN AGAIN" : "NEW PIN"));
+      scr_.set_title(view_ == View::kLocked ? "LOCKED"
+                     : view_ == View::kReauth ? "ENTER PIN"
+                                              : (again ? "PIN AGAIN" : "NEW PIN"));
       char dots[ui::kCols + 1U] = {};
       for (std::size_t i = 0; i < pin_.length() && i < ui::kCols; ++i) dots[i] = i < pin_.typed() ? '*' : '_';
       scr_.add("");
       scr_.add(dots);
       scr_.add("");
-      if (view_ == View::kLocked) {
+      if (view_ == View::kLocked || view_ == View::kReauth) {
         scr_.addf("%u TRIES", static_cast<unsigned>(d_.session.attempts_left()));
-        if (docked_) scr_.add("U+D: MENU");
+        if (view_ == View::kReauth) scr_.add("B: CANCEL");
+        else if (docked_) scr_.add("U+D: MENU");
       } else {
         scr_.add(view_hint(pin_.long_press()));
         scr_.add("U+D: CLEAR");
@@ -353,7 +357,7 @@ void App::on_button(Btn b, std::uint32_t now_ms) noexcept {
   // where long press is a PIN symbol or a text action).
   const bool pin_view = view_ == View::kLocked || view_ == View::kSetupPin || view_ == View::kSetupPinConfirm ||
                         view_ == View::kNewPin || view_ == View::kNewPinConfirm || view_ == View::kRestorePin ||
-                        view_ == View::kRestorePinConfirm;
+                        view_ == View::kRestorePinConfirm || view_ == View::kReauth;
   if (b == Btn::kEnterLong && !pin_view && d_.session.unlocked()) {
     lock_now();
     return;
@@ -558,6 +562,29 @@ void App::handle(Btn b, std::uint32_t now_ms) noexcept {
       return;
 
     // ---------------------------------------------------------- locked
+    case View::kReauth: {
+      if (b == Btn::kBack && pin_.typed() == 0U) {
+        pin_.clear();
+        if (reauth_ == Reauth::kBackup) build_dock_menu(); else build_home();
+        return;
+      }
+      if (!pin_.press(b)) { draw(); return; }
+      // A full unlock again: the strike is written first and counts like any
+      // other try. The vault key is re-derived; the RAM index is kept.
+      const Status st = d_.session.unlock(pin_.buffer(), pin_.length());
+      pin_.clear();
+      if (st == Status::kOk) {
+        if (reauth_ == Reauth::kBackup) start_backup();
+        else { build_settings(); go(View::kSettings); }
+      } else if (st == Status::kWiped) {
+        full_wipe();
+        message("WIPED", "TOO MANY", View::kSetupMenu);
+      } else {
+        lock_now();  // a wrong PIN here locks the Key
+        message(st == Status::kWrongPin ? "WRONG PIN" : "PIN ERROR", "LOCKED", View::kLocked);
+      }
+      return;
+    }
     case View::kLocked: {
       if (b == Btn::kBack && pin_.typed() == 0U) {
         menu_.clear();
@@ -687,18 +714,7 @@ void App::handle(Btn b, std::uint32_t now_ms) noexcept {
           break;
         }
         case 0xF003U: build_dock_menu(); break;
-        case 0xF004U: {
-          menu_.clear();
-          menu_.add("NEW PIN", 0);
-          char out[ui::kCols + 1U];
-          const std::uint8_t o = d_.config.data().output;
-          if (o >= 4U) std::snprintf(out, sizeof(out), "OUT: USB"); else std::snprintf(out, sizeof(out), "OUT: BLE%u", static_cast<unsigned>(o + 1U));
-          menu_.add(out, 1);
-          menu_.add("PAIR HOST", 2);
-          menu_.add("WIPE ALL", 3);
-          go(View::kSettings);
-          break;
-        }
+        case 0xF004U: start_reauth(Reauth::kSettings); break;
         case 0xF005U: lock_now(); break;
         default: open_entry(menu_.sel()); break;
       }
@@ -748,6 +764,7 @@ void App::handle(Btn b, std::uint32_t now_ms) noexcept {
         if (ok && ensure_comms(now_ms)) {
           (void)d_.comms.type_keys(keys, kTotpDigits);
           usage_.note_use(cur_slot_);
+          note_typed(now_ms);
         }
         crypto::wipe(code, sizeof(code));
         crypto::wipe(keys, sizeof(keys));
@@ -889,7 +906,7 @@ void App::handle(Btn b, std::uint32_t now_ms) noexcept {
       if (b != Btn::kEnter) return;
       switch (menu_.sel()) {
         case 0: start_checkin(now_ms); break;
-        case 1: start_backup(); break;
+        case 1: start_reauth(Reauth::kBackup); break;
         case 2: start_restore(now_ms); break;
         case 3: start_pair(now_ms); break;
         default: break;
@@ -963,13 +980,7 @@ void App::handle(Btn b, std::uint32_t now_ms) noexcept {
           menu_.add("REGEN", 2);
           menu_.add("SAVE", 3);
         }
-        if (confirm_back_ == View::kSettings) {
-          menu_.clear();
-          menu_.add("NEW PIN", 0);
-          menu_.add("OUTPUT", 1);
-          menu_.add("PAIR HOST", 2);
-          menu_.add("WIPE ALL", 3);
-        }
+        if (confirm_back_ == View::kSettings) build_settings();
         go(confirm_back_);
         return;
       }
@@ -979,14 +990,7 @@ void App::handle(Btn b, std::uint32_t now_ms) noexcept {
       if (b == Btn::kEnter || b == Btn::kBack) {
         switch (msg_next_) {
           case View::kHome: build_home(); break;
-          case View::kSettings:
-            menu_.clear();
-            menu_.add("NEW PIN", 0);
-            menu_.add("OUTPUT", 1);
-            menu_.add("PAIR HOST", 2);
-            menu_.add("WIPE ALL", 3);
-            go(View::kSettings);
-            break;
+          case View::kSettings: build_settings(); go(View::kSettings); break;
           case View::kSetupMenu: start_setup(); break;
           case View::kLocked: start_pin_entry(View::kLocked, pin_len_setting(), long_press_setting()); break;
           case View::kEntry: build_entry_menu(); go(View::kEntry); break;
@@ -1036,7 +1040,8 @@ void App::do_act(Act a, std::uint32_t now_ms) noexcept {
 // ------------------------------------------------------------------ unlock / lock
 
 void App::after_unlock(std::uint32_t now_ms) noexcept {
-  (void)now_ms;
+  unlocked_at_ = now_ms;
+  type_lock_ = false;
   std::uint64_t t = 0;
   const bool tv = now_utc(t);
   (void)d_.config.note_unlock();
@@ -1077,6 +1082,7 @@ void App::show_soft_lock() noexcept {
 
 void App::lock_now() noexcept {
   soft_ = false;
+  type_lock_ = false;
   flush_usage();
   checkin_.cancel();
   pairing_.cancel();
@@ -1227,6 +1233,30 @@ bool App::ensure_comms(std::uint32_t now_ms) noexcept {
   return true;
 }
 
+void App::start_reauth(Reauth r) noexcept {
+  reauth_ = r;
+  pin_.start(pin_len_setting(), long_press_setting());
+  go(View::kReauth);
+}
+
+void App::build_settings() noexcept {
+  menu_.clear();
+  menu_.add("NEW PIN", 0);
+  char out[ui::kCols + 1U];
+  const std::uint8_t o = d_.config.data().output;
+  if (o >= 4U) std::snprintf(out, sizeof(out), "OUT: USB"); else std::snprintf(out, sizeof(out), "OUT: BLE%u", static_cast<unsigned>(o + 1U));
+  menu_.add(out, 1);
+  menu_.add("PAIR HOST", 2);
+  menu_.add("WIPE ALL", 3);
+}
+
+void App::note_typed(std::uint32_t now_ms) noexcept {
+  // Security D1 (Roshan's rule): once something has been typed, the Key locks
+  // 30 s later whatever the user does; typing again restarts the 30 s.
+  type_lock_ = true;
+  type_lock_at_ = now_ms + kLockAfterTypeMs;
+}
+
 void App::type_entry(bool with_user, std::uint32_t now_ms) noexcept {
   EntryPlaintext e = cur_;
   e.entry_flags = static_cast<std::uint16_t>(with_user ? (e.entry_flags | kFlagTypeUsername)
@@ -1235,6 +1265,7 @@ void App::type_entry(bool with_user, std::uint32_t now_ms) noexcept {
   if (ensure_comms(now_ms)) st = d_.comms.type_entry(e, d_.username_presets, d_.preset_count);
   crypto::wipe(&e, sizeof(e));
   if (st == Status::kOk && cur_slot_ != 0xFFFFU) usage_.note_use(cur_slot_);
+  if (st == Status::kOk) note_typed(now_ms);
   if (st != Status::kOk) message("NOT TYPED", "", view_ == View::kNewPreview ? View::kNewPreview : View::kEntry);
 }
 
@@ -1553,7 +1584,18 @@ void App::tick(std::uint32_t now_ms) noexcept {
                     view_ == View::kCheckin;
   const std::uint32_t idle = now_ms - last_input_ms_;
   if (!busy && display_on_ && idle >= kDisplayOffMs) display_on_ = false;
-  if (!busy && d_.session.unlocked() && idle >= kAutoLockMs) lock_now();
+  if (!busy && d_.session.unlocked() && idle >= kAutoLockMs) { lock_now(); return; }
+  // Security D1: 30 s after typing, and a hard 10 min cap on any session.
+  // Neither is reset by button presses.
+  if (d_.session.unlocked() && type_lock_ && static_cast<std::int32_t>(now_ms - type_lock_at_) >= 0) {
+    lock_now();
+    display_on_ = false;
+    return;
+  }
+  if (!busy && d_.session.unlocked() && now_ms - unlocked_at_ >= kSessionCapMs) {
+    lock_now();
+    display_on_ = false;
+  }
 }
 
 }  // namespace knd::vault

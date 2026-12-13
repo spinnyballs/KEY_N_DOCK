@@ -329,15 +329,27 @@ void app_setup_and_entries() {
   CHECK(k.uart.bytes.size() > before + 16U);
   CHECK_EQ(k.gpio.invariant2_violations, 0);
   CHECK_EQ(k.uart.bytes_without_af, 0);
-  k.advance(59000, 1000);
+  // Security D1: the Key locks 30 s after typing, whatever is pressed meanwhile;
+  // locking also powers Comms off and wipes the RAM index.
+  k.advance(20000, 1000);
+  k.press(Btn::kDown);
+  k.press(Btn::kUp);  // presses do not extend the 30 s
+  k.advance(8000, 1000);
+  CHECK(k.session.unlocked());
   CHECK(k.comms.powered());
   k.advance(2000, 1000);
+  CHECK(!k.session.unlocked());
+  CHECK(k.view() == View::kLocked);
   CHECK(!k.comms.powered());
-  CHECK_EQ(k.gpio.invariant2_violations, 0);
-  // Display went off at 30 s; the next press only wakes it.
   CHECK(!k.a().display_on());
+  CHECK_EQ(k.a().index_size(), 0U);
+  CHECK_EQ(k.gpio.invariant2_violations, 0);
+  // The next press only wakes the display.
   k.press(Btn::kDown);
   CHECK(k.a().display_on());
+  CHECK(k.view() == View::kLocked);
+  unlock(k);
+  CHECK(k.pick("GITHUB"));
   CHECK(k.view() == View::kEntry);
 
   // Favourite: moves to the top of home.
@@ -457,10 +469,46 @@ void app_wrong_pins_wipe() {
   CHECK_EQ(k.gpio.invariant2_violations, 0);
 }
 
+// Security D1: an unlocked session never lasts more than 10 minutes, even
+// with a button pressed every minute.
+void app_session_cap() {
+  sim::KeyRig k(6);
+  (void)setup_key(k);
+  CHECK(k.view() == View::kHome);
+  for (int i = 0; i < 9; ++i) {
+    k.advance(60000, 1000);
+    k.press(Btn::kDown);
+    k.press(Btn::kUp);
+  }
+  CHECK(k.session.unlocked());
+  k.advance(61000, 1000);
+  CHECK(!k.session.unlocked());
+  CHECK(k.view() == View::kLocked);
+  CHECK_EQ(k.a().index_size(), 0U);
+}
+
 void app_change_pin_and_settings() {
   sim::KeyRig k(4);
   (void)setup_key(k);
+  // Security D1: Settings asks for the PIN again. Back cancels.
   CHECK(k.pick("SETTINGS"));
+  CHECK(k.view() == View::kReauth);
+  k.snap("reauth");
+  k.press(Btn::kBack);
+  CHECK(k.view() == View::kHome);
+  CHECK(k.session.unlocked());
+  // A wrong PIN here locks the Key and counts as a strike.
+  CHECK(k.pick("SETTINGS"));
+  k.presses("DDDDDDDD");
+  CHECK(k.shows("WRONG PIN"));
+  CHECK(!k.session.unlocked());
+  CHECK_EQ(k.session.attempts_left(), kMaxPinAttempts - 1U);
+  k.press(Btn::kEnter);
+  unlock(k);
+  CHECK_EQ(k.session.attempts_left(), kMaxPinAttempts);
+  CHECK(k.pick("SETTINGS"));
+  k.presses(kPin);
+  CHECK(k.view() == View::kSettings);
   k.snap("settings");
   // Output cycles BLE1..4, USB.
   CHECK(k.pick("OUT: BLE1"));
@@ -493,6 +541,7 @@ void app_change_pin_and_settings() {
 
   // BLE host pairing shows a 6-digit passkey.
   CHECK(k.pick("SETTINGS"));
+  k.presses("UDEUDEUDEU");
   CHECK(k.pick("PAIR HOST"));
   CHECK(k.view() == View::kBlePair);
   k.snap("ble_pair");
@@ -507,6 +556,7 @@ void app_change_pin_and_settings() {
   k.press(Btn::kUp);                  // wakes the display only
   k.presses("UDEUDEUDEU");
   CHECK(k.pick("SETTINGS"));
+  k.presses("UDEUDEUDEU");
   CHECK(k.pick("WIPE ALL"));
   CHECK(k.pick("YES"));
   CHECK(k.shows("WIPED"));
@@ -601,6 +651,7 @@ int main() {
   app_setup_and_entries();
   app_usage_weekly();
   app_wrong_pins_wipe();
+  app_session_cap();
   app_change_pin_and_settings();
   app_soft_lock_words();
   app_words_from_lock_menu();

@@ -133,7 +133,7 @@ Needs the laptop (the cloud container has no `arm-none-eabi-gcc`, Zephyr or nRF 
 | D8 | Freeze the IR message layout now? | **Decided, done:** V0 written into protocols.md §3.1a; change only if IR calibration on Rev A shows a problem. |
 | D9 | Buy an nRF52840 dongle/DK to start BLE work early? | **Decided: no.** Comms hardware work waits for the Rev A boards (expected early January 2027). The portable Comms core (A6) can still be done on the PC. |
 | D10 | Keyboard layouts | **Decided (Roshan, 2026-12-10):** US only for now; other layouts are one table each if needed later. |
-| D11 | Timers | **Decided:** display off after 30 s, auto-lock after 2 min idle, Comms off 60 s after the last inject, long-press Select (Enter) = instant lock. Note: with long press as PIN symbols (D2), instant lock only applies while unlocked. |
+| D11 | Timers | **Decided:** display off after 30 s, auto-lock after 2 min idle, Comms off 60 s after the last inject, long-press Select (Enter) = instant lock. Note: with long press as PIN symbols (D2), instant lock only applies while unlocked. **Added 2026-12-13 (security D1, Roshan):** the Key locks 30 s after a password or 2FA code is typed (button presses do not extend it); an unlocked session is capped at 10 min; the PIN is asked again before Settings (new PIN, output, host pairing, wipe) and before a Backup, and a wrong PIN there locks the Key and counts as a strike. |
 
 No decision needed (just do it): handoff storage details (#8 item 2, as implemented), ECC NMI handling (Phase C), pairing details in A2.
 

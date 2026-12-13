@@ -12,6 +12,10 @@
 //   D6 the 24 words lift a Soft Lock and restart the dead-man timer
 //   D11 display off 30 s, auto-lock 2 min, Comms off 60 s after the last
 //      inject, long-press Enter in menus locks at once
+//   Security D1 (2026-12-13, security_report.md F1): the PIN is asked again
+//      before Settings (new PIN, output, host pairing, wipe) and before a
+//      Backup; the Key locks 30 s after a password or code is typed; an
+//      unlocked session never lasts more than 10 min
 
 #include <cstddef>
 #include <cstdint>
@@ -48,6 +52,8 @@ class App {
   static constexpr std::uint32_t kDisplayOffMs = 30000U;   // D11
   static constexpr std::uint32_t kAutoLockMs = 120000U;    // D11
   static constexpr std::uint32_t kCommsOffMs = 60000U;     // D11
+  static constexpr std::uint32_t kLockAfterTypeMs = 30000U;   // security D1 (Roshan)
+  static constexpr std::uint32_t kSessionCapMs = 600000U;     // security D1
   static constexpr std::size_t kMaxIndex = 496U;
   static constexpr std::size_t kTopN = 5U;
 
@@ -60,6 +66,7 @@ class App {
     kDock, kCheckin, kBackup, kPair,
     kRestoreRx, kRestoreCode, kRestoreWords, kRestoreReplace, kRestorePin, kRestorePinConfirm,
     kConfirm, kMessage,
+    kReauth,  // PIN asked again before a sensitive action (security D1)
   };
 
   explicit App(const AppDeps& d) noexcept;
@@ -100,6 +107,7 @@ class App {
     std::uint16_t sel() const noexcept { return value[cursor]; }
   };
   enum class Act : std::uint8_t { kNone, kDeleteEntry, kInjectAgain, kWipeAll, kReplaceVault };
+  enum class Reauth : std::uint8_t { kSettings, kBackup };
 
   // views
   void go(View v) noexcept;
@@ -114,6 +122,9 @@ class App {
   void start_pin_entry(View v, std::size_t len, bool long_press) noexcept;
   void after_unlock(std::uint32_t now_ms) noexcept;
   void lock_now() noexcept;
+  void start_reauth(Reauth r) noexcept;
+  void build_settings() noexcept;
+  void note_typed(std::uint32_t now_ms) noexcept;
   void show_soft_lock() noexcept;
   void full_wipe() noexcept;
   void build_index() noexcept;
@@ -156,6 +167,10 @@ class App {
   std::uint32_t last_input_ms_ = 0;
   std::uint32_t comms_off_at_ = 0;
   bool comms_timer_ = false;
+  std::uint32_t unlocked_at_ = 0;    // start of this unlocked session (cap)
+  std::uint32_t type_lock_at_ = 0;   // lock this long after the last typing
+  bool type_lock_ = false;
+  Reauth reauth_ = Reauth::kSettings;
 
   // vault index (RAM, wiped on lock)
   IndexItem index_[kMaxIndex] = {};
