@@ -41,7 +41,8 @@ void RestoreReceiver::fail(Status s) noexcept {
 
 void RestoreReceiver::wipe_secrets() noexcept {
   crypto::wipe(page_buf_, sizeof(page_buf_));
-  crypto::wipe(dock_key_, sizeof(dock_key_));
+  crypto::wipe(dock_words_, sizeof(dock_words_));
+  has_dock_words_ = false;
   crypto::wipe(mvk_, sizeof(mvk_));
   crypto::wipe(&header_, sizeof(header_));
   crypto::wipe(mac_, sizeof(mac_));
@@ -49,7 +50,7 @@ void RestoreReceiver::wipe_secrets() noexcept {
 
 void RestoreReceiver::cancel() noexcept {
   const bool staged = state_ == State::kReceiving || state_ == State::kReceived ||
-                      state_ == State::kKeyReady || state_ == State::kNeedWords ||
+                      state_ == State::kNeedWords ||
                       state_ == State::kVerified;
   wipe_secrets();
   if (staged) store_.discard_staging();
@@ -142,16 +143,28 @@ std::size_t RestoreReceiver::on_frame(const IrFrame& f, std::uint32_t now_ms, st
     return reply(IrFrameType::kAck, f.seq, out, cap);
   }
 
-  if (f.type == IrFrameType::kRestoreKey && f.seq == knd::proto::kIrSeqRestoreKey &&
-      f.len == kBackupKeyBytes) {
-    if (state_ == State::kReceived || state_ == State::kNeedWords) {
-      std::memcpy(dock_key_, f.payload, kBackupKeyBytes);
-      state_ = State::kKeyReady;
-    } else if (state_ != State::kKeyReady && state_ != State::kVerified) {
-      return 0;  // the key only comes after the whole image
+  if (f.type == IrFrameType::kRestoreWords && f.seq == knd::proto::kIrSeqRestoreWords &&
+      f.len == knd::proto::kIrRestoreWordsBytes) {
+    if (state_ == State::kReceived || (state_ == State::kNeedWords && !has_dock_words_)) {
+      std::uint16_t w[knd::proto::kIrRestoreHalfWords];
+      bool ok = true;
+      for (std::size_t i = 0; i < knd::proto::kIrRestoreHalfWords; ++i) {
+        w[i] = static_cast<std::uint16_t>(f.payload[2U * i] | (f.payload[2U * i + 1U] << 8));
+        ok = ok && w[i] < 2048U;
+      }
+      if (!ok) {
+        crypto::wipe(w, sizeof(w));
+        return reply(IrFrameType::kNack, knd::proto::kIrSeqRestoreWords, out, cap);
+      }
+      std::memcpy(dock_words_, w, sizeof(w));
+      crypto::wipe(w, sizeof(w));
+      has_dock_words_ = true;
+      state_ = State::kNeedWords;
+    } else if (state_ != State::kNeedWords && state_ != State::kVerified) {
+      return 0;  // the words only come after the whole image
     }
     last_ms_ = now_ms;
-    return reply(IrFrameType::kAck, knd::proto::kIrSeqRestoreKey, out, cap);
+    return reply(IrFrameType::kAck, knd::proto::kIrSeqRestoreWords, out, cap);
   }
   return 0;
 }
@@ -175,9 +188,8 @@ RestoreReceiver::State RestoreReceiver::poll(std::uint32_t now_ms) noexcept {
 }
 
 Status RestoreReceiver::verify(const std::uint8_t* backup_key) noexcept {
-  if (state_ != State::kKeyReady && state_ != State::kNeedWords) return Status::kInvalidArgument;
-  const std::uint8_t* key = backup_key != nullptr ? backup_key : dock_key_;
-  if (backup_key == nullptr && state_ != State::kKeyReady) return Status::kInvalidArgument;
+  if (state_ != State::kNeedWords || backup_key == nullptr) return Status::kInvalidArgument;
+  const std::uint8_t* key = backup_key;
 
   // Same header checks as verify_image() (backup_image.cpp).
   const auto* hb = reinterpret_cast<const std::uint8_t*>(&header_);
@@ -185,10 +197,6 @@ Status RestoreReceiver::verify(const std::uint8_t* backup_key) noexcept {
       header_.record_bytes != sizeof(HeaderRecord) || header_.crc32 != crc32(hb, sizeof(HeaderRecord) - 4U) ||
       !VaultSession::unwrap_backup(header_.keys, key, mvk_)) {
     crypto::wipe(mvk_, sizeof(mvk_));
-    if (backup_key == nullptr) {
-      crypto::wipe(dock_key_, sizeof(dock_key_));
-      state_ = State::kNeedWords;  // the Dock's words were wrong: let the user type them here
-    }
     return Status::kAuthFailed;
   }
   std::uint8_t k_file[32];
@@ -211,7 +219,8 @@ Status RestoreReceiver::verify(const std::uint8_t* backup_key) noexcept {
   m.final(mac);
   const bool ok = crypto::ct_equal(mac, mac_, sizeof(mac));
   crypto::wipe(mac, sizeof(mac));
-  crypto::wipe(dock_key_, sizeof(dock_key_));
+  crypto::wipe(dock_words_, sizeof(dock_words_));
+  has_dock_words_ = false;
   if (!ok) {
     // The words opened the header, so the file itself is damaged.
     fail(Status::kAuthFailed);

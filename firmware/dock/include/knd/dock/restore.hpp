@@ -17,7 +17,7 @@ namespace knd::dock {
 
 class RestoreSender {
  public:
-  enum class State : std::uint8_t { kIdle, kAwaitHelloAck, kSending, kSendingKey, kDone, kFailed };
+  enum class State : std::uint8_t { kIdle, kAwaitHelloAck, kSending, kSendingWords, kDone, kFailed };
 
   // Defaults (protocols.md §3.2 / assumptions). The live values come from
   // knd::ir::tuning() and can be changed on the bench without a rebuild.
@@ -28,18 +28,19 @@ class RestoreSender {
   RestoreSender(hal::IFileStore& fs, const IIrLayout& layout, hal::IIrTx& tx) noexcept
       : fs_(fs), layout_(layout), tx_(tx) {}
 
-  ~RestoreSender() { knd::crypto::wipe(key_, sizeof(key_)); }
+  ~RestoreSender() { knd::crypto::wipe(words_, sizeof(words_)); }
 
   // `sha` must come from SnapshotStore::check() of the same file.
-  // `backup_key`: the 24 words typed on the Dock, sent as IR_RESTORE_KEY after
-  // the last chunk (nullptr = the user types them on the Key). Held in RAM
-  // only and wiped once the Key ACKs it, on cancel and on failure.
+  // `first_words`: the first 12 of the 24 words, typed on the Dock, sent as
+  // IR_RESTORE_WORDS after the last chunk (nullptr = all 24 on the Key).
+  // Security D4: the Dock never handles all 24 words. Held in RAM only and
+  // wiped once the Key ACKs them, on cancel and on failure.
   bool start(const char* name, const std::uint8_t sha[32], std::uint32_t now_ms,
-             const std::uint8_t* backup_key = nullptr) noexcept;
+             const std::uint16_t* first_words = nullptr) noexcept;
   void on_msg(const RxMsg& m, std::uint32_t now_ms) noexcept;
   void tick(std::uint32_t now_ms) noexcept;
   void cancel() noexcept { finish(State::kIdle); }
-  bool holds_key() const noexcept { return has_key_; }
+  bool holds_words() const noexcept { return has_key_; }
 
   State state() const noexcept { return state_; }
   std::uint16_t acked() const noexcept { return next_; }  // chunks the Key has ACKed
@@ -60,8 +61,8 @@ class RestoreSender {
   std::uint32_t sent_ms_ = 0;
   std::uint32_t tries_ = 0;
   std::uint32_t total_retries_ = 0;
-  std::uint8_t key_[32] = {};
-  bool has_key_ = false;
+  std::uint16_t words_[knd::proto::kIrRestoreHalfWords] = {};
+  bool has_key_ = false;  // first 12 words held
 };
 
 }  // namespace knd::dock

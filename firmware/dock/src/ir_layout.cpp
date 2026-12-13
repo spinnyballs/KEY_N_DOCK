@@ -48,7 +48,7 @@ bool DraftLayoutV0::decode(const IrFrame& f, RxMsg& out) const noexcept {
       return true;
     case t(IrFrameType::kHelloRestore):
     case t(IrFrameType::kCheckinResp):
-    case t(IrFrameType::kRestoreKey):  // never decoded: our own echo carries the Backup Key
+    case t(IrFrameType::kRestoreWords):  // never decoded: our own echo carries the Dock's 12 words
       out.kind = MsgKind::kOwnTx;
       return true;
     default:
@@ -79,9 +79,17 @@ std::size_t DraftLayoutV0::encode_checkin_resp(std::uint64_t unix_s, const std::
   return encode_ir_frame(t(IrFrameType::kCheckinResp), 0, 0, p, sizeof(p), out, cap);
 }
 
-std::size_t DraftLayoutV0::encode_restore_key(const std::uint8_t key[32], std::uint8_t* out,
-                                              std::size_t cap) const noexcept {
-  return encode_ir_frame(t(IrFrameType::kRestoreKey), knd::proto::kIrSeqRestoreKey, 0, key, 32, out, cap);
+std::size_t DraftLayoutV0::encode_restore_words(const std::uint16_t first[knd::proto::kIrRestoreHalfWords],
+                                                std::uint8_t* out, std::size_t cap) const noexcept {
+  std::uint8_t p[knd::proto::kIrRestoreWordsBytes];
+  for (std::size_t i = 0; i < knd::proto::kIrRestoreHalfWords; ++i) {
+    p[2U * i] = static_cast<std::uint8_t>(first[i] & 0xFFU);
+    p[2U * i + 1U] = static_cast<std::uint8_t>(first[i] >> 8);
+  }
+  const std::size_t n = encode_ir_frame(t(IrFrameType::kRestoreWords), knd::proto::kIrSeqRestoreWords, 0, p,
+                                        sizeof(p), out, cap);
+  std::memset(p, 0, sizeof(p));
+  return n;
 }
 
 }  // namespace knd::dock

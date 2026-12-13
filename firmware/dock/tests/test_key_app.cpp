@@ -124,6 +124,7 @@ std::vector<std::uint16_t> indices(const std::vector<std::string>& words) {
 // Letter wheel with a mirror, as in test_interop (Dock: Next / Confirm).
 void type_words_on_dock(dsim::Rig& dock, const std::vector<std::uint16_t>& idx) {
   knd::bip39::WordEntry mirror;
+  mirror.reset(idx.size());
   auto press = [&](kd::UiEvent e) {
     dock.app->on_ui(e, dock.now);
     if (e == kd::UiEvent::kNext) mirror.next();
@@ -166,7 +167,8 @@ void type_words_on_key(sim::KeyRig& k, const std::vector<std::string>& words) {
 }
 
 // Restores Key `b` from the Dock's newest backup. words_on_dock: the user
-// types the 24 words on the Dock (normal path) or on the Key (fallback).
+// types words 1-12 on the Dock and 13-24 on the Key (security D4, default),
+// or all 24 on the Key.
 void restore_to_blank(dsim::Rig& dock, const std::vector<std::string>& words, bool words_on_dock,
                       std::uint64_t seed) {
   sim::KeyRig b(seed);
@@ -186,7 +188,9 @@ void restore_to_blank(dsim::Rig& dock, const std::vector<std::string>& words, bo
   CHECK(dock.app->mode() == kd::DockApp::Mode::kWordsChoice);
   if (words_on_dock) {
     dock.app->on_ui(kd::UiEvent::kConfirm, dock.now);
-    type_words_on_dock(dock, indices(words));
+    CHECK(dock.disp.l1 == "WORD 1/12");
+    const auto all = indices(words);
+    type_words_on_dock(dock, std::vector<std::uint16_t>(all.begin(), all.begin() + 12));
   } else {
     dock.app->on_ui(kd::UiEvent::kCancel, dock.now);
   }
@@ -207,11 +211,16 @@ void restore_to_blank(dsim::Rig& dock, const std::vector<std::string>& words, bo
   if (words_on_dock) {
     // The Key's ACK of the key frame reaches the Dock, which wipes the words.
     CHECK(lb.run(3000, [&] { return dock.app->restore().state() == kd::RestoreSender::State::kDone; }));
-    CHECK(!dock.app->restore().holds_key());
+    CHECK(!dock.app->restore().holds_words());
   }
   b.press(Btn::kEnter);  // "same as Dock?" yes
-  if (!words_on_dock) {
-    CHECK(b.view() == View::kRestoreWords);
+  CHECK(b.view() == View::kRestoreWords);
+  if (words_on_dock) {
+    CHECK(b.shows("WORD 13/24"));  // the Dock's 12 are already in
+    if (snapped) b.snap("restore_words_13");
+    type_words_on_key(b, std::vector<std::string>(words.begin() + 12, words.end()));
+  } else {
+    CHECK(b.shows("WORD 1/24"));
     type_words_on_key(b, words);
   }
   CHECK(b.view() == View::kRestorePin);

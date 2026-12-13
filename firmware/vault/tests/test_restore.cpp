@@ -226,7 +226,7 @@ Bytes frame(IrFrameType t, std::uint16_t seq, std::uint16_t total, const std::ui
 struct MiniDock {
   const Bytes& img;
   const std::uint8_t* sha;
-  const std::uint8_t* key = nullptr;  // words typed on the Dock
+  const std::uint8_t* key = nullptr;  // Backup Key whose words 1-12 were typed on the Dock (D4)
   int drop_every = 0;
   int count = 0;
   std::uint32_t now = 1000;
@@ -275,8 +275,15 @@ struct MiniDock {
       }
     }
     if (key != nullptr) {
+      std::uint16_t idx[24];
+      knd::bip39::key_to_words(key, idx);
+      std::uint8_t half[24];
+      for (int i = 0; i < 12; ++i) {
+        half[2 * i] = static_cast<std::uint8_t>(idx[i] & 0xFFU);
+        half[2 * i + 1] = static_cast<std::uint8_t>(idx[i] >> 8);
+      }
       for (int tries = 0; tries < 100; ++tries) {
-        if (exchange(k, frame(IrFrameType::kRestoreKey, 0xFFFE, 0, key, 32), r) &&
+        if (exchange(k, frame(IrFrameType::kRestoreWords, 0xFFFE, 0, half, 24), r) &&
             r.type == IrFrameType::kAck && r.seq == 0xFFFE) break;
       }
     }
@@ -335,8 +342,24 @@ void restore_with_dock_key_lossy_link() {
   dst.rx.start(0);
   MiniDock dock{src.image, src.sha, src.backup_key, 7};
   dock.run(dst);
-  CHECK(dst.rx.state() == RestoreReceiver::State::kKeyReady);
-  CHECK(dst.rx.verify(nullptr) == Status::kOk);
+  // Security D4: the Dock sent words 1-12; the Key has them and asks for 13-24.
+  CHECK(dst.rx.state() == RestoreReceiver::State::kNeedWords);
+  CHECK(dst.rx.dock_words() != nullptr);
+  std::uint16_t idx[24];
+  knd::bip39::key_to_words(src.backup_key, idx);
+  CHECK_MEM(dst.rx.dock_words(), idx, 24);
+  CHECK(dst.rx.verify(nullptr) == Status::kInvalidArgument);  // never without all 24 words
+  knd::bip39::WordEntry we;
+  we.preload(dst.rx.dock_words(), 12);
+  CHECK_EQ(we.words_done(), 12U);
+  CHECK(!we.back() || we.words_done() == 12U);  // the Dock's words can't be removed here
+  std::uint8_t joined[32];
+  std::uint16_t all[24];
+  std::memcpy(all, dst.rx.dock_words(), 24);
+  std::memcpy(all + 12, idx + 12, 24);
+  CHECK(knd::bip39::words_to_key(all, joined));
+  CHECK_MEM(joined, src.backup_key, 32);
+  CHECK(dst.rx.verify(joined) == Status::kOk);
   CHECK(dst.rx.commit(dst.session, kPinNew, sizeof(kPinNew)) == Status::kOk);
   EntryPlaintext e{};
   CHECK(dst.session.read_entry(17, e) == Status::kOk);
@@ -349,8 +372,8 @@ void restore_with_dock_key_lossy_link() {
   dst2.rx.start(0);
   MiniDock dock2{src.image, src.sha, wrong};
   dock2.run(dst2);
-  CHECK(dst2.rx.state() == RestoreReceiver::State::kKeyReady);
-  CHECK(dst2.rx.verify(nullptr) == Status::kAuthFailed);
+  CHECK(dst2.rx.state() == RestoreReceiver::State::kNeedWords);
+  CHECK(dst2.rx.verify(wrong) == Status::kAuthFailed);
   CHECK(dst2.rx.state() == RestoreReceiver::State::kNeedWords);
   CHECK(dst2.rx.verify(src.backup_key) == Status::kOk);
 }
@@ -396,7 +419,7 @@ void restore_over_existing_vault() {
   dst.rx.start(0);
   MiniDock full{src.image, src.sha, src.backup_key};
   full.run(dst);
-  CHECK(dst.rx.verify(nullptr) == Status::kOk);
+  CHECK(dst.rx.verify(src.backup_key) == Status::kOk);
   CHECK(dst.rx.commit(dst.session, kPinNew, sizeof(kPinNew)) == Status::kOk);
   CHECK(dst.session.read_entry(17, e) == Status::kOk);
   CHECK(std::strcmp(e.password, "pw-bank-456") == 0);
@@ -423,8 +446,8 @@ void damaged_or_wrong_image() {
   dst.rx.start(0);
   MiniDock d{bad, bad_sha, src.backup_key};
   d.run(dst);
-  CHECK(dst.rx.state() == RestoreReceiver::State::kKeyReady);
-  CHECK(dst.rx.verify(nullptr) == Status::kAuthFailed);
+  CHECK(dst.rx.state() == RestoreReceiver::State::kNeedWords);
+  CHECK(dst.rx.verify(src.backup_key) == Status::kAuthFailed);
   CHECK(dst.rx.state() == RestoreReceiver::State::kFailed);
   CHECK(dst.rx.commit(dst.session, kPinNew, sizeof(kPinNew)) == Status::kInvalidArgument);
   CHECK(!dst.store.provisioned());
@@ -471,7 +494,7 @@ void commit_power_cut() {
     dst.rx.start(0);
     MiniDock d{src.image, src.sha, src.backup_key};
     d.run(dst);
-    CHECK(dst.rx.verify(nullptr) == Status::kOk);
+    CHECK(dst.rx.verify(src.backup_key) == Status::kOk);
     dst.flash.ops_until_cut = cut;
     const Status st = dst.rx.commit(dst.session, kPinNew, sizeof(kPinNew));
     const bool was_cut = dst.flash.dead;

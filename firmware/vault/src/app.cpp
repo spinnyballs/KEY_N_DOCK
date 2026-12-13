@@ -135,10 +135,19 @@ void App::draw_menu(const char* title, const Menu& m) noexcept {
   }
 }
 
+void App::restart_restore_words() noexcept {
+  // Security D4: if the Dock sent words 1-12, only 13-24 are typed here.
+  const std::uint16_t* first = restore_.dock_words();
+  if (first != nullptr) words_.preload(first, knd::proto::kIrRestoreHalfWords);
+  else words_.reset();
+  go(View::kRestoreWords);
+}
+
 void App::words_screen(const char* title) noexcept {
   scr_.clear();
   scr_.set_title(title);
-  scr_.addf("WORD %u/24", static_cast<unsigned>(words_.words_done() + 1U));
+  scr_.addf("WORD %u/%u", static_cast<unsigned>(words_.words_done() + 1U),
+            static_cast<unsigned>(words_.target()));
   char typed[bip39::kMaxWordLen + 1U];
   upper_copy(typed, words_.typed(), bip39::kMaxWordLen);
   if (words_.mode() == bip39::WordEntry::Mode::kList) {
@@ -907,20 +916,11 @@ void App::handle(Btn b, std::uint32_t now_ms) noexcept {
       }
       if (b != Btn::kEnter) return;
       ir_rx(false);  // transfer is over
-      if (restore_.state() == RestoreReceiver::State::kKeyReady && restore_.verify(nullptr) == Status::kOk) {
-        menu_.clear();
-        menu_.add("NO", 0);
-        menu_.add("YES", 1);
-        if (d_.store.provisioned()) go(View::kRestoreReplace);
-        else { new_pin_len_ = ui::kPinMinLen; new_pin_long_ = true; start_pin_entry(View::kRestorePin, new_pin_len_, new_pin_long_); }
-        return;
-      }
       if (restore_.state() == RestoreReceiver::State::kFailed) {
         message("BAD FILE", "NO RESTORE", d_.session.unlocked() ? View::kHome : View::kLocked);
         return;
       }
-      words_.reset();  // the Dock sent no key, or wrong words: type them here
-      go(View::kRestoreWords);
+      restart_restore_words();
       return;
     case View::kRestoreReplace:
       if (menu_.move(b)) { draw(); return; }
@@ -964,7 +964,9 @@ void App::handle(Btn b, std::uint32_t now_ms) noexcept {
           case View::kNewPin:
           case View::kRestorePin: start_pin_entry(msg_next_, new_pin_len_, new_pin_long_); break;
           case View::kSetupWords: setup_page_ = 0; go(View::kSetupWords); break;
-          case View::kRestoreWords: words_.reset(); go(View::kRestoreWords); break;
+          case View::kRestoreWords:  // keep what was typed after a typo
+            if (words_.words_done() > words_.preloaded()) go(View::kRestoreWords); else restart_restore_words();
+            break;
           case View::kOverrideWords: go(View::kOverrideWords); break;
           default: go(msg_next_); break;
         }
@@ -1506,7 +1508,7 @@ void App::tick(std::uint32_t now_ms) noexcept {
         ir_rx(false);
         message("RESTORE", restore_.error() == Status::kLowBattery ? "LOW BATT" : "FAILED",
                 d_.session.unlocked() ? View::kHome : (d_.store.provisioned() ? View::kLocked : View::kSetupMenu));
-      } else if (s == RestoreReceiver::State::kKeyReady || s == RestoreReceiver::State::kNeedWords) {
+      } else if (s == RestoreReceiver::State::kNeedWords) {
         restore_.fingerprint(fp_);
         go(View::kRestoreCode);
       }

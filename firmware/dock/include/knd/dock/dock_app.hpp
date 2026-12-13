@@ -54,8 +54,8 @@ class DockApp {
  public:
   enum class Mode : std::uint8_t {
     kIdle, kConfirmOverwrite, kConfirmPair, kRestoreMenu, kRestoring, kConfirmClock,
-    kWordsChoice,  // "type the 24 words here?" (OK) or on the Key (back)
-    kWordEntry,    // letter wheel; the words stay in RAM only
+    kWordsChoice,  // "words 1-12 here?" (OK) or all 24 on the Key (back); security D4
+    kWordEntry,    // letter wheel, 12 words; they stay in RAM only
   };
 
   // No IR traffic for this long = the Key was lifted: prompts expire and a
@@ -99,7 +99,7 @@ class DockApp {
   void end_prompt() noexcept;
   void show_words() noexcept;
   void words_finished(std::uint32_t now_ms) noexcept;
-  void start_restore(std::uint32_t now_ms, const std::uint8_t* backup_key) noexcept;
+  void start_restore(std::uint32_t now_ms, const std::uint16_t* first_words) noexcept;
   void leave_words() noexcept;
 
   DockDeps d_;
