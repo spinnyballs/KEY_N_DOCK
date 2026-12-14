@@ -21,7 +21,7 @@ const d2 = new THREE.DirectionalLight(0xffffff, 1.0); d2.position.set(-80, -40, 
 const MAT = {
   ti: { color: 0x8d8f94, metalness: 0.7, roughness: 0.38 },
   tipaint: { color: 0x7d7f84, metalness: 0.35, roughness: 0.5 },
-  nylon: { color: 0x1c1c1e, roughness: 0.85 }, nylon2: { color: 0x34363a, roughness: 0.85 },
+  nylon: { color: 0x1c1c1e, roughness: 0.85 }, nylon2: { color: 0x34363a, roughness: 0.85 }, nylon3: { color: 0x55585e, roughness: 0.85 },
   glass: { color: 0x14171c, transparent: true, opacity: 0.55, roughness: 0.05, metalness: 0.2 },
   clear: { color: 0xa8d8f0, transparent: true, opacity: 0.6 }, btn: { color: 0x0b0b0b, roughness: 0.6 },
 };

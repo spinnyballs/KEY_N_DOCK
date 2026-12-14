@@ -10,6 +10,7 @@ ribs, screws, latches and contacts are not. Concept A is the detailed v0.2
 housing from ../key_housing.py.
 
   B  slab     all-nylon (MJF PA12) body + back door, small window, lanyard hole
+  B2 slab     same, with a flat back and a board carrier (more detail)
   C  sleeve   one-piece titanium (or CNC aluminium) tube, nylon end plug + cap
   D  swivel   nylon body with a titanium swivel guard that covers the glass
 
@@ -88,6 +89,7 @@ def side_cuts(w, btn=True, usb=True, ir=True):
     if ir:
         for sx in (-1, 1):
             w = w.cut(kh.rrect_y(sx * p["ir_x"], p["ir_z"], p["ir_hole"][0], p["ir_hole"][1], 0.8, Y_BOT - 1, 0.5))
+            w = w.cut(kh.rrect_y(sx * p["ir_x"], p["ir_z"], p["ir_cb"][0] + 0.1, p["ir_cb"][1] + 0.1, 1.2, Y_BOT - 1, Y_BOT + p["ir_cb_d"]))
     return w
 
 
@@ -193,8 +195,52 @@ def concept_d():
                        note="guard closed covers the antenna end: Bluetooth only with the guard swung open")
 
 
-CONCEPTS = {"B": ("Slab, all nylon", concept_b), "C": ("Sleeve, metal tube", concept_c), "D": ("Swivel guard", concept_d)}
-DENSITY = dict(ti=4.43, nylon=1.01, nylon2=1.01, glass=1.18, clear=1.18, btn=1.18)   # g/cm3
+# ----------------------------------------------------------------------------
+# B2  Slab with a flat back (Roshan 2026-12-14): the back is squared off to the
+# depth of the AAA dome, so the Key lies flat on both faces. More inside detail
+# than B: board carrier with battery bay, shallow flat battery door.
+# ----------------------------------------------------------------------------
+def concept_b2():
+    fz, z0, top, r = p["front_z"], p["back_z"], 66.0, 3.0
+    wall, seam = 1.5, p["back_z"] + 3.0                      # door seam where the back edge rounding ends
+    outer = extrude_y(boxy_pts(z0, fz, r), Y_BOT, top).intersect(rrect_z(0, (Y_BOT + top) / 2, 2 * OX, top - Y_BOT, 5.0, -40, 40))
+    cavity = extrude_y(boxy_pts(z0, fz, r, -wall), -0.3, 57.6).intersect(box(-20, 20, -1, 58, -30, 4.1))
+    shell = outer.cut(cavity)
+    shell = window(shell, 23.0, 31.0, 4.5, fz + 1)
+    shell = window(shell, p["glass_x"] + 0.8, p["glass_y"] + 0.8, 3.5, 5.0, 1.0)
+    shell = shell.cut(cyl_z(-10.0, 61.8, 2.4, -40, 40))                 # lanyard hole, in plastic
+    shell = side_cuts(shell)
+    door_zone = box(-20, 20, Y_BOT - 1, 51.0, -40, seam)
+    door = shell.intersect(door_zone)
+    for y in (40.0, 42.5, 45.0):                                        # thumb grip
+        door = door.cut(kh.rrect_z(0, y, 12.0, 1.2, 0.55, z0 - 1, z0 + 0.5))
+
+    # Board carrier: floor behind the B.Cu parts, battery bay, hollow side boxes in the new corners
+    ix, zc = OX - wall - 0.2, z0 + wall + 0.2                           # 14.6, -15.9
+    sled = box(-ix, ix, 0.2, 57.2, p["floor_z0"], p["floor_z1"])
+    sled = sled.cut(box(-20, -5.0, p["usb_y"] - 6, p["usb_y"] + 6, -30, 0))        # USB-C shell
+    for sx in (-1, 1):
+        x0, x1 = (5.9, ix) if sx > 0 else (-ix, -5.9)
+        blk = box(x0, x1, 0.2, 50.5, zc, p["floor_z0"])
+        px0, px1 = (x0 + 1.2, x1 - 1.2)
+        blk = blk.cut(box(px0, px1, 3.0, 47.5, zc - 1, p["floor_z0"] - 1.5))       # open toward the door
+        sled = sled.union(blk)
+    sled = sled.union(box(-5.9, 5.9, 0.2, 1.4, zc, p["floor_z0"]))                 # spring (-) end wall
+    sled = sled.union(box(-5.9, 5.9, p["aaa_y1"], 50.5, zc, p["floor_z0"]))        # + contact wall
+    sled = sled.intersect(extrude_y(boxy_pts(z0, fz, r, -wall - 0.2), 0.2, 57.2))    # 0.2 clear of the shell all round
+    parts = {
+        "nylon__body": (shell.cut(door_zone), (0, 0, 0)),
+        "nylon2__door": (door, (0, 0, -1.4)),
+        "nylon3__carrier": (sled, (0, 0, -0.6)),
+        "glass__lens": (rrect_z(GCX, GCY, 22.7, 30.7, 1.9, 4.5, fz), (0, 0, 0.8)),
+    }
+    common_small(parts)
+    return parts, dict(metal_to_antenna_mm=None, note="no metal in the housing; flat back, same 23.3 mm depth as B",
+                       corner_pockets_mm=[round(ix - 5.9 - 2.4, 1), 44.5, round(p["floor_z0"] - 1.5 - zc, 1)])
+
+
+CONCEPTS = {"B": ("Slab, all nylon", concept_b), "B2": ("Slab, flat back", concept_b2), "C": ("Sleeve, metal tube", concept_c), "D": ("Swivel guard", concept_d)}
+DENSITY = dict(ti=4.43, nylon=1.01, nylon2=1.01, nylon3=1.01, glass=1.18, clear=1.18, btn=1.18)   # g/cm3
 
 
 def main():
@@ -225,6 +271,8 @@ def main():
         report[cid] = dict(title=title, size_mm=[round(bb[1] - bb[0], 1), round(bb[3] - bb[2], 1), round(bb[5] - bb[4], 1)],
                            mass_g={k: round(v, 1) for k, v in mass.items()}, housing_mass_g=round(sum(mass.values()), 1),
                            overlaps_with_board_stack=hits, **{k: v for k, v in info.items() if k not in ("swivel", "pivot")})
+        pn = list(parts)
+        report[cid]["part_overlaps"] = {f"{a} x {b}": round(kh.inter_vol(parts[a][0], parts[b][0]), 3) for i, a in enumerate(pn) for b in pn[i + 1:] if kh.inter_vol(parts[a][0], parts[b][0]) > 1e-3}
     (OUT / "meta.json").write_text(json.dumps(meta, indent=1))
     (OUT / "report.json").write_text(json.dumps(report, indent=1))
     print(json.dumps(report, indent=1))

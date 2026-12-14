@@ -16,7 +16,34 @@
   "housing_mass_g": 14.4,
   "overlaps_with_board_stack": {},
   "metal_to_antenna_mm": null,
-  "note": "no metal in the housing"
+  "note": "no metal in the housing",
+  "part_overlaps": {}
+ },
+ "B2": {
+  "title": "Slab, flat back",
+  "size_mm": [
+   33.1,
+   67.8,
+   23.3
+  ],
+  "mass_g": {
+   "nylon": 12.0,
+   "nylon2": 2.8,
+   "nylon3": 7.0,
+   "glass": 1.0,
+   "clear": 0.0,
+   "btn": 0.1
+  },
+  "housing_mass_g": 23.0,
+  "overlaps_with_board_stack": {},
+  "metal_to_antenna_mm": null,
+  "note": "no metal in the housing; flat back, same 23.3 mm depth as B",
+  "corner_pockets_mm": [
+   6.3,
+   44.5,
+   9.5
+  ],
+  "part_overlaps": {}
  },
  "C": {
   "title": "Sleeve, metal tube",
@@ -27,14 +54,15 @@
   ],
   "mass_g": {
    "ti": 30.6,
-   "nylon": 8.7,
+   "nylon": 8.6,
    "glass": 1.2,
    "clear": 0.0,
    "btn": 0.1
   },
   "housing_mass_g": 40.6,
   "overlaps_with_board_stack": {},
-  "metal_to_antenna_mm": 8.0
+  "metal_to_antenna_mm": 8.0,
+  "part_overlaps": {}
  },
  "D": {
   "title": "Swivel guard",
@@ -51,9 +79,12 @@
    "clear": 0.0,
    "btn": 0.1
   },
-  "housing_mass_g": 48.8,
+  "housing_mass_g": 48.7,
   "overlaps_with_board_stack": {},
   "metal_to_antenna_mm_open": 3.0,
-  "note": "guard closed covers the antenna end: Bluetooth only with the guard swung open"
+  "note": "guard closed covers the antenna end: Bluetooth only with the guard swung open",
+  "part_overlaps": {
+   "ti__guard x ti__pivot_pin": 34.023
+  }
  }
 }

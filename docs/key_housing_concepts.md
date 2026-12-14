@@ -69,3 +69,22 @@ reachable from the cloud); wall thicknesses were set by hand to the JLC3DP minim
 - `mechanical/key_housing/concepts/concepts.py` builds B, C, D into `mechanical/key_housing/out/concepts/` (STL + STEP + `report.json`).
 - `concepts/build_concepts.mjs` makes `out/key_housing_concepts.html`, a viewer with a concept switch, explode and (for D) a swing slider.
 - `concepts/shoot_concepts.cjs` and `concepts/sheet.py` make the pictures in `mechanical/key_housing/preview/concepts/`.
+
+## B2: slab with a flat back (2026-12-14)
+
+Roshan asked to see B with the back built out so the battery side is flat too.
+
+![B2 sheet](../mechanical/key_housing/preview/concepts/b2_flat_back_sheet.png)
+
+- **Size does not grow:** 32.6 x 67.8 x 23.3 mm, the same as B. The rounded back was already as deep as the AAA
+  cell needs in the middle; B2 only fills in the two shoulders either side of the cell, so it lies flat on both faces.
+- **Weight:** shell 14.8 g + door 2.8 g + lens and small parts 1.1 g, against 14.4 g for the rounded B shell.
+  B2 also models the board carrier (7 g), which B does not have yet.
+- **Battery door** is now a shallow flat lid (3 mm deep, seam where the back edge rounding ends) with a thumb grip,
+  instead of a deep domed shell.
+- **Board carrier** (new, grey in the exploded views): floor behind the board's parts, AAA bay with the two contact
+  walls, and a hollow box in each new corner. Each box has a free pocket of about 6.3 x 44.5 x 9.5 mm.
+  Nothing needs that space; it could take the Dock alignment magnets, a steel lanyard pin or just stay empty.
+- Still not modelled: screws, door latch, battery contacts, LED light holes.
+- Checks: 0 overlaps between B2 parts, and 0 with the board, OLED module, glass, MDBT50Q, USB-C, switches,
+  IR parts and AAA cell.

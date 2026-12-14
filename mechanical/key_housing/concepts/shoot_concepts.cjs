@@ -3,9 +3,10 @@ const path = require("path");
 const { chromium } = require("playwright");
 const html = "file://" + path.resolve(__dirname, "../out/key_housing_concepts.html");
 const shots = [];
-for (const c of ["A", "B", "C", "D"]) {
+for (const c of ["A", "B", "B2", "C", "D"]) {
   shots.push([`${c}_front`, `c=${c}&view=front`], [`${c}_back`, `c=${c}&view=back&norefs=1`], [`${c}_exploded`, `c=${c}&view=front&explode=16&r=230`]);
 }
+for (const c of ["B", "B2"]) shots.push([`${c}_bottom`, `c=${c}&view=bottom&norefs=1`], [`${c}_side`, `c=${c}&view=side&norefs=1`], [`${c}_exploded_back`, `c=${c}&view=back&explode=16&r=230`]);
 shots.push(["D_open", "c=D&view=front&open=180&ty=62&r=300"], ["D_open_back", "c=D&view=back&open=180&norefs=1&ty=62&r=300"]);
 (async () => {
   const b = await chromium.launch({ args: ["--use-gl=swiftshader", "--enable-unsafe-swiftshader"] });
