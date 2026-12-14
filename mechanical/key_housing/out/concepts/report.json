@@ -45,6 +45,31 @@
   ],
   "part_overlaps": {}
  },
+ "B3": {
+  "title": "Slab, flat back, two AAA",
+  "size_mm": [
+   33.1,
+   67.8,
+   23.3
+  ],
+  "mass_g": {
+   "nylon": 12.0,
+   "nylon2": 2.8,
+   "nylon3": 8.2,
+   "glass": 1.0,
+   "aaa": 0.0,
+   "clear": 0.0,
+   "btn": 0.1
+  },
+  "housing_mass_g": 24.2,
+  "overlaps_with_board_stack": {},
+  "metal_to_antenna_mm": null,
+  "note": "no metal in the housing; flat back, same 23.3 mm depth as B",
+  "cell_pitch_mm": 12.5,
+  "rib_between_cells_mm": 1.5,
+  "wall_outside_cells_mm": 2.85,
+  "part_overlaps": {}
+ },
  "C": {
   "title": "Sleeve, metal tube",
   "size_mm": [

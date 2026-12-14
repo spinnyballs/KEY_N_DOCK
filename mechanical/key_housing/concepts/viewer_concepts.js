@@ -23,7 +23,7 @@ const MAT = {
   tipaint: { color: 0x7d7f84, metalness: 0.35, roughness: 0.5 },
   nylon: { color: 0x1c1c1e, roughness: 0.85 }, nylon2: { color: 0x34363a, roughness: 0.85 }, nylon3: { color: 0x55585e, roughness: 0.85 },
   glass: { color: 0x14171c, transparent: true, opacity: 0.55, roughness: 0.05, metalness: 0.2 },
-  clear: { color: 0xa8d8f0, transparent: true, opacity: 0.6 }, btn: { color: 0x0b0b0b, roughness: 0.6 },
+  aaa: { color: 0xd7902a, metalness: 0.4 }, clear: { color: 0xa8d8f0, transparent: true, opacity: 0.6 }, btn: { color: 0x0b0b0b, roughness: 0.6 },
 };
 const REFMAT = { pcb: { color: 0x14361d }, module: { color: 0x1d4d8f }, glass: { color: 0x050508, roughness: 0.15 },
   aaa: { color: 0xd7902a, metalness: 0.4 }, mdbt: { color: 0xb8b8b0, metalness: 0.6 }, usb: { color: 0xc8c8c8, metalness: 0.8 },
@@ -37,7 +37,7 @@ const mesh = (b64, style) => {
 const refGroup = new THREE.Group(); scene.add(refGroup);
 for (const [n, b64] of Object.entries(REFS)) {
   const k = Object.keys(REFMAT).find((k) => n.startsWith("ref_" + k));
-  const m = mesh(b64, REFMAT[k] || {}); m.userData.dir = n.startsWith("ref_aaa") ? [0, 0, -0.5] : [0, 0, -0.18]; refGroup.add(m);
+  const m = mesh(b64, REFMAT[k] || {}); m.userData.ref = n; m.userData.dir = n.startsWith("ref_aaa") ? [0, 0, -0.5] : [0, 0, -0.18]; refGroup.add(m);
 }
 let group = null, pivot = null, cur = null;
 function load(id) {
@@ -47,7 +47,7 @@ function load(id) {
   if (meta.pivot) { pivot = new THREE.Group(); pivot.position.set(meta.pivot[0], meta.pivot[1], 0); group.add(pivot); }
   for (const [n, b64] of Object.entries(C[id])) {
     const m = mesh(b64, MAT[n.split("__")[0]] || {});
-    m.userData.dir = meta.parts[n].explode;
+    m.userData.dir = meta.parts[n].explode; m.userData.cell = n.startsWith("aaa__"); m.userData.name = n;
     if (pivot && meta.swivel.includes(n)) { m.position.set(-meta.pivot[0], -meta.pivot[1], 0); m.userData.sw = true; pivot.add(m); } else group.add(m);
   }
   scene.add(group);
@@ -70,6 +70,10 @@ function apply() {
   group.children.forEach(mv); refGroup.children.forEach(mv);
   if (pivot) pivot.rotation.z = (+op.value * Math.PI) / 180;
   refGroup.visible = rf.checked;
+  const hide = META[cur].hide_refs || [];
+  refGroup.children.forEach((m) => (m.visible = !hide.some((h) => m.userData.ref.startsWith(h))));
+  const hp = (params.get("hide") || "").split(",").filter(Boolean);
+  group.children.forEach((m) => { if (m.userData.cell) m.visible = rf.checked; if (hp.some((h) => (m.userData.name || "").includes(h))) m.visible = false; });
 }
 function setView(v) {
   const t = controls.target, r = +(params.get("r") || 190);
@@ -80,7 +84,7 @@ function setView(v) {
 ui.querySelectorAll("button[data-c]").forEach((b) => (b.onclick = () => load(b.dataset.c)));
 ui.querySelectorAll("button[data-v]").forEach((b) => (b.onclick = () => setView(b.dataset.v)));
 ex.oninput = op.oninput = rf.onchange = apply;
-// URL presets: ?c=B&view=back&explode=14&open=180&norefs=1&noui=1&ty=40
+// URL presets: ?c=B&view=back&explode=14&open=180&norefs=1&hide=door&noui=1&ty=40
 if (params.get("explode")) ex.value = params.get("explode");
 if (params.get("open")) op.value = params.get("open");
 if (params.get("norefs")) rf.checked = false;

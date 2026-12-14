@@ -11,6 +11,7 @@ housing from ../key_housing.py.
 
   B  slab     all-nylon (MJF PA12) body + back door, small window, lanyard hole
   B2 slab     same, with a flat back and a board carrier (more detail)
+  B3 slab     B2 with two AAA cells side by side (same outside size)
   C  sleeve   one-piece titanium (or CNC aluminium) tube, nylon end plug + cap
   D  swivel   nylon body with a titanium swivel guard that covers the glass
 
@@ -200,7 +201,7 @@ def concept_d():
 # depth of the AAA dome, so the Key lies flat on both faces. More inside detail
 # than B: board carrier with battery bay, shallow flat battery door.
 # ----------------------------------------------------------------------------
-def concept_b2():
+def concept_b2(cells=1):
     fz, z0, top, r = p["front_z"], p["back_z"], 66.0, 3.0
     wall, seam = 1.5, p["back_z"] + 3.0                      # door seam where the back edge rounding ends
     outer = extrude_y(boxy_pts(z0, fz, r), Y_BOT, top).intersect(rrect_z(0, (Y_BOT + top) / 2, 2 * OX, top - Y_BOT, 5.0, -40, 40))
@@ -219,28 +220,52 @@ def concept_b2():
     ix, zc = OX - wall - 0.2, z0 + wall + 0.2                           # 14.6, -15.9
     sled = box(-ix, ix, 0.2, 57.2, p["floor_z0"], p["floor_z1"])
     sled = sled.cut(box(-20, -5.0, p["usb_y"] - 6, p["usb_y"] + 6, -30, 0))        # USB-C shell
-    for sx in (-1, 1):
-        x0, x1 = (5.9, ix) if sx > 0 else (-ix, -5.9)
-        blk = box(x0, x1, 0.2, 50.5, zc, p["floor_z0"])
-        px0, px1 = (x0 + 1.2, x1 - 1.2)
-        blk = blk.cut(box(px0, px1, 3.0, 47.5, zc - 1, p["floor_z0"] - 1.5))       # open toward the door
+    extra = {}
+    if cells == 1:
+        for sx in (-1, 1):
+            x0, x1 = (5.9, ix) if sx > 0 else (-ix, -5.9)
+            blk = box(x0, x1, 0.2, 50.5, zc, p["floor_z0"])
+            px0, px1 = (x0 + 1.2, x1 - 1.2)
+            blk = blk.cut(box(px0, px1, 3.0, 47.5, zc - 1, p["floor_z0"] - 1.5))   # open toward the door
+            sled = sled.union(blk)
+        sled = sled.union(box(-5.9, 5.9, 0.2, 1.4, zc, p["floor_z0"]))             # spring (-) end wall
+        sled = sled.union(box(-5.9, 5.9, p["aaa_y1"], 50.5, zc, p["floor_z0"]))    # + contact wall
+    else:
+        # Two AAA cells side by side, same depth: bays at X = +/-B2_CELL_X with a 1 mm rib between them
+        blk = box(-ix, ix, 0.2, 50.5, zc, p["floor_z0"])
+        for sx in (-1, 1):
+            cx = sx * B2_CELL_X
+            blk = blk.cut(kh.cyl_y(cx, p["aaa_cz"], p["bay_r"], 1.4, p["aaa_y1"]))
+            blk = blk.cut(box(cx - p["bay_r"], cx + p["bay_r"], 1.4, p["aaa_y1"], zc - 1, p["aaa_cz"]))   # drop-in from the back
+            extra[f"aaa__cell_{1 if sx < 0 else 2}"] = (kh.cyl_y(cx, p["aaa_cz"], p["aaa_r"], 2.6, 2.6 + p["aaa_len"]), (0, 0, -0.5))
         sled = sled.union(blk)
-    sled = sled.union(box(-5.9, 5.9, 0.2, 1.4, zc, p["floor_z0"]))                 # spring (-) end wall
-    sled = sled.union(box(-5.9, 5.9, p["aaa_y1"], 50.5, zc, p["floor_z0"]))        # + contact wall
     sled = sled.intersect(extrude_y(boxy_pts(z0, fz, r, -wall - 0.2), 0.2, 57.2))    # 0.2 clear of the shell all round
     parts = {
         "nylon__body": (shell.cut(door_zone), (0, 0, 0)),
         "nylon2__door": (door, (0, 0, -1.4)),
         "nylon3__carrier": (sled, (0, 0, -0.6)),
         "glass__lens": (rrect_z(GCX, GCY, 22.7, 30.7, 1.9, 4.5, fz), (0, 0, 0.8)),
+        **extra,
     }
     common_small(parts)
-    return parts, dict(metal_to_antenna_mm=None, note="no metal in the housing; flat back, same 23.3 mm depth as B",
-                       corner_pockets_mm=[round(ix - 5.9 - 2.4, 1), 44.5, round(p["floor_z0"] - 1.5 - zc, 1)])
+    info = dict(metal_to_antenna_mm=None, note="no metal in the housing; flat back, same 23.3 mm depth as B")
+    if cells == 1:
+        info["corner_pockets_mm"] = [round(ix - 5.9 - 2.4, 1), 44.5, round(p["floor_z0"] - 1.5 - zc, 1)]
+    else:
+        info.update(hide_refs=["ref_aaa"], cell_pitch_mm=2 * B2_CELL_X, rib_between_cells_mm=round(2 * (B2_CELL_X - p["bay_r"]), 2),
+                    wall_outside_cells_mm=round(ix - B2_CELL_X - p["bay_r"], 2))
+    return parts, info
 
 
-CONCEPTS = {"B": ("Slab, all nylon", concept_b), "B2": ("Slab, flat back", concept_b2), "C": ("Sleeve, metal tube", concept_c), "D": ("Swivel guard", concept_d)}
-DENSITY = dict(ti=4.43, nylon=1.01, nylon2=1.01, nylon3=1.01, glass=1.18, clear=1.18, btn=1.18)   # g/cm3
+B2_CELL_X = 6.25
+
+
+def concept_b3():
+    return concept_b2(cells=2)
+
+
+CONCEPTS = {"B": ("Slab, all nylon", concept_b), "B2": ("Slab, flat back", concept_b2), "B3": ("Slab, flat back, two AAA", concept_b3), "C": ("Sleeve, metal tube", concept_c), "D": ("Swivel guard", concept_d)}
+DENSITY = dict(ti=4.43, nylon=1.01, nylon2=1.01, nylon3=1.01, aaa=0.0, glass=1.18, clear=1.18, btn=1.18)   # g/cm3
 
 
 def main():
@@ -255,7 +280,7 @@ def main():
         d = OUT / cid
         d.mkdir(parents=True, exist_ok=True)
         allp, mass, hits = None, {}, {}
-        meta[cid] = dict(title=title, parts={}, **{k: info[k] for k in ("swivel", "pivot") if k in info})
+        meta[cid] = dict(title=title, parts={}, **{k: info[k] for k in ("swivel", "pivot", "hide_refs") if k in info})
         for n, (w, ex) in parts.items():
             cq.exporters.export(w, str(d / f"{n}.stl"), tolerance=0.03, angularTolerance=0.2)
             cq.exporters.export(w, str(d / f"{n}.step"))
@@ -264,13 +289,15 @@ def main():
             mat = n.split("__")[0]
             mass[mat] = mass.get(mat, 0) + kh.volume(w) / 1000 * DENSITY[mat]
             for rn, r in flat.items():
+                if rn.startswith('aaa') and 'hide_refs' in info:
+                    continue
                 v = kh.inter_vol(w, r)
                 if v > 1e-3:
                     hits[f"{n} x {rn}"] = round(v, 3)
         bb = kh.bbox(allp)
         report[cid] = dict(title=title, size_mm=[round(bb[1] - bb[0], 1), round(bb[3] - bb[2], 1), round(bb[5] - bb[4], 1)],
                            mass_g={k: round(v, 1) for k, v in mass.items()}, housing_mass_g=round(sum(mass.values()), 1),
-                           overlaps_with_board_stack=hits, **{k: v for k, v in info.items() if k not in ("swivel", "pivot")})
+                           overlaps_with_board_stack=hits, **{k: v for k, v in info.items() if k not in ("swivel", "pivot", "hide_refs")})
         pn = list(parts)
         report[cid]["part_overlaps"] = {f"{a} x {b}": round(kh.inter_vol(parts[a][0], parts[b][0]), 3) for i, a in enumerate(pn) for b in pn[i + 1:] if kh.inter_vol(parts[a][0], parts[b][0]) > 1e-3}
     (OUT / "meta.json").write_text(json.dumps(meta, indent=1))

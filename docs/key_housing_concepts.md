@@ -88,3 +88,26 @@ Roshan asked to see B with the back built out so the battery side is flat too.
 - Still not modelled: screws, door latch, battery contacts, LED light holes.
 - Checks: 0 overlaps between B2 parts, and 0 with the board, OLED module, glass, MDBT50Q, USB-C, switches,
   IR parts and AAA cell.
+
+## B3: flat back with two AAA cells (2026-12-14)
+
+Roshan asked whether the flat back leaves room for a second cell. It does, with **no change to the outside**
+(still 32.6 x 67.8 x 23.3 mm): instead of one cell in the middle with an empty pocket either side, two cells sit
+side by side at 12.5 mm pitch, with a 1.5 mm rib between them and 2.85 mm of carrier outside each. The second cell
+adds about 11.5 g (alkaline); the carrier grows by about 1 g.
+
+![B3 sheet](../mechanical/key_housing/preview/concepts/b3_two_aaa_sheet.png)
+
+The board outline does not change. What the second cell does electrically is a separate choice, **not decided**:
+
+| Option | Board change | Good | Bad |
+|---|---|---|---|
+| Spare only (second bay not wired) | none | Always a fresh cell on hand, zero electrical risk | No extra run time until swapped by hand |
+| Parallel (both on `AAA_VIN`) | none (still 0.9-1.5 V into `TPS61099`, same `PA6` thresholds) | About double run time, half the current per cell | A fresh cell next to a flat one, or one cell put in backwards, drives current through the other cell (leak / heat risk). The reverse-cell protection today is only the mechanical `+` rib, so each bay needs its own rib, and parallel primary cells really want a per-cell blocking part that works at 0.9 V, which is a board change after all |
+| Series (1.8-3.2 V) | firmware + value changes | Boost runs more efficiently | Fresh alkaline pair is 3.2 V, right under the 3.28 V output, and 1.8 V lithium primaries would exceed it, so the `TPS61099` behaviour above its output must be checked; `PA6` thresholds (1.05 V flash-write limit) change; a weak cell gets reverse-charged; the contacts need a bridge and opposite cell directions |
+
+All three touch **security invariant 6** ("1x AAA"), which would need rewording by Roshan. The budget in
+[hardware_architecture.md](hardware_architecture.md) §2.3 already gives more than 12 months of daily carry on one
+800 mAh cell, so the second cell is a convenience, not a need. Claude's suggestion: build the two-bay carrier and
+wire the second bay as a spare; it costs nothing on the board and can become parallel later if bring-up shows the
+single cell sagging under the OLED + radio load.
