@@ -51,7 +51,7 @@ The short version: the cryptography and the two-chip isolation are not where thi
 
 **Steps.** You flash a board, it works, you start using it "for a few days" before the Phase D lock-down. Someone with the Key for one minute clips a debug probe onto `J_SWD_V`.
 
-- With RDP Level 0 (the bring-up setting, `docs/rev_a_bringup_plan.md` line 12): the whole flash reads out, including the vault header (salt, PIN wrap) and the strike log.
+- With RDP Level 0 (the bring-up setting, `docs/bringup_plan.md`, ground rules): the whole flash reads out, including the vault header (salt, PIN wrap) and the strike log.
 - If the image is the dev-binder build (`knd_vault_fw_devbinder`, `KND_INSECURE_DEV_BINDER`): the PIN can then be guessed on a PC. The PIN space is 6^8 ≈ 1.7 million (D2) with PBKDF2 at 16,384 rounds (D3), which is minutes of GPU time.
 - If the image is the product build with a real ATECC608B: the attacker runs their own code on the STM32 (or drives the I2C bus directly) and uses the ATECC608B as an oracle. Its HMAC command takes any caller and has no counter of its own (D5: "the strike log in STM32 flash stays the retry limit"; `AteccBinder::bind`, `firmware/vault/target/stm32l431/devices.cpp`). The strike log is skipped because the attacker's code never writes it. 1.7 million HMAC calls at tens of milliseconds each is about a day.
 
@@ -99,7 +99,7 @@ The short version: the cryptography and the two-chip isolation are not where thi
 
 | Chip | What a fake or wrong part costs you | Caught today? |
 | :--- | :--- | :--- |
-| STM32L431 (Vault) | Clone cores often have weaker or broken read protection and a poorer random number generator. Both silently remove protections this design leans on. | Bring-up V1 reads `DEV_ID = 0x435` (`docs/rev_a_bringup_plan.md`). The driver handles the RNG seed/clock error flags (`stm32l431_hal.cpp` line 221). A clone can pass both. |
+| STM32L431 (Vault) | Clone cores often have weaker or broken read protection and a poorer random number generator. Both silently remove protections this design leans on. | Bring-up V1 reads `DEV_ID = 0x435` (`docs/bringup_plan.md`). The driver handles the RNG seed/clock error flags (`stm32l431_hal.cpp` line 221). A clone can pass both. |
 | ATECC608B | A blank or older part (for example a 608A, which has published fault attacks) still answers HMAC commands, so the Key works, but the "real brute-force barrier" (D3) is not what you think it is. | `atecc` bring-up command shows revision, serial and lock state (`docs/day_one_checklist.md`). Good against honest mislabels. |
 | nRF52840 module | Arrives with unknown firmware. | Yes: it is erased and flashed by you; C3 reads `INFO.PART`. |
 | RP2040 (Dock) | Has no read protection or secure boot at all, real or fake. See 3.4. | n/a |

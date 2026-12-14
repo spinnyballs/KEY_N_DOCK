@@ -1,6 +1,6 @@
 # Firmware toolchain, builds and flashing (Windows laptop)
 
-Set up on 2026-12-11 for Phase B of [key_firmware_plan.md](key_firmware_plan.md): the three images build for their chips and are ready to flash when the Rev A boards arrive. Nothing here has run on silicon yet; the bring-up order and pass/fail tests are in [rev_a_bringup_plan.md](rev_a_bringup_plan.md).
+Set up on 2026-12-11 for Phase B of [key_firmware_plan.md](key_firmware_plan.md): the three images build for their chips and are ready to flash when the dev boards arrive (since 2026-12-15 only the modular set, #17, is ordered: carrier + U1/U2 breakouts + a stock Pico, so the Dock always uses the `pico` build). Nothing here has run on silicon yet; the bring-up order and pass/fail tests are in [bringup_plan.md](bringup_plan.md).
 
 ## 1. What is installed where
 
@@ -56,7 +56,7 @@ The cloud container can also build the Key and Dock images: `apt-get install gcc
 
 Probe choice is still open (bring-up decision R3). Replace `cmsis-dap.cfg` with `stlink.cfg` for an ST-Link or `jlink.cfg` for a J-Link.
 
-**Key / Vault** on `J_SWD_V`:
+**Key / Vault** on `J_SWD_V` (modular set: the U1 breakout's `J3`):
 
 ```powershell
 openocd -f interface/cmsis-dap.cfg -f target/stm32l4x.cfg -c "reset_config srst_only srst_nogate connect_assert_srst" -c "program firmware/build-vault/vault/knd_vault_fw.elf verify reset exit"
@@ -64,9 +64,9 @@ openocd -f interface/cmsis-dap.cfg -f target/stm32l4x.cfg -c "reset_config srst_
 
 RTT console (bring-up V2): start OpenOCD without `exit`, then in its telnet port (4444): `rtt setup 0x20000000 0x10000 "SEGGER RTT"`, `rtt start`, `rtt server start 9090 0`, and connect a terminal to `localhost:9090`. Never set RDP Level 2 on a dev board.
 
-**Dock**: hold `SW_BOOT` while plugging `J101`, then copy `knd_dock_fw.uf2` to the `RPI-RP2` drive, or `picotool load -x firmware/build-dock/knd_dock_fw.uf2`. The USB CDC console shows a banner with the flash JEDEC ID (expect `EF 40 16`). Set the clock with a `TIME <unix_s>` line.
+**Dock**: hold `SW_BOOT` while plugging `J101` (modular set: the Pico's BOOTSEL while plugging its USB), then copy `knd_dock_fw.uf2` to the `RPI-RP2` drive, or `picotool load -x firmware/build-dock/knd_dock_fw.uf2`. The USB CDC console shows a banner with the flash JEDEC ID (expect `EF 40 16` on Rev A, `EF 40 15` on the Pico). Set the clock with a `TIME <unix_s>` line.
 
-**Comms** on `J_SWD_C` (needs `COMMS_EN = 1` from the Vault, or 3.3 V into `JP_COMMS`, bring-up §4.5):
+**Comms** on `J_SWD_C` (modular set: the U2 breakout's `J4`; needs `COMMS_EN = 1` from the Vault, or 3.3 V into `JP_COMMS`, bring-up §4.5):
 
 ```powershell
 openocd -f interface/cmsis-dap.cfg -f target/nordic/nrf52.cfg -c "program firmware/build-comms/zephyr/zephyr.hex verify reset exit"

@@ -77,7 +77,7 @@ Both Key (`XYC-IR26C-LX4` / `VEMT2023SLX01`) and Dock (`VSMY2940GX01` / `VEMT202
 
 ### 3.1a Message Layout V0 (frozen 2026-12-10, D8)
 
-Written down from the draft both firmwares already use (`firmware/vault/include/knd/vault/ir_link.hpp`, `firmware/dock/include/knd/dock/ir_layout.hpp` `DraftLayoutV0`). Change it only if IR calibration on Rev A (#7) shows a problem.
+Written down from the draft both firmwares already use (`firmware/vault/include/knd/vault/ir_link.hpp`, `firmware/dock/include/knd/dock/ir_layout.hpp` `DraftLayoutV0`). Change it only if IR calibration (#7, on the modular set's cabled IR modules, then the final boards) shows a problem.
 
 | `TYPE` | Name | `SEQ` | `TOTAL` | Payload |
 | :--- | :--- | :--- | :--- | :--- |

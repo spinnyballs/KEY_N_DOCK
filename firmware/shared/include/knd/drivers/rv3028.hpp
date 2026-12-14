@@ -4,7 +4,7 @@
 // Uses the chip's own 32-bit UNIX time counter (registers 0x1B..0x1E), which
 // runs independently of the calendar registers, so no date maths is needed.
 //
-// Backup supply (docs/rev_a_bringup_plan.md §4.2): from the factory the chip
+// Backup supply (docs/bringup_plan.md §4.2): from the factory the chip
 // has backup switchover DISABLED (BSM = 00) and the trickle charger OFF. The
 // firmware must write the EEPROM backup register once:
 //   Key  U11: BSM = level switching, TCE = 1, TCR = 3 kOhm (charges C_VB1..4)

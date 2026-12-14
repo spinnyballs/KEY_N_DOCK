@@ -1,8 +1,8 @@
 # Day-one checklist: from boards arriving to a working Key and Dock
 
-Written 2026-12-12 for Roshan's schedule: about 14 days of prep, then about 14 days in China with JLC express shipping. The goal is that nothing is built, written or downloaded on the bench; you only solder, plug in, flash and read results.
+Written 2026-12-12 for Roshan's schedule: about 14 days of prep, then about 14 days in China with JLC express shipping. The goal is that nothing is built, written or downloaded on the bench; you only solder, plug in, flash and read results. **Updated 2026-12-15:** only the modular set (#17) is ordered, so every step below is for the carrier + U1/U2 breakouts + Pico. Rev A is not ordered.
 
-This page is the order of work. The detailed pass limits stay in [rev_a_bringup_plan.md](rev_a_bringup_plan.md) (§ numbers below) and [ir_calibration_plan.md](ir_calibration_plan.md); record numbers in §9 of the bring-up plan.
+This page is the order of work. The detailed pass limits stay in [bringup_plan.md](bringup_plan.md) (§ numbers below) and [ir_calibration_plan.md](ir_calibration_plan.md); record numbers in §9 of the bring-up plan. What the modular set can't test, and where it moves: [bringup_plan.md](bringup_plan.md#deferred-to-the-final-boards).
 
 ---
 
@@ -10,27 +10,30 @@ This page is the order of work. The detailed pass limits stay in [rev_a_bringup_
 
 ### A1. Order (critical path)
 
-Decided 2026-12-12: order **both** the Rev A board and the modular set, when a JLC promo shows up. Place the order **about 7 days before the China window starts**. JLC needs roughly 4–6 days for 4-layer PCBA, plus 1–2 days for express shipping in China, so the boards arrive on day 1.
+Decided 2026-12-15: order **only the modular set**, when a JLC promo shows up, **about 7 days before the China window starts**. JLC needs roughly 4–6 days for 4-layer PCBA, plus 1–2 days for express shipping in China, so the boards arrive on day 1.
 
 | Item | Notes |
 | :--- | :--- |
-| Rev A dev board, 4-layer, `JLC04161H-7628`, **black mask**, 5 PCBs / **2 assembled** (R5) | Gerbers/BOM/CPL in `hardware/dev_board/fab/`. `U2` stays DNP (hand reflow). Run the DFM and stock checks from AGENTS.md §5 the day you order. |
-| Modular set: `carrier_100x100` (4-layer PCBA), `u1_stm32l431_breakout`, `u2_mdbt50q_breakout` | Exports in `hardware/dev_board_mod/exports/`. Still needs your review (`jlceda/PROGRESS.md` "Next"): U1 21 mm width, module pinouts, U2 now 4-layer. Black mask, DFM + stock check before ordering. |
-| Stencil for the `U2` pads (if cheap) | For the low-temp paste reflow (§4.5). |
-| IR lens coupons and printed jigs | Being handled in the separate 3D-printing thread (your printer in Auckland). |
+| `carrier_100x100` (4-layer PCBA), `u1_stm32l431_breakout` (2-layer PCBA), `u2_mdbt50q_breakout` (4-layer PCBA) | Exports in `hardware/dev_board_mod/exports/`. **Black mask** on all three. Still needs your review (`hardware/dev_board_mod/jlceda/PROGRESS.md` "Next"): U1 21 mm width, module pinouts, U2 now 4-layer. Run the DFM and stock checks the day you order. Quantity: 2 assembled of each (bring-up R5, confirm when ordering). **Open:** whether JLC places the MDBT50Q on the U2 breakout (as exported) or it stays off for a hand reflow; you decide after seeing the new modular board. |
+| Cabled IR modules (#7) | Planned, not designed yet (needs the UwU PC with JLC EDA). If the carrier needs a change to take them, that has to happen before this order. Order them with the set if they are ready; see [ir_calibration_plan.md](ir_calibration_plan.md) §1a. |
+| IR lens coupons and printed jigs | Being handled in the separate 3D-printing thread (your printer in Auckland). The IR jig needs a module holder once the modules exist. |
+
+No stencil or low-temperature paste is needed if JLC places the MDBT50Q on the U2 breakout (as exported). If you decide to leave it off, bring `Sn42/Bi58` paste, flux and a hot plate, and reflow it onto the breakout before B5.
 
 ### A2. Buy (Taobao or locally)
 
 Must have on day one:
 
-- [ ] **2× CMSIS-DAP SWD probes** (Raspberry Pi Debug Probe or DAPLink clones; R3). One covers the Key STM32 and the nRF52840, and the second lets you watch Comms while the Key drives it. Get the 10-pin or loose dupont leads that fit `J_SWD_V` / `J_SWD_C` and the breakout SWD headers.
-- [ ] **Raspberry Pi Pico** (RP2040, the original 2 MB one, not a Pico 2) ×2 for the modular carrier. 2×20 female sockets and male headers for the Pico and both breakouts.
+- [ ] **2× CMSIS-DAP SWD probes** (Raspberry Pi Debug Probe; R3). One for the Key STM32 (U1 breakout `J3`), one for the nRF52840 (U2 breakout `J4`) or the Pico. Dupont leads fit the 2.54 mm SWD headers; connect SWDIO, SWCLK and GND only.
+- [ ] **Raspberry Pi Pico** (RP2040, the original 2 MB one, not a Pico 2) ×2.
+- [ ] **Sockets and headers, per set:** 6× 1×20 female sockets, 2.54 mm (`J_U1L`/`J_U1R`, `J_U2L`/`J_U2R`, `J_PICOL`/`J_PICOR`), 6× 1×20 male headers (2 per breakout, 2 per Pico), plus 1×5 male headers for the breakout SWD headers and the jumpers/test pins.
 - [ ] 3× 0.96" SSD1306 I2C OLED modules. **Check the pin order is `GND, VCC, SCL, SDA`**; many modules swap GND and VCC.
-- [ ] `Sn42/Bi58` low-temp solder paste, flux, IPA.
 - [ ] AAA holder (JST-PH 2P) + Eneloop AAA cells, CR2032.
 - [ ] microSD: one 8–32 GB SDHC card, formatted FAT32 (R6).
 - [ ] Ø5 × 2 mm N52 magnets (Hall interlock).
-- [ ] USB-C cables (data), a micro-USB cable for the Pico.
+- [ ] USB-C data cable (for `J1`), micro-USB data cables for the Picos.
+- [ ] Paint pen for pin-1 marks.
+- [ ] Cable and connectors for the IR modules, once their design says which.
 
 Strongly recommended: Nordic PPK2 (µA sleep currents, can also be the 1.2 V AAA source), a cheap 8-channel logic analyzer, a USB-C power meter. The full list is in bring-up §1.
 
@@ -40,27 +43,27 @@ Strongly recommended: Nordic PPK2 (µA sleep currents, can also be the 1.2 V AAA
    ```powershell
    powershell -ExecutionPolicy Bypass -File firmware\tools\knd_build.ps1
    ```
-   It runs the host tests and leaves every image in `firmware\out\` with `BUILD_INFO.txt` (commit, sizes, hashes). Expect all steps `OK`.
+   It runs the host tests and leaves every image in `firmware\out\` with `BUILD_INFO.txt` (commit, sizes, hashes). Expect all steps `OK`, and check that `firmware\out\dock-pico\` exists (the Pico build of the Dock images).
 2. Install a serial terminal for the Dock (PuTTY or Windows Terminal + `plink`), and check `openocd --version` and `picotool version` work in a fresh PowerShell after `. .\firmware\tools\knd_env.ps1`.
-3. Pack: laptop + charger, probes, cables, OLEDs, magnets, AAA + holder, CR2032, microSD, paste, Picos, sockets.
+3. Pack: laptop + charger, probes, cables, OLEDs, magnets, AAA + holder, CR2032, microSD, Picos, sockets and headers, paint pen, IR modules and cables.
 
 ---
 
 ## B. Day 1 at the bench
 
-Do board **A** first, all the way through stage 2, before touching board B.
+Do **set A** first, all the way through stage 2, before touching carrier B. Plug or unplug a breakout or the Pico only with every source off, and always check pin 1: a breakout turned 180° puts its GND on `VAULT_3V3`.
 
-### B1. Unpowered checks (bring-up §2): about 30 min per board
+### B1. Unpowered checks (bring-up §2): about 1 h per set including headers
 
-Visual check, `U9` clone pinout, rail-to-ground resistances, moat continuity (invariant 1), seam open, fit headers. **Don't reflow `U2` yet** (R1).
+Visual check, `U9` clone pinout, rail-to-ground resistances (carrier and both breakouts), moat continuity (invariant 1), seam open. Breakouts: U1 `BOOT0` reads ~10 kΩ to GND with **`J4` open**; U2's `SJ1`/LDO/USB-C are not fitted. Then solder the sockets and headers (header jigs; solder each breakout's headers while it is plugged into the carrier), mark pin 1 everywhere and repeat the rail resistances.
 
-### B2. Power, no firmware (bring-up §3): about 1 h
+### B2. Power, carrier only (bring-up §3): about 1 h
 
-1.2 V into `J_AAA` with a 100 mA limit: `TP_V33` 3.20–3.36 V; `TP_C33`, `TP_CVB`, `IR_PWR`, `IR_RX_PWR` < 10 mV. Then USB fallback, OVP ramp and hot plug, and Dock power. The blank RP2040 shows up as `RPI-RP2` (Rev A); on the modular board the Pico does the same when you plug in its own USB.
+No breakouts, no Pico, no OLED. 1.2 V into `J_AAA` with a 100 mA limit: `TP_V33` 3.20–3.36 V; `TP_C33`, `TP_CVB`, `IR_PWR`, `IR_RX_PWR`, `KOLED_VCC` < 10 mV. Then USB fallback on `J1`, AAA + USB together (measure the AAA current with USB in, 1.7), OVP ramp and hot plug on `J1`. Power off, plug in the U1 breakout, repeat 1.1 and 1.3. Last, the Pico: hold BOOTSEL, plug its USB into the PC: `DOCK_3V3` 3.25–3.35 V and the `RPI-RP2` drive appears.
 
 ### B3. Key self-test (bring-up §4.1–4.4): 10 min
 
-Probe on `J_SWD_V` (modular: the U1 breakout's SWD header), AAA or USB power on.
+Probe on the U1 breakout's SWD header `J3` (pin 1 3V3 not connected, 2 SWDIO, 3 SWCLK, 5 GND), AAA or USB power on.
 
 ```powershell
 . .\firmware\tools\knd_env.ps1
@@ -78,77 +81,81 @@ The image runs a self-test at reset and shows **SELFTEST PASS** or **n FAILED** 
 | `rtc_cfg` | RV-3028 at 0x52, EEPROM = BSM level, trickle ON 3 kΩ, CLKOUT on (written if not) | I2C pull-ups, U11 |
 | `rtc_tick` | UNIX counter advances 1 s | crystal inside the RV-3028 |
 | `atecc` | wake, revision, serial 01 23…, lock state shown | U12 orientation; never locked by this image |
-| `oled` | SSD1306 at 0x3C | module pin order; modular: `JP_KOLED` or Q_OLED (PB0 is driven LOW) |
+| `oled` | SSD1306 at 0x3C | module pin order; `JP_KOLED` or `Q_OLED` (PB0 is driven LOW) |
 | `buttons` | none stuck | ESD resistor/cap, switch orientation |
 | `comms_off` | COMMS_EN, USB_EN, PA9 all LOW | invariant 2/3: stop and check |
 | `hall` | shows docked / not docked (info only) | |
 | `flash` | page 127 erase/program/verify + timing (V8) | |
 | `flash_ecc` | no ECC double errors since boot | |
 
-Then the interactive checks (`help` lists them): `i2c`, `btn` (press each button, put a magnet on the Hall sensor), `adc`, `rtc`, `atecc`, `oled pwr 0/1` (modular), `pbkdf2` (V10: record the ms), `stop2` (sleep current 3.1 with the PPK2).
+Then the interactive checks (`help` lists them): `i2c`, `btn` (press each button, put a magnet on the Hall sensor), `adc`, `rtc`, `atecc`, `oled pwr 0/1` (V12, O3), `pbkdf2` (V10: record the ms), `stop2` (sleep current 3.1 with the PPK2; run `oled pwr 0` first, or `R_OLED_PU` adds ~33 µA).
 
 ### B4. Dock self-test (bring-up §4.6–4.7): 10 min
 
-Rev A: hold `SW_BOOT` while plugging `J101`. Modular: hold the Pico's BOOTSEL while plugging its USB, and close `JP_DOCK` so the Pico's 3V3 feeds the Dock half.
+Hold the Pico's BOOTSEL while plugging its USB in. Always use the Pico build:
 
 ```powershell
-.\firmware\tools\knd_flash.ps1 dock bringup                 # Rev A
-.\firmware\tools\knd_flash.ps1 dock bringup -Dock pico      # modular carrier
+.\firmware\tools\knd_flash.ps1 dock bringup -Dock pico
 ```
 
-Open the new COM port in PuTTY (any baud). The banner shows the boot self-test result. LED_D steady means passed, blinking means failed. Checks: `qspi_id` (EF 40 16 Rev A, EF 40 15 Pico), `qspi_rw`, `rtc_cfg` (**trickle must be OFF**: the CR2032 is not rechargeable), `rtc_tick`, `oled`, `sd` (64 KB write/read/verify, needs a FAT32 card), `buttons`, `ir_idle` (comparator idles HIGH, no stray bytes).
+(`knd_flash.ps1` defaults to `-Dock reva`, the Rev A build: never use that on the Pico.) Open the new COM port in PuTTY (any baud). The banner shows the boot self-test result. LED_D on the carrier steady means passed, blinking means failed. Checks: `qspi_id` (`EF 40 15` on the Pico), `qspi_rw`, `rtc_cfg` (**trickle must be OFF**: the CR2032 is not rechargeable), `rtc_tick`, `oled`, `sd` (64 KB write/read/verify, needs a FAT32 card), `buttons`, `ir_idle` (comparator idles HIGH, no stray bytes).
 
-### B5. Comms (bring-up §4.5): about 1 h including the reflow
+### B5. Comms (bring-up §4.5): about 30 min
 
-1. Only after B2 passes on that board: reflow `U2` (165–172 °C peak), inspect, repeat the `COMMS_3V3`/`COMMS_VBUS`/`COMMS_RX` resistance checks.
+1. Only after B2 and B3 pass on that set: power off, plug the U2 breakout into `J_U2L`/`J_U2R` (pin 1!), repeat the `COMMS_3V3`/`COMMS_VBUS`/`COMMS_RX` resistance checks.
 2. In the Key RTT console: `comms on`. Measure C1/C2.
-3. Second probe on `J_SWD_C`:
+3. Second probe on the U2 breakout's SWD header `J4` (pin 2 SWDIO, 3 SWDCLK, 5 GND):
    ```powershell
    .\firmware\tools\knd_flash.ps1 comms bringup -Rtt
    ```
    If OpenOCD says the chip is protected: `knd_flash.ps1 comms recover` once, then flash again. `LED_C` blinks 3 times at boot. The RTT window prints counters every second.
 4. From the Key console: `ping 1000`. Comms should show `ok=1000 crc=0` (C5). Run `pa9 high yes` only with `comms off`, for C4.
-5. BLE: `ble 0`, then `pair 0 123456`, and pair a phone using that passkey. Then `type hello` types into the phone (C7). USB: `comms on usb`, `usb`, `type hello` types into the PC (C8).
+5. BLE: `ble 0`, then `pair 0 123456`, and pair a phone using that passkey. Then `type hello` types into the phone (C7). USB: `comms on usb`, `usb`, `type hello` types into the PC through `J1` (C8).
 6. Flash the product Comms image when done: `knd_flash.ps1 comms app`.
 
-### B6. IR link (ir_calibration_plan.md §5): board A snapped (I1)
+### B6. IR link (ir_calibration_plan.md §3–5): cabled IR modules
 
-Key on the Dock magnets (the Hall interlock powers the IR only when docked). Key: RTT console. Dock: COM port.
+The carrier is **not snapped**: the IR modules carry the optics on their cables (ir_calibration_plan.md §1a). Plug the Key modules into the Key half and the Dock modules into the Dock half, put them in the jig's module holder, and tape a magnet on `U13` (the Hall interlock powers the Key IR only with the magnet). Key: RTT console. Dock: COM port.
 
 | Test | Key | Dock |
 | :--- | :--- | :--- |
-| Scope square wave | `ir tx square 9600 30` | (scope `TP_DIRA`) |
+| Scope square wave | `ir tx square 9600 30` | (scope `TP_DIRA` against `TP_DGND_IR`) |
 | Key → Dock errors | `ir tx prbs 9600 60` | `ir rx 9600 60` (CSV, 1 line/s) |
 | Dock → Key errors | `ir rx 9600 60` | `ir tx prbs 9600 60` |
-| Ambient false triggers | (lift the Key) | `ir idle 60` |
-| Own echo | `ir echo 9600 100` | `ir echo 9600 100` (Key lifted) |
+| Ambient false triggers | (lift the Key modules) | `ir idle 60` |
+| Own echo | `ir echo 9600 100` | `ir echo 9600 100` (Key modules lifted) |
+| Cable crosstalk | `ir echo 9600 100` with its receiver module covered | same |
 | Round-trip time | `ir ack 9600 120` | `ir rtt 9600 1000` |
 
 Repeat at 19200/38400/57600 to measure margin; the product stays at 9600 (I5). Copy the CSV lines into `docs/ir_calibration_results.md`.
 
-**Tuning the link timing without rebuilding:** flash the Dock with `knd_flash.ps1 dock app-dev` (the production `app` image refuses these commands and cannot be rebooted into BOOTSEL over USB, so hold `SW_BOOT`/BOOTSEL to reflash it). The dev Dock's USB console takes `IR?` (lists every timeout and retry with its range) and `IR <name> <value>`. The Key's RTT console takes the same lines; the bring-up images use `tune`. Values reset at power-off. The console warns when the Key and Dock values would disagree. When a value is settled, change its default in `firmware/shared/include/knd/ir_tuning.hpp` and rebuild both images.
+If the modules aren't ready: B6 shrinks to the single-end checks of ir_calibration_plan.md §3 (Hall interlock, LED seen by a phone camera, TV remote into each receiver). The rest waits for the modules.
+
+**Tuning the link timing without rebuilding:** flash the Dock with `knd_flash.ps1 dock app-dev -Dock pico` (the production `app` image refuses these commands and cannot be rebooted into BOOTSEL over USB, so hold BOOTSEL to reflash it). The dev Dock's USB console takes `IR?` (lists every timeout and retry with its range) and `IR <name> <value>`. The Key's RTT console takes the same lines; the bring-up images use `tune`. Values reset at power-off. The console warns when the Key and Dock values would disagree. When a value is settled, change its default in `firmware/shared/include/knd/ir_tuning.hpp` and rebuild both images.
 
 ### B7. Product images and the whole flow
 
 ```powershell
-.\firmware\tools\knd_flash.ps1 key app-dev        # board A: unlocked ATECC, software binder (never a real vault)
-.\firmware\tools\knd_flash.ps1 dock app           # (-Dock pico on the modular board)
+.\firmware\tools\knd_flash.ps1 key app-dev            # set A: unlocked ATECC, software binder (never a real vault)
+.\firmware\tools\knd_flash.ps1 dock app -Dock pico
 ```
 
-Set the Dock clock from the PC: send `TIME <unix seconds>` on its COM port (PowerShell: `[DateTimeOffset]::UtcNow.ToUnixTimeSeconds()`), then confirm on the Dock. On the Key: first-boot setup (PIN, 24 words, quiz), then Dock › Pair, check-in, backup to the microSD, and restore to board B's Key. That proves #8/#10 on hardware.
+Set the Dock clock from the PC: send `TIME <unix seconds>` on its COM port (PowerShell: `[DateTimeOffset]::UtcNow.ToUnixTimeSeconds()`), then confirm on the Dock. On the Key: first-boot setup (PIN, 24 words, quiz), then Dock › Pair, check-in, backup to the microSD, and restore to set B's Key. That proves #8/#10 on hardware.
 
-Board B gets the real `key app` image only after its ATECC608B config is written and locked (R2, bring-up §4.4).
+Carrier B's Key gets the real `key app` image only after its ATECC608B config is written and locked (R2, bring-up §4.4).
 
 ---
 
-## C. Things to watch on the modular carrier
+## C. Things to watch on the modular set
 
-- **Dock = stock Pico**: 2 MB flash, so its builds keep data at `0x1EC000` instead of `0x3EC000`. Always pass `-Dock pico` for this board. Its `LED_D` is on GP17; the Pico's own LED on GP25 stays on while the firmware runs.
-- **Key OLED power gate**: `Q_OLED` is controlled by `PB0` (`OLED_EN_N`, LOW = on). All images drive it LOW at reset. If you leave `JP_KOLED` open to test the gate, watch the I2C bus while the OLED is off: the module's pull-ups and ESD diodes can load SDA/SCL, which the RTC and ATECC share (O3).
-- **U1 breakout BOOT0 jumper** must be in the GND position or the STM32 starts in the ROM bootloader.
+- **Dock = stock Pico**: 2 MB flash, so its builds keep data at `0x1EC000` instead of `0x3EC000`. Always pass `-Dock pico`. Its `LED_D` is on GP17; the Pico's own LED on GP25 stays on while the firmware runs. The Pico powers the Dock half through `R_JMP_D`; if you remove it to measure current, keep the meter across `JP_DOCK` while the Pico runs, or the Pico back-powers the Dock half through its GPIOs.
+- **Key OLED power gate**: `Q_OLED` is controlled by `PB0` (`OLED_EN_N`, LOW = on). All images drive it LOW at reset and keep it LOW in STOP2, so `R_OLED_PU` draws ~33 µA: run `oled pwr 0` before a sleep-current reading. If you leave `JP_KOLED` open, watch the I2C bus while the OLED is off: the module's pull-ups and ESD diodes can load SDA/SCL, which the RTC and ATECC share (V12, O3).
+- **U1 breakout `BOOT0` jumper `J4` stays open.** A jumper there ties `BOOT0` to 3V3 and the STM32 starts in its ROM bootloader instead of your image.
+- **U2 breakout:** leave its own USB-C `J5`, LDO and `SJ1` unfitted. With `SJ1` closed, USB power could reach the Comms rail without going through `U7` (invariant 3).
+- **Breakout antenna:** keep probe leads and fingers off the U2 breakout's antenna end during BLE tests.
 
 ## D. If something blocks you
 
-- Probe won't connect to the STM32: check NRST is wired (`knd_flash.ps1` retries without it), hold the board in reset, then try `-Probe stlink` if you have one.
-- `picotool` says no device: hold BOOTSEL/`SW_BOOT` while plugging in, or copy the `.uf2` to the `RPI-RP2` drive.
+- Probe won't connect to the STM32: the Pi Debug Probe has no reset wire, so `knd_flash.ps1`'s connect-under-reset fails and it retries without NRST. That retry can't reach a chip asleep in STOP2: hold the U1 breakout in reset (`J3` pin 4 to GND) while it starts, or try `-Probe stlink` if you have one. Check `J4` is open.
+- `picotool` says no device: hold BOOTSEL while plugging in, or copy the `.uf2` to the `RPI-RP2` drive.
 - Self-test results and RTT logs: `knd_rtt.ps1 key -Log key_A.txt` saves the session to a file, which you can paste to Claude.

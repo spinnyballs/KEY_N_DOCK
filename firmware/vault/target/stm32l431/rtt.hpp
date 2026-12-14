@@ -1,5 +1,5 @@
 #pragma once
-// Minimal SEGGER RTT console (decision R3 in rev_a_bringup_plan.md: the Key's
+// Minimal SEGGER RTT console (decision R3 in bringup_plan.md: the Key's
 // STM32 has no USB or spare UART, so test output goes over SWD). Compatible
 // with J-Link RTT Viewer, OpenOCD `rtt` and probe-rs: one up channel (target
 // -> host, 1 KB, drops on overflow, never blocks) and one down channel

@@ -96,7 +96,7 @@ Needs the laptop (the cloud container has no `arm-none-eabi-gcc`, Zephyr or nRF 
 - nRF52840: nRF Connect SDK build for the MDBT50Q (custom board definition from the Rev A netlist: `P0.08` RX, `P0.13` LED).
 - Optional, if Roshan wants BLE work before Rev A arrives: an nRF52840 USB dongle or DK (see decision D9) lets the Comms firmware pair with real phones and PCs now, fed from a USB-serial adapter in place of the Vault.
 
-## 4. Phase C: needs Rev A boards (#5, #6, #7)
+## 4. Phase C: needs the dev boards (#5, #6, #7; since 2026-12-15 the modular set, #17)
 
 | Driver / task | Notes |
 | :--- | :--- |
@@ -146,4 +146,4 @@ No decision needed (just do it): handoff storage details (#8 item 2, as implemen
 3. A4 BIP-39 + A3 Restore receiver
 4. A5 UI core + PNG screen simulator (can split into 2–3 PRs)
 5. A6 Comms core (any time, independent)
-6. Phase B toolchain builds on the laptop, then Phase C drivers when Rev A arrives
+6. Phase B toolchain builds on the laptop, then Phase C drivers when the dev boards (modular set) arrive

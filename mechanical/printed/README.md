@@ -1,6 +1,6 @@
 # Printed mock-ups and jigs
 
-Parts to print on the local FDM printer (0.4 mm nozzle, black PETG) during the prep window, so the IR calibration ([docs/ir_calibration_plan.md](../../docs/ir_calibration_plan.md), #7) and hand assembly ([docs/rev_a_bringup_plan.md](../../docs/rev_a_bringup_plan.md), #5) can start the day the boards arrive. Everything is parametric OpenSCAD built from the real board files, so a layout change is one `tools/build_all.sh` away.
+Parts to print on the local FDM printer (0.4 mm nozzle, black PETG) during the prep window, so the IR calibration ([docs/ir_calibration_plan.md](../../docs/ir_calibration_plan.md), #7) and hand assembly ([docs/bringup_plan.md](../../docs/bringup_plan.md), #5) can start the day the boards arrive. Everything is parametric OpenSCAD built from the real board files, so a layout change is one `tools/build_all.sh` away.
 
 | Folder | What |
 | :--- | :--- |
@@ -31,6 +31,8 @@ Sand the faces near the optics matte (bridge, the Key edge area of the frame). *
 The screws go straight into 2.7 mm holes in the PETG (self-tapping). Don't over-tighten.
 
 ## IR alignment jig
+
+> **2026-12-15: only the modular set is being ordered (no Rev A).** The jig below was designed around a snapped Key half standing over the Dock half's optics, and the carrier can't do that closer than 9.5 mm (see "Known limits"). The IR link will be calibrated on small **cabled IR modules** instead (LED and receiver modules on 10–20 cm cables, [ir_calibration_plan.md](../../docs/ir_calibration_plan.md) §1a). They aren't designed yet. When they are, the jig needs a **module holder**: for example a plate for the Dock modules where the Dock half's optics sat (y = 29 mm line, 15.00 mm pitch, under the existing bridge) and a plate for the Key modules that screws into the frame in place of the Key half, so the base, towers, legs, shims, spacers and bridge are reused as they are. Everything below still describes the jig with Rev A, which stays valid if a Rev A board is ever built.
 
 ![Rev A in the jig](preview/ir_jig_reva_gap2.png)
 
@@ -76,7 +78,7 @@ The towers sit at y = 36–50 mm so the Rev A Dock USB-C cable (left edge, y ≈
 ### Known limits (found by `tools/check_jig.sh`)
 
 - **Rev A: lowest gap 0.5 mm.** The Dock's USB-C receptacle J101 sits under the Key's left end and is about 0.5 mm taller than Q101/D101, so the Key edge lands on its shell first. So don't run Rev A with no shims: the 0.5 mm shim is its lowest setting.
-- **Carrier: lowest gap 9.5 mm as the carrier is laid out now, which is more than the shims reach (8.5 mm).** The Key's components face the Dock's bottom edge, so everything that sticks out of the Key's F side hangs over the Dock half in front of the optics. On the carrier that is the U1 breakout (11–14.6 mm out, x 45.8–66.8), its left socket `J_U1L` and the test pins `TP_KIRA`, `TP_KGND_IR`, `TP_KGND`, `TP_V33`; they land on the Dock's Pico (x 6.5–57.5, y 2–23, top 13.5 mm above the Dock PCB) and its socket `J_PICOR`. Below 2 mm the Key's `J_U1R`/`J_U2L`/`J_U2R` sockets also reach the coin cell holder `BT101` (5.4 mm tall, y 7.5–23.5). So the carrier can't do the close-gap runs until its Dock half is changed: nothing taller than about 4.5 mm in the band y 13–30 mm, for example the Pico soldered flat on its castellations or moved out of that band, and `BT101` moved. The earlier "4.5 mm" figure (PR 30) came from the mirrored model and no longer applies. Rev A has none of this.
+- **Carrier: lowest gap 9.5 mm as the carrier is laid out now, which is more than the shims reach (8.5 mm).** The Key's components face the Dock's bottom edge, so everything that sticks out of the Key's F side hangs over the Dock half in front of the optics. On the carrier that is the U1 breakout (11–14.6 mm out, x 45.8–66.8), its left socket `J_U1L` and the test pins `TP_KIRA`, `TP_KGND_IR`, `TP_KGND`, `TP_V33`; they land on the Dock's Pico (x 6.5–57.5, y 2–23, top 13.5 mm above the Dock PCB) and its socket `J_PICOR`. Below 2 mm the Key's `J_U1R`/`J_U2L`/`J_U2R` sockets also reach the coin cell holder `BT101` (5.4 mm tall, y 7.5–23.5). So the carrier can't do the close-gap runs until its Dock half is changed: nothing taller than about 4.5 mm in the band y 13–30 mm, for example the Pico soldered flat on its castellations or moved out of that band, and `BT101` moved. The earlier "4.5 mm" figure (PR 30) came from the mirrored model and no longer applies. Rev A has none of this. **Planned fix (2026-12-15):** leave the carrier as it is and calibrate on cabled IR modules in a module holder (see the note at the top of this section).
 - On the carrier, unplug the Dock OLED module from `J_DOLED` for IR tests (the Dock logs over USB anyway). Plugged in, it sits about 18–20 mm above the Dock, in the way of the Key or of the frame, whichever way it points.
 - Tilt only from gap 2 mm up (at 0–1 mm the Key's corners would touch the optics when it leans).
 

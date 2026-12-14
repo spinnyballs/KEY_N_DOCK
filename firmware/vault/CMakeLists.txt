@@ -91,7 +91,7 @@ if(KND_TARGET STREQUAL "stm32l431")
     COMMAND ${CMAKE_OBJCOPY} -O binary $<TARGET_FILE:knd_vault_fw> $<TARGET_FILE_DIR:knd_vault_fw>/knd_vault_fw.bin
     COMMAND ${CMAKE_SIZE} $<TARGET_FILE:knd_vault_fw>
     VERBATIM)
-  # Bring-up / self-test image (rev_a_bringup_plan.md §6): RTT console always.
+  # Bring-up / self-test image (bringup_plan.md §6): RTT console always.
   add_executable(knd_key_bringup
     ${KND_STM32_SOURCES}
     target/stm32l431/startup.cpp

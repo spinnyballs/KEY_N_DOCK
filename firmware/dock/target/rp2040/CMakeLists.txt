@@ -76,7 +76,7 @@ set_source_files_properties(dock_main.cpp dock_drivers.cpp sd_card.cpp PROPERTIE
 knd_dock_app(knd_dock_fw OFF)
 knd_dock_app(knd_dock_fw_dev ON)
 
-# Bring-up / self-test image (rev_a_bringup_plan.md §6): USB CDC shell.
+# Bring-up / self-test image (bringup_plan.md §6): USB CDC shell.
 add_executable(knd_dock_bringup
   ${CMAKE_CURRENT_LIST_DIR}/../../../bringup/dock/dock_bringup.cpp
   dock_drivers.cpp
