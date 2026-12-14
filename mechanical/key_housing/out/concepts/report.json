@@ -1,0 +1,59 @@
+{
+ "B": {
+  "title": "Slab, all nylon",
+  "size_mm": [
+   33.1,
+   67.8,
+   23.3
+  ],
+  "mass_g": {
+   "nylon": 10.2,
+   "nylon2": 3.1,
+   "glass": 1.0,
+   "clear": 0.0,
+   "btn": 0.1
+  },
+  "housing_mass_g": 14.4,
+  "overlaps_with_board_stack": {},
+  "metal_to_antenna_mm": null,
+  "note": "no metal in the housing"
+ },
+ "C": {
+  "title": "Sleeve, metal tube",
+  "size_mm": [
+   33.1,
+   67.8,
+   23.9
+  ],
+  "mass_g": {
+   "ti": 30.6,
+   "nylon": 8.7,
+   "glass": 1.2,
+   "clear": 0.0,
+   "btn": 0.1
+  },
+  "housing_mass_g": 40.6,
+  "overlaps_with_board_stack": {},
+  "metal_to_antenna_mm": 8.0
+ },
+ "D": {
+  "title": "Swivel guard",
+  "size_mm": [
+   33.1,
+   82.3,
+   27.3
+  ],
+  "mass_g": {
+   "nylon": 11.7,
+   "nylon2": 3.9,
+   "glass": 1.0,
+   "ti": 32.0,
+   "clear": 0.0,
+   "btn": 0.1
+  },
+  "housing_mass_g": 48.8,
+  "overlaps_with_board_stack": {},
+  "metal_to_antenna_mm_open": 3.0,
+  "note": "guard closed covers the antenna end: Bluetooth only with the guard swung open"
+ }
+}

@@ -17,3 +17,12 @@ Setup: `pip install cadquery trimesh matplotlib shapely networkx`, node 18+, Pla
 Coordinates: X across (+X = button side), Y along (0 = PCB bottom/IR edge, + toward the keyring), Z through (0 = PCB front face, + toward the lens).
 
 PETG fit print: the STLs print fine on a 0.4 mm nozzle for fit checks. Lay the frame on its front face, the door on its rim, the sled on its floor's front face; supports only under the cap's keyring slot.
+
+## Alternative concepts (2026-12-14)
+
+`concepts/` holds three concept-level alternatives around the same board and inner stack (B slab, C sleeve,
+D swivel guard). See [docs/key_housing_concepts.md](../../docs/key_housing_concepts.md).
+
+```
+$PY concepts/concepts.py && node concepts/build_concepts.mjs && node concepts/shoot_concepts.cjs && $PY concepts/sheet.py
+```

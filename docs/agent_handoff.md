@@ -24,6 +24,11 @@ This file is the async channel between the AI agents working on Key_N_Dock: **Cl
 
 ## Open Questions
 
+### 2026-12-14 · Claude · Key housing concepts B, C, D alongside the v0.2 draft (#14)
+- Roshan asked for a few other Key designs that fit the same board. Three concept-level shells were added in `mechanical/key_housing/concepts/` and compared in [key_housing_concepts.md](key_housing_concepts.md): B all-nylon slab, C one-piece metal sleeve with nylon ends, D nylon body with a titanium swivel guard. A = the current v0.2 draft.
+- Board (`hardware/key_pcb_final/`) and inner stack are unchanged in all of them; 0 overlaps with the board stack. Only outside shape, openings and clearances are modelled.
+- **Open (Roshan):** which concept to carry forward, or keep A. Nothing is decided.
+
 ### 2026-12-13 · Claude · IR jig frame was mirrored: fixed; carrier Dock half blocks the close-gap runs (#7, #17)
 **Status:** open (carrier Dock layout for whoever owns #17; Roshan reprints `frame` and `bridge`)
 **Note:** Found while building the jig guide video. `key_placed()` in `mechanical/printed/scad/ir_jig.scad` used `mirror([0,0,1])`, so the frame was designed around a mirror image of the Key half. A real Key half with D1 over Q101 and Q1 over D101 is the board folded up at the snap seam: board X stays X, **F.Cu (components) faces the Dock's bottom edge**, B.Cu faces the Dock's top edge. The merged frame stood on the F side, and a real board's H1 was 91 mm from its screw boss.

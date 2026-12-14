@@ -1,0 +1,213 @@
+{
+ "B": {
+  "title": "Slab, all nylon",
+  "parts": {
+   "nylon__body": {
+    "explode": [
+     0,
+     0,
+     0
+    ]
+   },
+   "nylon2__door": {
+    "explode": [
+     0,
+     0,
+     -1
+    ]
+   },
+   "glass__lens": {
+    "explode": [
+     0,
+     0,
+     0.8
+    ]
+   },
+   "clear__ir_window_1": {
+    "explode": [
+     0,
+     -0.6,
+     0
+    ]
+   },
+   "clear__ir_window_2": {
+    "explode": [
+     0,
+     -0.6,
+     0
+    ]
+   },
+   "btn__button_cap_1": {
+    "explode": [
+     0.6,
+     0,
+     0
+    ]
+   },
+   "btn__button_cap_2": {
+    "explode": [
+     0.6,
+     0,
+     0
+    ]
+   },
+   "btn__button_cap_3": {
+    "explode": [
+     0.6,
+     0,
+     0
+    ]
+   }
+  }
+ },
+ "C": {
+  "title": "Sleeve, metal tube",
+  "parts": {
+   "ti__sleeve": {
+    "explode": [
+     0,
+     0,
+     0
+    ]
+   },
+   "nylon__end_plug": {
+    "explode": [
+     0,
+     -1,
+     0
+    ]
+   },
+   "nylon__cap": {
+    "explode": [
+     0,
+     1.6,
+     0
+    ]
+   },
+   "glass__lens": {
+    "explode": [
+     0,
+     0,
+     0.8
+    ]
+   },
+   "clear__ir_window_1": {
+    "explode": [
+     0,
+     -0.6,
+     0
+    ]
+   },
+   "clear__ir_window_2": {
+    "explode": [
+     0,
+     -0.6,
+     0
+    ]
+   },
+   "btn__button_cap_1": {
+    "explode": [
+     0.6,
+     0,
+     0
+    ]
+   },
+   "btn__button_cap_2": {
+    "explode": [
+     0.6,
+     0,
+     0
+    ]
+   },
+   "btn__button_cap_3": {
+    "explode": [
+     0.6,
+     0,
+     0
+    ]
+   }
+  }
+ },
+ "D": {
+  "title": "Swivel guard",
+  "parts": {
+   "nylon__body": {
+    "explode": [
+     0,
+     0,
+     0
+    ]
+   },
+   "nylon2__door": {
+    "explode": [
+     0,
+     0,
+     -1
+    ]
+   },
+   "glass__lens": {
+    "explode": [
+     0,
+     0,
+     0.8
+    ]
+   },
+   "ti__guard": {
+    "explode": [
+     0,
+     0,
+     0
+    ]
+   },
+   "ti__pivot_pin": {
+    "explode": [
+     0,
+     0,
+     0
+    ]
+   },
+   "clear__ir_window_1": {
+    "explode": [
+     0,
+     -0.6,
+     0
+    ]
+   },
+   "clear__ir_window_2": {
+    "explode": [
+     0,
+     -0.6,
+     0
+    ]
+   },
+   "btn__button_cap_1": {
+    "explode": [
+     0.6,
+     0,
+     0
+    ]
+   },
+   "btn__button_cap_2": {
+    "explode": [
+     0.6,
+     0,
+     0
+    ]
+   },
+   "btn__button_cap_3": {
+    "explode": [
+     0.6,
+     0,
+     0
+    ]
+   }
+  },
+  "swivel": [
+   "ti__guard"
+  ],
+  "pivot": [
+   0.0,
+   65.0
+  ]
+ }
+}
