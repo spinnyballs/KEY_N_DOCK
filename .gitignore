@@ -45,3 +45,4 @@ firmware/build-*/
 
 # Flashable images collected by firmware/tools/knd_build.ps1
 firmware/out/
+docs/ir_jig_guide.mp4
