@@ -78,8 +78,8 @@ Roshan asked to see B with the back built out so the battery side is flat too.
 
 - **Size does not grow:** 32.6 x 67.8 x 23.3 mm, the same as B. The rounded back was already as deep as the AAA
   cell needs in the middle; B2 only fills in the two shoulders either side of the cell, so it lies flat on both faces.
-- **Weight:** shell 14.8 g + door 2.8 g + lens and small parts 1.1 g, against 14.4 g for the rounded B shell.
-  B2 also models the board carrier (7 g), which B does not have yet.
+- **Weight:** body 12.0 g + door 2.8 g = 14.8 g of shell, against 13.3 g for the rounded B (about 1.5 g more).
+  B2 also models the board carrier (7 g), which B does not have yet, so B2 totals about 23 g.
 - **Battery door** is now a shallow flat lid (3 mm deep, seam where the back edge rounding ends) with a thumb grip,
   instead of a deep domed shell.
 - **Board carrier** (new, grey in the exploded views): floor behind the board's parts, AAA bay with the two contact
