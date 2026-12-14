@@ -1,7 +1,7 @@
 #pragma once
 // RP2040 (Pico SDK) implementations of the Dock HAL (knd/dock/hal.hpp).
 // UNTESTED ON SILICON: each class names its bring-up test in
-// docs/rev_a_bringup_plan.md §4.6 / §4.7.
+// docs/bringup_plan.md §4.6 / §4.7.
 #include <cstddef>
 #include <cstdint>
 

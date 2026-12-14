@@ -1,4 +1,4 @@
-# Bring-up and self-test firmware (rev_a_bringup_plan.md §6, decision R4).
+# Bring-up and self-test firmware (bringup_plan.md §6, decision R4).
 # Portable shell + IR calibration codec, host-tested; the chip images are
 # built by the Vault (stm32l431) and Dock (rp2040) target builds:
 #   key_bringup  -> vault/CMakeLists.txt  (knd_key_bringup.elf/.hex)

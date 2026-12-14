@@ -1,0 +1,311 @@
+# Dev Board Bring-Up Plan: modular set (#5 assembly, #6 power and invariants)
+
+Status: **plan, not run yet.** Written 2026-12-11 for the Rev A board, retargeted 2026-12-15 to the modular set (#17), which is now the only dev board being ordered.
+IR link tuning and the Hall interlock are in [ir_calibration_plan.md](ir_calibration_plan.md) (#7). The order of work at the bench is [day_one_checklist.md](day_one_checklist.md).
+
+**Decision (Roshan, 2026-12-15):** order only the modular set: `carrier_100x100` + `u1_stm32l431_breakout` + `u2_mdbt50q_breakout`, with a stock Raspberry Pi Pico as the Dock MCU. Rev A (`hardware/dev_board/`) is not ordered. The carrier's Key half was generated from the Rev A netlist, so the pass limits below carry over unchanged. The steps that only Rev A had (hand reflow of `U2`, the Dock's own USB-C and OVP, the bare RP2040 core) are dropped from this plan and listed under [Deferred to the final boards](#deferred-to-the-final-boards). The Rev A version of this plan is in git history as `docs/rev_a_bringup_plan.md`.
+
+Sources: [pin_connections_netlist.md](pin_connections_netlist.md) (circuit and pin names), `hardware/dev_board_mod/jlceda/spec/` (`carrier.json`, `u1_breakout.json`, `u2_breakout.json` = the netlists of the three boards; `carrier_place.json` = part positions in mm, origin bottom left), [PROGRESS.md](../hardware/dev_board_mod/jlceda/PROGRESS.md) (design log, DRC and moat check), the exports in `hardware/dev_board_mod/exports/`, [hardware_architecture.md](hardware_architecture.md), [protocols.md](protocols.md), [key_firmware_plan.md](key_firmware_plan.md) and the open items in [agent_handoff.md](agent_handoff.md).
+
+---
+
+## The board set
+
+| Board | What's on it | Fitted by hand (not in the JLC BOM) |
+| :--- | :--- | :--- |
+| **Carrier** `carrier_100x100` (4-layer PCBA, 100 × 100 mm, snap seam at y 45–47 mm like Rev A's) | **Key half** (y > 47 mm): the Rev A Key circuit without the two MCUs: AAA boost `U3`, USB-C `J1` + OVP `U15` + ESD `D2`, LDO `U4`, ideal diodes `U5`/`U6`, Comms switches `U7`/`U8`, one-way buffer `U9`, USB mux `U10`, RTC `U11`, ATECC608B `U12`, Hall `U13` + `Q4`/`Q5`, IR `D1`/`Q1`/`Q2`/`U14`, 3 buttons, `LED_V`/`LED_C`, and the new OLED power gate `Q_OLED` (on `PB0`). **Dock half** (y < 45 mm): IR `D101`/`Q101`/`Q102`/`U105`, RTC `U104` + CR2032 `BT101`, microSD `J102`, buttons `SW_RST`/`SW_MSC`, `LED_D`. The Dock half has no USB-C, OVP or RP2040: the Pico brings those. | 1×20 sockets `J_U1L`/`J_U1R`, `J_U2L`/`J_U2R`, `J_PICOL`/`J_PICOR`; `J_AAA`, `J_KOLED`, `J_DOLED`, `J_LA_K`/`J_LA_C`/`J_LA_D`, `JP_VAULT`/`JP_COMMS`/`JP_KOLED`/`JP_DOCK`, test pins `TP_*` |
+| **U1 breakout** (2-layer PCBA, 21 × 51 mm) | `STM32L431CCT6` and its decoupling, `BOOT0` pull-down `R1` (10 kΩ) and jumper `J4` (to 3V3), `NRST` cap. Crystal `Y1`, reset button and LED are not fitted (the LSE comes from the RV-3028 `CLKOUT`, as on Rev A). | 2× 1×20 male headers (bottom side), SWD header `J3` |
+| **U2 breakout** (4-layer PCBA, 21 × 51 mm) | `MDBT50Q-1MV2` (JLC places it, per the exported BOM, so there is no hand reflow) and its decoupling. Its own USB-C `J5`, LDO `U2` and solder jumper `SJ1` are not fitted. | 2× 1×20 male headers (bottom side), SWD header `J4`, optional `P1` header `J3` |
+| **Raspberry Pi Pico** (bought: the original RP2040 Pico, 2 MB flash) | Dock MCU, flash, crystal, USB, 3.3 V regulator. It powers the Dock half from its pin 36 `3V3(OUT)` through `R_JMP_D` (0 Ω), with `JP_DOCK` in parallel for current measurement. | Male headers; optionally a 3-pin header on its SWD pads |
+
+The breakouts use the Pico pin convention: pins 1–20 run down the left row and 21–40 up the right row. The carrier keeps Rev A's GPIO assignment on every chip, so the `board_rev_a.hpp` pin maps, the Comms board `knd_comms_reva` and the Rev A net names all still apply. The only additions are `PB0` = `OLED_EN_N` on the Key (LOW = OLED powered) and `LED_D` on GP17 of the Pico.
+
+**SWD headers**
+
+| Header | Pin 1 | Pin 2 | Pin 3 | Pin 4 | Pin 5 |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| U1 `J3` (Key STM32) | 3V3 | SWDIO (`PA13`) | SWCLK (`PA14`) | NRST | GND |
+| U2 `J4` (Comms nRF52840) | 3V3 | SWDIO | SWDCLK | RESET (`P0.18`) | GND |
+| Pico SWD pads | SWCLK | GND | SWDIO | | |
+
+The Raspberry Pi Debug Probe has no power or reset wire: connect SWDIO, SWCLK and GND only, never the 3V3 pin.
+
+---
+
+## Deferred to the final boards
+
+What the Rev A board would have covered and the modular set can't. Each of these is repeated or first done on the final Key (#12), the final Dock (#13) or the cradle (#14).
+
+| Check | Why not on the modular set | Where it moves |
+| :--- | :--- | :--- |
+| **Real IR spacing:** lowest Key-to-Dock gap with the optics on a real board edge, reflections off the boards and solder mask, the usable gap/offset/tilt window for the cradle (I4) | The carrier's Key half can't get closer than about 9.5 mm to the Dock optics in the jig (its U1 breakout lands on the Pico). The link is calibrated on cabled IR modules instead ([ir_calibration_plan.md](ir_calibration_plan.md) §1a). They give the circuit values (resistors, LED current, lens dye level), not the layout. | Final Key + Dock boards and the cradle: repeat IR plan §5.2 (gap, offset, tilt) and §5.4 (echo) |
+| **Key power path with USB plugged in:** the boost (3.28 V) and the LDO (3.3 V) are only ~20 mV apart, so the AAA may still feed the vault while USB is in (Roshan's simulation, 2026-12-13) | It **does run on the carrier** (step 1.7: same `U3`, `U4`, `U5`, `U6`), but the answer depends on the tolerances of the individual parts | Repeat on the final Key (#12). Decide on a fix (for example a Schottky after the boost) only if the measurements show it matters (Roshan, 2026-12-14: the Key is rarely on USB) |
+| **Low-temperature hand reflow of the MDBT50Q** (`Sn42/Bi58`, 165–172 °C peak) | JLC places the module on the U2 breakout | Final Key (#12), where `U2` stays DNP. Optional practice: reflow a loose MDBT50Q onto a spare bare U2 breakout PCB |
+| **Dock USB-C, OVP and ESD** (`J101`, `U106`, `D102`), the **bare RP2040 core** (trap 5: `VREG_VOUT`, 27 Ω USB resistors, `SW_BOOT`) and the 4 MB+ QSPI flash | The Pico replaces all of it | Final Dock (#13) |
+| **Key OLED with the final module and wire pads** | The carrier tests the same kind of module on `J_KOLED` (O3), not the final mounting | Re-check O3 on #12 |
+
+---
+
+Ground rules for the whole bring-up:
+- Work on **set A** (carrier A with its breakouts and Pico) first. Keep **carrier B** untouched until carrier A has passed stage 3, so a design fault found on A can be fixed on B before B is powered. Breakouts and Picos can move between sets once they have passed their own tests.
+- Plug or unplug a breakout or the Pico **only with every source off** (AAA, `J1`, the Pico's USB, probes).
+- **Mark pin 1** on every breakout and socket with a paint pen before the first plug-in. The sockets are not keyed, and a breakout turned 180° puts its module pin *n* into socket pin *n* ± 20: on the U1 breakout that connects its GND to `VAULT_3V3` and its 3V3 to GND.
+- Every powered step uses a **current-limited** source. Note the current at every step; an unexpected jump is the first sign of a fault.
+- Record every measurement in the results tables (§9). A step passes only when its numbers are written down.
+- **Never set STM32 RDP Level 2** on a dev board (it permanently locks SWD). Stay at RDP Level 0 for all of bring-up. Never write nRF52840 `APPROTECT` from test firmware.
+- The ATECC608B config and data zone locks are **permanent**. Lock only on the chosen spare (decision R2: carrier B's `U12`), never on carrier A.
+- If `R_JMP_D` is removed to measure the Dock current, keep the meter (or a jumper) across `JP_DOCK` whenever the Pico runs. Otherwise the Pico's GPIOs back-power the unpowered Dock half through its I2C, SD and button pull-ups.
+
+---
+
+## 1. Equipment
+
+| Item | Used for | Notes |
+| :--- | :--- | :--- |
+| Bench PSU, 2 channels, 0–20 V, current limit with mA resolution | AAA input on `J_AAA` (0.7–1.5 V), USB-C OVP tests on `J1` (5–12 V, 20 V optional) | Must be able to limit at 20–100 mA |
+| µA current meter: **Nordic PPK2** (recommended) or µCurrent Gold + DMM | STOP2 sleep, Comms idle, OLED sleep (O3), AAA-side total, AAA current with USB in (1.7) | PPK2 can also be the 1.2 V AAA source in source-meter mode and logs current over time |
+| DMM with diode test and continuity | Unpowered checks, rail voltages | |
+| Oscilloscope, 2+ channels, ≥ 50 MHz | Boost start-up, QOD discharge, OVP trip, hold-up, IR analog waveforms (#7) | 10× probes with short ground springs; scope grounds `TP_KGND_IR` next to `TP_KIRA` and `TP_DGND_IR` next to `TP_DIRA` |
+| USB logic analyzer, 8 ch, ≥ 24 MS/s (sigrok/PulseView) | `J_LA_K`, `J_LA_C`, `J_LA_D`: UART, I2C, SPI, IR TX/RX | All signals here are 3.3 V, so a 2 V input threshold is fine |
+| 2× Raspberry Pi Debug Probe (CMSIS-DAP, decision R3) | SWD on U1 `J3`, U2 `J4` and the Pico; RTT console | The Key STM32 has no USB or debug UART, so test output goes over **SEGGER RTT** through SWD |
+| USB-C power meter (inline), micro-USB data cable | `J1` current and voltage; the Pico's USB | |
+| USB-C female breakout + male-to-male cable, or a USB-C plug breakout | Feeding the bench PSU into `J1` for OVP tests | CC pins: the carrier has 5.1 kΩ pull-downs, so a plain plug breakout works |
+| USB-C PD trigger board (9/12/15/20 V) | Realistic "rogue charger" OVP test on `J1` | |
+| Soldering iron, 0603 resistor kit (100 Ω–100 kΩ), solder wick | Sockets and headers, `R_JMP_*` removal, threshold resistor swaps | |
+| Header soldering jigs (`mechanical/printed/stl/header_jigs/`: carrier and breakout) | Keep every socket and header square | See [mechanical/printed/README.md](../mechanical/printed/README.md) |
+| Paint pen | Pin-1 marks on breakouts, Pico and sockets | |
+| Microscope or 10× loupe | Inspection before power | |
+| 2× (+1 spare) 0.96" SSD1306 I2C OLED modules | `J_KOLED`, `J_DOLED` | **Check module pin order** against `GND, 3V3, SCL, SDA` before plugging in |
+| JST-PH 2P AAA holder, Eneloop AAA (fresh and part-flat), CR2032 | Real-battery tests | |
+| microSD cards: 2 GB SD, 8 GB and 32 GB SDHC, 64 GB SDXC; 2+ brands | Dock storage tests | |
+| N52 disc magnets Ø5 × 2 mm (spares), calipers | Hall interlock (also #7) | |
+| Cabled IR modules and their cables (being designed) | IR calibration (#7) | [ir_calibration_plan.md](ir_calibration_plan.md) §1a |
+
+Not needed for this set: the hot plate, `Sn42/Bi58` paste and stencil (JLC places the MDBT50Q). Bring them only if the order is changed to leave the module off the U2 breakout.
+
+---
+
+## 2. Stage 0: before any power (both sets, unpowered)
+
+1. **Visual inspection** under magnification against the previews and PDFs in `hardware/dev_board_mod/exports/` (`carrier/carrier_preview.png`, `u1/u1_preview.png`, `u2/u2_preview.png`): polarity of `D1`, `D101`, `LED_*`; `U*` pin-1 marks; no bridges on `U10` (UQFN-10), `U9` (1 × 1.5 mm DFN), `U12` (UDFN-8) and `U3` (WSON-6) on the carrier, on the LQFP-48 of the U1 breakout and on the castellations of the MDBT50Q.
+2. **`U9` clone check.** `C7598677` is UMW's SN74LVC1G125DRYR, not TI ([agent_handoff.md](agent_handoff.md), datasheet entry). Compare UMW's pinout pin by pin with TI's DRY pinout. The schematic uses: 1 = `OE#` (GND), 2 = `A` (`VAULT_TX_BUF`), 3 = GND, 4 = `Y` (`COMMS_RX`), 5 = NC, 6 = `VCC` (`COMMS_3V3`). With the DMM in diode mode, check that pin 1 and pin 3 read 0 Ω to `GND` and that `COMMS_RX` is not shorted to `VAULT_TX`.
+3. **Rail-to-ground resistance** (DMM, both polarities, write both values).
+   - Carrier Key half: `AAA_VIN`, `BOOST_3V3`, `VAULT_3V3` (`TP_V33`), `COMMS_3V3` (`TP_C33`), `COMMS_VBUS` (`TP_CVB`), `USB_VBUS_RAW`, `USB_5V`, `USB_LDO_3V3`, `VBACKUP_RTC`, `IR_PWR` (`Q4` drain), `IR_RX_PWR` (`C_U14`), `KOLED_VCC` (`J_KOLED` pin 2).
+   - Carrier Dock half: `DOCK_3V3` (`J_DOLED` pin 2), `DOCK_VBACKUP`, `PICO_3V3` (`JP_DOCK` pin 1).
+   - U1 breakout: 3V3 to GND (module pins 40 and 20). U2 breakout: 3V3 to GND (pins 40 and 20), VBUS to GND (pin 18).
+
+   Pass: none below ~100 Ω (large caps charge up during the reading; wait for it to settle). Carrier A and B should read alike, and so should the two breakouts of each kind; a rail that differs is a fault.
+4. **Moat check (invariant 1).** Continuity between every Comms-side net and every Vault-side net must be open: in particular `COMMS_RX`↔`VAULT_TX`, `COMMS_3V3`↔`VAULT_3V3`, `COMMS_VBUS`↔`USB_5V`. `TP_CGND`↔`TP_KGND` is expected to be 0 Ω (shared `GND`). The moat is at x = 67–72 mm as on Rev A (`moat_check.js` passed in JLC EDA); the U1 breakout sits left of it (x 45.8–66.8) and the U2 breakout right of it (x 73.5–94.5).
+5. **Seam check.** `GND` (Key) to `DOCK_GND` should be open; the halves share no net.
+6. **Breakout checks.**
+   - U1: `BOOT0` (`J4` pin 1) to GND reads about 10 kΩ (`R1`). **Leave `J4` open:** a jumper there ties `BOOT0` to 3V3 and the STM32 starts in its ROM bootloader.
+   - U2: `SJ1`, the LDO `U2` and the USB-C `J5` are not fitted, so nothing but the carrier's `U7` can power the module (invariant 3). VBUS (module pin 18) to 3V3 (pin 40) must be open.
+7. **Fit sockets and headers.** Carrier sockets with the carrier header jig. The breakouts' male headers go on the bottom side: solder them while the breakout is plugged into the carrier's sockets, so they mate exactly (use the breakout jig for the first one). Then `J_AAA`, `J_KOLED`, `J_DOLED`, `J_LA_*`, `JP_VAULT`, `JP_COMMS`, `JP_KOLED`, `JP_DOCK`, test pins, and the Pico's headers. Leave `JP_KOLED` open (the OLED is then switched by `Q_OLED`). Mark pin 1 everywhere, then repeat step 3 on the carrier to catch socket bridges.
+
+---
+
+## 3. Stage 1: power rails and protections (#6), carrier only
+
+Carrier A with **no breakouts, no Pico and no OLED**. With no STM32 in its socket, `COMMS_EN` and `USB_EN` are held low by `R_PD1`/`R_PD2` (100 kΩ), `IR_RX_EN_N` is pulled up by `R_IRRX_PU`, and `OLED_EN_N` by `R_OLED_PU`, so every switch is off. That is the state the invariants must hold in, and a power fault at this stage can't reach the STM32 or the nRF52840.
+
+| # | Step | Expected / pass |
+| :--- | :--- | :--- |
+| 1.1 | PSU 1.2 V, limit 100 mA, into `J_AAA` (pin 1 = `AAA_VIN`). Watch input current while it starts. | `TP_V33` = **3.20–3.36 V** (3.28 V nominal: `0.8 × (1 + 310k/100k)`). Input current settles low (well under 1 mA expected with no MCU fitted; record it). No hiccup. |
+| 1.2 | Scope `TP_V33` at power-on. | Monotonic rise, no repeated restart. Ripple in PFM: note the value (expect tens of mV). |
+| 1.3 | `TP_C33`, `TP_CVB`, `IR_PWR`, `IR_RX_PWR`, `KOLED_VCC` with the DMM. | **< 10 mV** each (invariants 2 and 5; `Q_OLED` off). |
+| 1.4 | Repeat 1.1 at **0.90 V** cold start into the 88 µF bank. | Reaches regulation, no hiccup loop. Then lower the PSU slowly and note where `TP_V33` falls out of regulation (record; spec allows running below 0.9 V after start). |
+| 1.5 | Ride-through: load `VAULT_3V3` with ~550 Ω (≈ 6 mA, a flash write), cut the AAA input, scope `TP_V33`. | `VAULT_3V3` stays **≥ 1.8 V for ≥ 15 ms** (hardware_architecture.md §2.3 says the 88 µF bank `C_H1..4` rides through > 15 ms of cell bounce). |
+| 1.6 | **USB fallback:** AAA removed, 5 V into `J1` through the USB power meter. | `TP_V33` ≈ 3.3 V (via `ETA7014` → `XC6206` → `LM66100` `U6`). `TP_C33` and `TP_CVB` **< 10 mV** (invariant 3: no USB bypass to Comms). `VBUS_SENSE` ≈ 2.5 V (measure at socket `J_U1L` pin 12, or the `R_VS1`/`R_VS2` node). |
+| 1.7 | AAA (1.2 V) **and** USB together, then pull each in turn. Then, with both in, **measure the AAA input current** (PPK2 as the source, or the PSU's current readout). Repeat this current reading in 3.5 with the STM32 running. | No glitch on `TP_V33` below 3.0 V on either pull. The PSU on `AAA_VIN` shows no reverse current (the voltage at `J_AAA` must not rise above the PSU setting). Record how much current the AAA still supplies with USB in, idle and active. Record only; see [Deferred to the final boards](#deferred-to-the-final-boards). |
+| 1.8 | **OVP, slow ramp:** PSU into `J1` through the breakout, limit 100 mA, ramp 5.0 → 6.5 V in 0.1 V steps; measure `USB_5V` (`U15` OUT). | `USB_5V` follows the input, then drops to 0 V at the trip point. Pass: trip **5.5–6.0 V** (5.73 V nominal). Ramping back down re-enables output. |
+| 1.9 | **OVP, hot plug:** PSU preset to 9 V, then 12 V (and the PD trigger board at 9/12/15/20 V), plug in while scoping `USB_5V`. | `USB_5V` peak **< 6.0 V** (TPS22919 abs max) and settles at 0 V. `TP_V33` stays powered from the AAA if fitted. Afterwards, 5 V still works (1.6 passes again). |
+| 1.10 | **Plug in the U1 breakout** (all power off, pin 1 checked), then repeat 1.1 and 1.3. | `TP_V33` unchanged. Input current rises by the blank STM32's few mA. 1.3 still < 10 mV (a blank STM32 leaves its pins Hi-Z). |
+| 1.11 | **Dock power:** Pico in `J_PICOL`/`J_PICOR` (`R_JMP_D` fitted), hold BOOTSEL and plug the Pico's micro-USB into a PC port. | `DOCK_3V3` 3.25–3.35 V (`J_DOLED` pin 2). The Pico's boot ROM enumerates as USB mass storage **`RPI-RP2`**. |
+
+If 1.1 fails: stop, check `U3` orientation and the pin map. Note: the TI datasheet's DRV pinout is 1 = GND, 2 = VOUT, 3 = FB, 4 = EN, 5 = SW, 6 = VIN, 7 = EP; the carrier netlist matches it.
+
+The Pico's micro-USB has no OVP: power it only from a PC port or a plain 5 V charger. Keep the Dock half's load well under the ~300 mA that the Pico datasheet recommends for `3V3(OUT)`; microSD writes are the largest load.
+
+---
+
+## 4. Stage 2: per-chip smoke tests
+
+Each chip gets a pass/fail list. The test firmware that drives them is listed in §6. Run in this order, since later chips need earlier ones (the STM32 switches the Comms rail on; the OLED shows results).
+
+### 4.1 STM32L431 Vault (U1 breakout), set A
+
+| # | Test | Pass |
+| :--- | :--- | :--- |
+| V1 | SWD on the U1 breakout's `J3`. Read `DBGMCU_IDCODE`. (The Pi Debug Probe has no reset line; `knd_flash.ps1` tries connect-under-reset, then retries without NRST.) | DEV_ID = `0x435` (STM32L43x/L44x). Option bytes: RDP = Level 0, `nBOOT0`/`nSWBOOT0` as the firmware expects (boot from main flash with `BOOT0` pulled low, `J4` open). |
+| V2 | Flash `key_bringup` (§6). RTT console prints a banner. `LED_V` on the carrier (`PB12`, active low) blinks. | Banner seen, LED blinks at the expected rate on HSI16 (checks the clock tree). |
+| V3 | Buttons `PA0`/`PA1`/`PA4` (carrier `SW_UP`/`SW_SEL`/`SW_DN`): press each, long-press each, Up+Down together. | Each press reported once, no bounce events with the RC + 30 ms software debounce. `PA0`/`PA1` wake from STOP2. |
+| V4 | ADC `PA6`: PSU at 0.90 / 1.05 / 1.20 / 1.50 V on `J_AAA`. | Reading within **±20 mV** of the DMM at `J_AAA` (after the 10 kΩ/100 nF filter). The firmware's `≥ 1050 mV` flash-write gate switches at the right point. |
+| V5 | `PA5` `VBUS_SENSE` EXTI: plug/unplug `J1`. | One edge per plug/unplug. |
+| V6 | I2C1 scan (`PB6`/`PB7`) with the OLED unplugged, then plugged and powered (`oled pwr 1`). | `0x52` (RV-3028) and `0x60` (ATECC608B) without the OLED; `0x3C` added with it. Logic analyzer on `J_LA_K` 4–5: rise time < 1 µs at 100 kHz (the OLED module's own pull-ups add to `R_I2C1/2`; note the combined value). |
+| V7 | TRNG: read 1 MB, run a quick health check (no stuck words, byte histogram flat). | TRNG ready, no seed/clock errors. |
+| V8 | Flash: erase/program/read-back a page in bank A and bank B; time a page erase and a 2 KB program. | Correct data; record times (used by the Restore ACK timing in #7). |
+| V9 | **Torn-write ECC (handoff #8 item 9):** cut power during a double-word program (bench PSU switched by a GPIO-driven MOSFET or a manual pull during a long program loop), reboot, read the torn double-word. | NMI fires with `FLASH_ECCR.ECCD`; the handler clears it and the read is skipped; no HardFault. Repeat ≥ 20 cuts. |
+| V10 | **PBKDF2 timing (handoff #8 item 4, key_firmware_plan §4):** run 16,384 iterations at the production clock. | Record ms. Target ≤ ~1 s unlock; adjust the iteration count if not. |
+| V11 | `PA9` and `COMMS_EN` (`PB1`), logic analyzer `J_LA_K` 1–2, across reset and boot. | `PA9` is LOW whenever `COMMS_EN = 0`, including during reset and before the firmware configures the pins (invariant 2). |
+| V12 | **OLED gate (`PB0` → `Q_OLED`)**, `JP_KOLED` open: `oled pwr 0`, then `oled pwr 1`. | `KOLED_VCC` < 10 mV with `oled pwr 0` and ≈ `VAULT_3V3` with `oled pwr 1`. With the module plugged in but unpowered, an I2C scan still finds `0x52` and `0x60` (an unpowered module can load SDA/SCL through its ESD diodes; if it doesn't, note it for #12). |
+
+### 4.2 RV-3028-C7 RTC (`U11` Key, `U104` Dock, both on the carrier)
+
+Important: **from the factory the RV-3028 has backup switchover disabled (`BSM = 00`) and the trickle charger off (`TCE = 0`)** (RV-3028-C7 Application Manual, EEPROM Backup register `0x37`). As delivered, the Key's `VBACKUP_RTC` caps never charge and the Dock's CR2032 is never used. The bring-up firmware must write the EEPROM once:
+
+| Board | `BSM` | `TCE` / `TCR` | Why |
+| :--- | :--- | :--- | :--- |
+| Key `U11` | Level switching (or direct; pick the one with lower backup current, test both) | **`TCE = 1`**, `TCR` = 3 kΩ (default) | Charges `C_VB1..4` (88 µF) from `VAULT_3V3` for the ~65 min AAA-swap grace |
+| Dock `U104` | Level switching | **`TCE = 0` (must stay off)** | CR2032 is a primary lithium cell; charging it is unsafe (`R_BT1` is only a fault limiter) |
+
+`CLKOUT` is enabled at 32.768 kHz by default (`CLKOE = 1`, `FD = 000`), which is what `PC14` (`RTC_CLKOUT`, module pin 2) needs on the Key. The Dock's `CLKOUT` pin is unconnected; disable it there to save current.
+
+| # | Test | Pass |
+| :--- | :--- | :--- |
+| R1 | Read status, check `PORF` on first power; set the time; write the EEPROM backup settings above; read back. | Settings survive a power cycle. |
+| R2 | Key: STM32 LSE in **bypass mode** from `RTC_CLKOUT`. Measure the STM32 RTC against the RV-3028 over 10 min. | LSE ready; no drift between the two. |
+| R3 | Key grace time: charge for ≥ 10 min, pull the AAA (USB unplugged), wait **65 min**, reinsert. | Time still valid (no `PORF`/`BSF` loss); log `VBACKUP_RTC` voltage at start and end. Fail below 60 min. |
+| R4 | Dock: CR2032 in, unplug the Pico's USB for 24 h. | Time kept; drift within a few seconds per day (±1 ppm part). |
+| R5 | Dock clock from a PC: send `TIME <unix_s>` / `TIME?` over the Pico's USB CDC (protocol already in `firmware/dock`). | Time set and read back. |
+
+### 4.3 SSD1306 OLED modules (`J_KOLED`, `J_DOLED`)
+
+| # | Test | Pass |
+| :--- | :--- | :--- |
+| O1 | **Before plugging in**, check the module's pin order matches `GND, 3V3, SCL, SDA` (many modules are `VCC, GND, ...`). | Matches, or the module is wired with jumper leads. |
+| O2 | Init and draw a test pattern from both the Key (I2C1) and the Dock (I2C0, Pico GP4/GP5). | Readable, no I2C NACKs at 400 kHz. |
+| O3 | **OLED sleep current (#6), A/B with the carrier's gate.** Vault in STOP2, Comms off, µA meter across `JP_VAULT`. Measure (a) the module sleeping (`0xAE` `DISPLAYOFF` + charge pump off), powered through `JP_KOLED` closed with `PB0` HIGH; (b) `JP_KOLED` open and `PB0` HIGH (`Q_OLED` off, module unpowered); (c) no module. | Record all three. **If (a) − (c) > 3–5 µA**, the final Key (#12) needs an OLED power switch like `Q_OLED`. (b) − (c) is the gate's own cost and should be well under 1 µA. Keep `PB0` HIGH in all three: while `PB0` is LOW, `R_OLED_PU` (100 kΩ) draws ~33 µA from `VAULT_3V3`. |
+
+### 4.4 ATECC608B (`U12`, on the carrier)
+
+Decision D5 (reopened 2026-12-13): the ATECC608B must enforce the PIN try limit itself ([security/atecc_try_limit.md](security/atecc_try_limit.md)), and the permanent config lock is tried on a spare chip first.
+
+| # | Test | Pass |
+| :--- | :--- | :--- |
+| E1 | Wake (SDA low ≥ 60 µs), read the revision with `Info`. | Valid response with CRC; wakes and sleeps reliably 1,000 times. |
+| E2 | Read the config zone and serial number. | Matches the documented factory config. |
+| E3 | `Random` (before lock it returns a fixed test pattern; note it), `SHA` command. | SHA matches a known vector. |
+| E4 | **On the spare only (decision R2: carrier B's `U12`):** write the planned slot config, lock config, write the secrets, lock data; run the `IHardwareBinder` flow and the try-limit design. | Output matches the host reference; repeated power cycles give the same result. Only after this passes, repeat on carrier A. |
+| E5 | Sleep current with the chip in sleep. | Adds < 1 µA to STOP2 (datasheet sleep current is well below). |
+
+### 4.5 U2 breakout (nRF52840 Comms) and the `U9` one-way buffer (#6)
+
+1. Only after stage 1 and §4.1 pass on that carrier: with all power off, plug the U2 breakout into `J_U2L`/`J_U2R` (pin 1 checked). Re-run stage 0 step 3 for `COMMS_3V3`, `COMMS_VBUS` and `COMMS_RX` with it in.
+2. First power with `R_JMP_C` still fitted, current-limited AAA source, `key_bringup` command `comms on` (`COMMS_EN = 1`). If you'd rather not trust the STM32 yet: remove `R_JMP_C` and feed 3.3 V (limit 50 mA) into the `COMMS_3V3` side of `JP_COMMS`. Don't back-feed `U7`'s output while it is off.
+
+| # | Test | Pass |
+| :--- | :--- | :--- |
+| C1 | `COMMS_EN = 1`: `TP_C33` rises. | 3.2–3.35 V, inrush doesn't pull `TP_V33` below 3.0 V (scope both). |
+| C2 | `COMMS_EN = 0`: scope `TP_C33` falling. | **< 10 mV within 10 ms** (`TPS22919` 24 Ω QOD into the breakout's ~11 µF; expect about 1.5 ms). Same for `USB_EN` → `TP_CVB`. |
+| C3 | SWD on the U2 breakout's `J4` with Comms on. Read FICR. | `INFO.PART = 0x52840`. If the debug port is locked (newer nRF52840 revisions keep `APPROTECT` on unless the firmware opens it), run a recover / `ERASEALL` once. |
+| C4 | **One-way buffer, powered off (invariant 1/2):** `COMMS_EN = 0`, test firmware drives `PA9` HIGH on purpose for 10 s. | `TP_C33` stays **< 10 mV** (`U9` `Ioff` stops back-powering the Comms rail); current out of `PA9` < 1 µA (measure with the µA meter in series with the `PA9` → `U9` path, or infer from `JP_VAULT` delta). Then restore normal behaviour (PA9 LOW). |
+| C5 | **One-way buffer, powered:** `COMMS_EN = 1`, Vault sends `CMD_PING` frames at 115200 baud. | `COMMS_RX` (`J_LA_C` 3) is a clean copy of `VAULT_TX` (`J_LA_K` 1), 0–3.3 V, delay < 50 ns. The nRF (`P0.08`) counts frames with **0 CRC errors in 100,000 frames**. |
+| C6 | No return path: with Comms powered and the nRF toggling every free GPIO, check `VAULT_TX`/`PA9` and `VAULT_3V3`. | No coupled activity on `PA9` (logic analyzer), `TP_V33` unaffected. |
+| C7 | BLE advertising from `comms_bringup`. | Seen in nRF Connect (phone) at ≥ 1 m. RSSI noted at 1 m. Keep hands and probe leads off the breakout's antenna end. |
+| C8 | USB HID: `USB_EN = 1`, cable in `J1`. | `U10` connects `D+/D−`; the PC enumerates the nRF52840 as a HID keyboard; typing a test string works. With `USB_EN = 0` the PC sees **no device** (`U10` Hi-Z, invariant 3). |
+| C9 | **BLE reconnect time (handoff 12-10 item 3):** bond a phone and a PC, then time from `MODE_BLE` to an encrypted (LESC L4) link, 20 tries per host. | Record median and worst case. The Comms 8 s keystroke hold must exceed the worst case with margin; change the constant in protocols.md §2.2 if not. |
+
+### 4.6 Raspberry Pi Pico Dock
+
+| # | Test | Pass |
+| :--- | :--- | :--- |
+| D1 | Blank Pico enumerates `RPI-RP2` (stage 1.11). `picotool info -a`. | Flash size **2 MB**, JEDEC ID `EF 40 15` (`W25Q16JV`). |
+| D2 | Copy `dock_bringup.uf2` from `firmware/out/dock-pico/` (built with `KND_DOCK_BOARD=pico`). USB CDC console prints a banner. `LED_D` on the carrier (GP17, active low) blinks. | Banner seen. The Pico's own LED (GP25) stays on while the firmware runs. |
+| D3 | BOOTSEL held at power-up. | Enters `RPI-RP2` even with firmware present. |
+| D4 | SWD on the Pico's debug pads (solder a 3-pin header pointing up) with the second probe. Optional. | Connects and halts (useful later for debugging). |
+| D5 | Buttons GP15/GP16 (carrier `SW_RST`/`SW_MSC`). | Clean events through `ButtonDecoder` (short / 1 s hold). |
+| D6 | I2C0 scan (GP4/GP5). | `0x52`, plus `0x3C` with the OLED. |
+| D7 | QSPI flash: erase/program/read the staging region (**`0x1EC000`** on the Pico), power-cut during a chunk write, reboot. | Staged data and chunk bitmap survive as designed in `firmware/dock` (`storage.hpp`). Nothing below `0x1EC000` is touched. |
+
+### 4.7 microSD (`J102`, SPI1 on GP10–13, CD on GP14)
+
+| # | Test | Pass |
+| :--- | :--- | :--- |
+| S1 | Card detect: insert/remove. | GP14 low with a card, one event per insert. |
+| S2 | **Hot-plug droop:** scope `DOCK_3V3` while inserting a card with the Dock running. | No brown-out reset; droop recorded (`C_SD1` 10 µF + `C_SD2` 100 nF at the socket and `C_D3V3` 10 µF, fed from the Pico's regulator through `R_JMP_D`). |
+| S3 | SPI init at 400 kHz, then raise the clock (12.5 / 25 MHz). | All cards in §1 initialise; record the highest clock with 0 CRC errors. |
+| S4 | FAT32: write a 63,712 B `vault_<gen>_<hash>.enc`, read it back, compare SHA-256; repeat 100×; also on a nearly full card. | 100/100 match; the Dock firmware's save path (write → read back → SHA check) passes. |
+| S5 | Pull the card in the middle of a write. | No corrupted older files; firmware reports the failure and retries (`kSaveRetryMs`). |
+| S6 | SDXC (64 GB, exFAT from the factory). | Rejected with a clear message (decision R6: FAT32 only). |
+
+---
+
+## 5. Stage 3: sleep currents and whole-board checks (#6)
+
+Fit the OLED only where the step says so. Remove `R_JMP_V` (and `R_JMP_C` for 3.3) with the iron and put the µA meter across the jumper pins. Before every STOP2 reading, run `oled pwr 0`: all images keep `PB0` LOW, and while it is LOW `R_OLED_PU` alone draws ~33 µA (see O3).
+
+| # | Measurement | Pass |
+| :--- | :--- | :--- |
+| 3.1 | `VAULT_3V3` load in STOP2 (RTC alarm armed, `PA0`/`PA1`/`PA7` wake armed, Comms off, `PB0` HIGH), OLED **unplugged**, across `JP_VAULT`. | **< 5 µA** (budget: STOP2 ~1.5 µA, Hall 0.54 µA, LM66100s, RV-3028, ATECC sleep, `U10`). |
+| 3.2 | Same with the OLED plugged in and sleeping. | See O3. |
+| 3.3 | Comms idle across `JP_COMMS`, `COMMS_EN = 0`, U2 breakout fitted. | **At the meter's floor** (< 0.1 µA on a PPK2). |
+| 3.4 | Whole Key half from the AAA side at 1.2 V (PPK2 as source), STOP2. | **≤ 15 µA** (hardware_architecture.md §2.3 expects ~11 µA at the cell). |
+| 3.5 | Active currents: UI on (OLED ~25 % lit), flash write, Comms on + BLE advertising, IR TX (docked). Also the AAA current with USB in while the STM32 runs (1.7). | Within ~30 % of the §2.3 budget table; record all. |
+| 3.6 | Wake sources from STOP2: each button, `PA7` (Hall, magnet), `PA5` (USB plug), RTC alarm. | Each wakes the Vault; no spurious wakes in 1 h. |
+| 3.7 | Reset/boot state of every security GPIO (logic analyzer + DMM over 20 power cycles): `COMMS_EN`, `USB_EN`, `PA9`, `PB10`, `PA3`, `PB0`. | `COMMS_EN`/`USB_EN` never pulse high; `PB10` is open-drain (Hi-Z) when undocked; `PA3` is analog while `IR_RX_PWR = 0 V`; `IR_PWR` and `IR_RX_PWR` stay < 10 mV without the magnet (invariant 5). `PB0` goes LOW at reset (OLED on). |
+
+When set A has passed stages 0–3, repeat stages 0–3 on carrier B (it should be quicker), then move to #7.
+
+---
+
+## 6. Test firmware needed
+
+**Done 2026-12-12** (before the boards, see [day_one_checklist.md](day_one_checklist.md)): `firmware/bringup/` holds `key_bringup` and `dock_bringup` (shell + boot self-test, IR calibration modes), and the Comms bring-up is `firmware/comms/zephyr/bringup.conf`. Bring-up firmware is throwaway-quality but kept in the repo (decision R4: `firmware/bringup/`), so results can be reproduced. It reuses the pin maps that already exist (`firmware/vault/include/knd/vault/board_rev_a.hpp`, `firmware/dock/include/knd/dock/board_rev_a.hpp`), which match the carrier. The chip drivers were written on 12-11 and are untested on silicon until the boards arrive.
+
+Builds for this set: the Key images are the same as for Rev A (they drive `PB0` LOW at reset). The Dock images must be the Pico build (`KND_DOCK_BOARD=pico`, files in `firmware/out/dock-pico/`, flash with `-Dock pico`): data at `0x1EC000`, `LED_D` on GP17. The Comms image `knd_comms_reva` fits the U2 breakout as it is: `P0.08` RX, `P0.13` LED, `P0.18` reset, USB, and the 32 kHz clock from the internal RC (the breakout's `Y1` isn't fitted, and the Rev A build doesn't use one either).
+
+| Image | Target / toolchain | Console | Contents |
+| :--- | :--- | :--- | :--- |
+| `key_bringup` | STM32L431, `arm-none-eabi-gcc` + CMake (same toolchain file as Phase B), LL drivers or bare registers | **RTT** over SWD, plus OLED | Command shell: `led`, `btn`, `adc`, `i2c scan`, `rtc get/set/eeprom`, `atecc info/rand/sha` (lock commands behind a `--spare` build flag), `oled test`, `oled pwr 0/1`, `comms on/off`, `usb on/off`, `ping N` (115200 frames to Comms), `pa9 high` (test C4 only), `trng`, `flash erase/prog/time`, `pbkdf2 N`, `stop2`, `ir ...` (see the #7 plan) |
+| `comms_bringup` | nRF52840, Zephyr / nRF Connect SDK (`firmware/comms/zephyr/` cut down) | `LED_C` blink codes; counters readable over SWD (RTT) | UART RX on `P0.08` at 115200 with the real frame parser and a good/bad frame counter; BLE advertising + LESC bond with a fixed passkey; USB HID keyboard that types a test string; GPIO toggle mode for C6 |
+| `dock_bringup` | RP2040 (Pico), Pico SDK | **USB CDC** (`stdio_usb`) | Shell: `led`, `btn`, `i2c scan`, `rtc ...`, `oled test`, `flash id/erase/prog`, `sd init/write/read/bench`, `time` (same `TIME` lines as the real firmware), `ir ...` |
+| `ir_cal` | Modes inside `key_bringup` and `dock_bringup` | Dock CSV over USB CDC | Pattern generator and bit-error counter, see [ir_calibration_plan.md](ir_calibration_plan.md) §4 |
+
+Measurements the firmware plans are waiting on (copy results into [agent_handoff.md](agent_handoff.md) when done): PBKDF2 time (V10), flash ECC NMI on torn writes (V9), flash erase/program times (V8), BLE reconnect time (C9), OLED sleep current (O3), STOP2 current (3.1), RV-3028 grace time (R3), AAA current with USB in (1.7).
+
+---
+
+## 7. Pass criteria for closing #6
+
+All of: 1.1–1.9, 1.11, 3.1, 3.3, 3.4, 3.7, C1–C2, C4, C8 (the `USB_EN = 0` half), and O3 recorded on **both carriers**. Anything that fails gets a GitHub issue or a note on #12/#13 (final boards) before #6 is closed. The checks under [Deferred to the final boards](#deferred-to-the-final-boards) go to #12/#13/#14 and don't block #6.
+
+---
+
+## 8. Decisions for Roshan
+
+| # | Question | Recommendation |
+| :--- | :--- | :--- |
+| R1 | Power the carrier alone first, and plug in the U2 breakout only after stage 1 and §4.1 pass? (On Rev A this was "reflow `U2` after the power tests".) | Yes: a power fault then can't reach either MCU, and the OVP tests run without them. |
+| R2 | Which ATECC608B is the "spare" for the permanent lock (D5)? | Carrier B's `U12` after carrier A passes stage 2, or a loose `ATECC608B-MAHDA-T` + UDFN-8 adapter if you want both carriers lockable. |
+| R3 | Which debug probes and scope do you have? | 2× Raspberry Pi Debug Probe covers all three chips with RTT; a PPK2 makes the µA tests much easier. |
+| R4 | Keep bring-up firmware in the repo (`firmware/bringup/`)? | Yes, so the measurements can be reproduced on carrier B and later on #12/#13. |
+| R5 | How many of each board to assemble? | 2 carriers, 2 U1 and 2 U2 breakouts (JLC assembles at least 2); the bare PCBs left over are spares. More breakouts are cheap if you want swap-in spares. Confirm when ordering. |
+| R6 | microSD format support on the Dock: FAT32 only (cards up to 32 GB), or exFAT too? | FAT32 only for v1; tell the user to use an SDHC card, or reformat larger cards to FAT32. |
+
+### Decisions (Roshan)
+
+- **2026-12-12:** R1–R6 as recommended: `U2` reflow after the power tests (now: U2 breakout after the power tests), board B's `U12` is the lock spare (now carrier B's), 2× CMSIS-DAP probes, bring-up firmware in `firmware/bringup/`, 2 assembled boards, microSD FAT32 only.
+- **2026-12-15:** order only the modular set; Rev A is not ordered. R5 quantities to confirm at order time.
+
+## 9. Results tables (fill in at the bench)
+
+| Step | Set A | Set B | Date | Notes |
+| :--- | :--- | :--- | :--- | :--- |
+| 1.1 `TP_V33` @ 1.2 V | | | | |
+| 1.4 cold start @ 0.90 V / dropout V | | | | |
+| 1.5 ride-through ms | | | | |
+| 1.6 `TP_V33` on USB | | | | |
+| 1.7 AAA current with USB in, idle / active µA | | | | |
+| 1.8 OVP trip V (`U15`) | | | | |
+| 1.9 hot-plug peak V (9 / 12 / 20 V) | | | | |
+| 1.11 `DOCK_3V3` V | | | | |
+| 3.1 STOP2 µA (no OLED) | | | | |
+| O3 OLED sleep µA: (a) powered / (b) gated off / (c) none | | | | |
+| 3.3 Comms idle µA | | | | |
+| 3.4 AAA-side sleep µA | | | | |
+| C2 QOD fall time | | | | |
+| C9 BLE reconnect median / worst | | | | |
+| R3 RTC grace min | | | | |
+| V8 page erase / program ms | | | | |
+| V10 PBKDF2 16,384 it ms | | | | |
+| S3 max SD SPI clock | | | | |

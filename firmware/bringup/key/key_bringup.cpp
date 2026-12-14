@@ -1,6 +1,6 @@
 // key_bringup: Rev A / modular-carrier Key (STM32L431) bring-up and self-test
 // image. Console = SEGGER RTT over SWD (the Key has no USB or spare UART).
-// Plan: docs/rev_a_bringup_plan.md §4.1-4.5 and §6, IR modes:
+// Plan: docs/bringup_plan.md §4.1-4.5 and §6, IR modes:
 // docs/ir_calibration_plan.md §4. Day-one use: docs/day_one_checklist.md.
 //
 // At reset it applies the same safe pin state as the product firmware, runs

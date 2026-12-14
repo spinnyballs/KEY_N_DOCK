@@ -10,7 +10,7 @@
 // STOP2 is measured with the RV-3028 and added to the millisecond clock, so
 // the auto-lock (D11, 2 min) still fires on wake.
 //
-// UNTESTED ON SILICON. Bring-up order: docs/rev_a_bringup_plan.md §4.1.
+// UNTESTED ON SILICON. Bring-up order: docs/bringup_plan.md §4.1.
 
 #include <cstddef>
 #include <cstdint>

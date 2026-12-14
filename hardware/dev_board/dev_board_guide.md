@@ -61,7 +61,7 @@ This single **`100.0 × 100.0 mm` 4-layer PCB** (`JLC04161H-7628`, `1.6 mm` FR4,
 
 ## 4. Recommended Bench Bring-Up Order
 
-Detailed step-by-step plans with pass/fail limits: [docs/rev_a_bringup_plan.md](../../docs/rev_a_bringup_plan.md) (#5, #6) and [docs/ir_calibration_plan.md](../../docs/ir_calibration_plan.md) (#7).
+Detailed step-by-step plans with pass/fail limits: [docs/bringup_plan.md](../../docs/bringup_plan.md) (#5, #6) and [docs/ir_calibration_plan.md](../../docs/ir_calibration_plan.md) (#7).
 
 1. **Power-Only Smoke Test:** Apply `1.2 V` current-limited (`100 mA`) to `J_AAA` → verify `TP_V33 = 3.28 V`, `TP_C33 = 0.00 V`, `TP_CVB = 0.00 V`. Repeat at `0.90 V` to confirm `TPS61099` cold-start into `88 µF`.
 2. **USB-C Fallback Test:** Remove AAA, plug USB-C into `J1` → verify `TP_V33 = 3.30 V` (via `ETA7014` → `XC6206` → `LM66100 #2`), `TP_C33 = 0.00 V`, `TP_CVB = 0.00 V` (zero USB bypass).

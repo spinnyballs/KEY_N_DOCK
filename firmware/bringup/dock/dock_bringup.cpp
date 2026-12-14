@@ -1,7 +1,7 @@
 // dock_bringup: Dock (RP2040) bring-up and self-test image, for the Rev A
 // Dock half and for the modular carrier's stock Raspberry Pi Pico (build
 // with KND_DOCK_BOARD=pico). Console = USB CDC (any serial terminal).
-// Plan: docs/rev_a_bringup_plan.md §4.2, 4.3, 4.6, 4.7, §6; IR modes:
+// Plan: docs/bringup_plan.md §4.2, 4.3, 4.6, 4.7, §6; IR modes:
 // docs/ir_calibration_plan.md §4. Day-one use: docs/day_one_checklist.md.
 //
 // At power-up it runs the self-test once (shown on the OLED, and printed when

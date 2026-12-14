@@ -1,5 +1,5 @@
 // RP2040 Dock firmware entry point for the Rev A Dev Board (Pico SDK).
-// UNTESTED ON SILICON: bring-up order is docs/rev_a_bringup_plan.md §4.6-4.7.
+// UNTESTED ON SILICON: bring-up order is docs/bringup_plan.md §4.6-4.7.
 //
 // Loop: IR bytes (always on) -> DockApp, USB CDC lines (TIME ...) -> DockApp,
 // buttons -> DockApp, tick. The Rev A board has two buttons; the final Dock's
