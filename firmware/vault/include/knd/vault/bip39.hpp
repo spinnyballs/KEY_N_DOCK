@@ -34,8 +34,8 @@ void key_to_words(const std::uint8_t key[kKeyBytes], std::uint16_t idx[kWords]) 
 // False if the checksum doesn't match (a word was mistyped).
 [[nodiscard]] bool words_to_key(const std::uint16_t idx[kWords], std::uint8_t key[kKeyBytes]) noexcept;
 
-// Letter wheel for 3 inputs (Key: Up / Down / Enter, Up+Down = back; Dock
-// joystick: up / down / OK, left = back).
+// Letter wheel for the Key's 3 buttons (Up / Down / Enter, Up+Down = back).
+// The 24 words are only ever typed on the Key (security D4).
 //   Letter mode: next/prev scroll a..z (only letters that still lead to a
 //   word), select adds the letter. Once <= kListMax words match, or after 3
 //   letters, it switches to the list of matching words.
@@ -46,14 +46,7 @@ class WordEntry {
   static constexpr std::size_t kListMax = 4U;
   enum class Mode : std::uint8_t { kLetters, kList, kDone };
 
-  // `target`: words to enter before kDone (24, or 12 for the Dock's half of
-  // a split Restore, security D4).
-  void reset(std::size_t target = kWords) noexcept;
-  // Split Restore (security D4): the first `n` words came from the Dock; the
-  // user types the rest here. back() never removes preloaded words.
-  void preload(const std::uint16_t* first, std::size_t n) noexcept;
-  std::size_t target() const noexcept { return target_; }
-  std::size_t preloaded() const noexcept { return floor_; }
+  void reset() noexcept;
   void next() noexcept;
   void prev() noexcept;
   void select() noexcept;
@@ -80,8 +73,6 @@ class WordEntry {
   void step_letter(int dir) noexcept;
   std::uint16_t idx_[kWords] = {};
   std::size_t n_words_ = 0;
-  std::size_t target_ = kWords;
-  std::size_t floor_ = 0;
   char typed_[kMaxWordLen + 1U] = {};
   std::size_t n_typed_ = 0;
   char letter_ = 'a';
