@@ -226,7 +226,6 @@ Bytes frame(IrFrameType t, std::uint16_t seq, std::uint16_t total, const std::ui
 struct MiniDock {
   const Bytes& img;
   const std::uint8_t* sha;
-  const std::uint8_t* key = nullptr;  // Backup Key whose words 1-12 were typed on the Dock (D4)
   int drop_every = 0;
   int count = 0;
   std::uint32_t now = 1000;
@@ -274,19 +273,6 @@ struct MiniDock {
             r.type == IrFrameType::kAck && r.seq == s) break;
       }
     }
-    if (key != nullptr) {
-      std::uint16_t idx[24];
-      knd::bip39::key_to_words(key, idx);
-      std::uint8_t half[24];
-      for (int i = 0; i < 12; ++i) {
-        half[2 * i] = static_cast<std::uint8_t>(idx[i] & 0xFFU);
-        half[2 * i + 1] = static_cast<std::uint8_t>(idx[i] >> 8);
-      }
-      for (int tries = 0; tries < 100; ++tries) {
-        if (exchange(k, frame(IrFrameType::kRestoreWords, 0xFFFE, 0, half, 24), r) &&
-            r.type == IrFrameType::kAck && r.seq == 0xFFFE) break;
-      }
-    }
   }
 };
 
@@ -297,13 +283,12 @@ void restore_blank_key_words_on_key() {
   dst.rx.start(500);
   MiniDock dock{src.image, src.sha};
   dock.run(dst);
-  CHECK(dst.rx.state() == RestoreReceiver::State::kReceived);
+  CHECK(dst.rx.state() == RestoreReceiver::State::kNeedWords);  // straight to the words (D4)
   char fp[8], fp_src[8];
   dst.rx.fingerprint(fp);
   backup_fingerprint(src.sha, fp_src);
   CHECK(std::strcmp(fp, fp_src) == 0);
-  CHECK(dst.rx.poll(dock.now + 1000) == RestoreReceiver::State::kReceived);
-  CHECK(dst.rx.poll(dock.now + RestoreReceiver::kKeyWaitMs + 1) == RestoreReceiver::State::kNeedWords);
+  CHECK(dst.rx.poll(dock.now + 60000) == RestoreReceiver::State::kNeedWords);  // no timeout while typing
   // Wrong words first, then the right ones.
   std::uint8_t wrong[32];
   std::memcpy(wrong, src.backup_key, 32);
@@ -336,46 +321,25 @@ void restore_blank_key_words_on_key() {
   CHECK(dst.session.attempts_left() == kMaxPinAttempts);
 }
 
-void restore_with_dock_key_lossy_link() {
+void restore_lossy_link_no_words_over_ir() {
   Source src;
   Key dst(0xC0FFEEULL, 0x33);
   dst.rx.start(0);
-  MiniDock dock{src.image, src.sha, src.backup_key, 7};
+  MiniDock dock{src.image, src.sha, 7};
   dock.run(dst);
-  // Security D4: the Dock sent words 1-12; the Key has them and asks for 13-24.
+  // Security D4 (2026-12-14): the image arrives and the Key asks for all 24
+  // words on its own buttons; nothing about the words comes over IR.
   CHECK(dst.rx.state() == RestoreReceiver::State::kNeedWords);
-  CHECK(dst.rx.dock_words() != nullptr);
-  std::uint16_t idx[24];
-  knd::bip39::key_to_words(src.backup_key, idx);
-  CHECK_MEM(dst.rx.dock_words(), idx, 24);
   CHECK(dst.rx.verify(nullptr) == Status::kInvalidArgument);  // never without all 24 words
-  knd::bip39::WordEntry we;
-  we.preload(dst.rx.dock_words(), 12);
-  CHECK_EQ(we.words_done(), 12U);
-  CHECK(!we.back() || we.words_done() == 12U);  // the Dock's words can't be removed here
-  std::uint8_t joined[32];
-  std::uint16_t all[24];
-  std::memcpy(all, dst.rx.dock_words(), 24);
-  std::memcpy(all + 12, idx + 12, 24);
-  CHECK(knd::bip39::words_to_key(all, joined));
-  CHECK_MEM(joined, src.backup_key, 32);
-  CHECK(dst.rx.verify(joined) == Status::kOk);
+  // A frame with the retired IR_RESTORE_WORDS type (0x21) is ignored.
+  std::uint8_t junk[24] = {};
+  IrFrame r{};
+  CHECK(!dock.exchange(dst, frame(static_cast<IrFrameType>(0x21U), 0xFFFE, 0, junk, 24), r));
+  CHECK(dst.rx.state() == RestoreReceiver::State::kNeedWords);
+  CHECK(dst.rx.verify(src.backup_key) == Status::kOk);
   CHECK(dst.rx.commit(dst.session, kPinNew, sizeof(kPinNew)) == Status::kOk);
   EntryPlaintext e{};
   CHECK(dst.session.read_entry(17, e) == Status::kOk);
-
-  // Words typed wrong on the Dock: the Key falls back to asking for them.
-  Key dst2(0xD00DULL, 0x44);
-  std::uint8_t wrong[32];
-  std::memcpy(wrong, src.backup_key, 32);
-  wrong[31] ^= 0x80U;
-  dst2.rx.start(0);
-  MiniDock dock2{src.image, src.sha, wrong};
-  dock2.run(dst2);
-  CHECK(dst2.rx.state() == RestoreReceiver::State::kNeedWords);
-  CHECK(dst2.rx.verify(wrong) == Status::kAuthFailed);
-  CHECK(dst2.rx.state() == RestoreReceiver::State::kNeedWords);
-  CHECK(dst2.rx.verify(src.backup_key) == Status::kOk);
 }
 
 void restore_over_existing_vault() {
@@ -417,7 +381,7 @@ void restore_over_existing_vault() {
 
   // Full restore: replaces the vault; old ciphertext gone from flash.
   dst.rx.start(0);
-  MiniDock full{src.image, src.sha, src.backup_key};
+  MiniDock full{src.image, src.sha};
   full.run(dst);
   CHECK(dst.rx.verify(src.backup_key) == Status::kOk);
   CHECK(dst.rx.commit(dst.session, kPinNew, sizeof(kPinNew)) == Status::kOk);
@@ -444,7 +408,7 @@ void damaged_or_wrong_image() {
   knd::crypto::sha256(bad.data(), bad.size(), bad_sha);
   Key dst(0xF1ULL, 0x66);
   dst.rx.start(0);
-  MiniDock d{bad, bad_sha, src.backup_key};
+  MiniDock d{bad, bad_sha};
   d.run(dst);
   CHECK(dst.rx.state() == RestoreReceiver::State::kNeedWords);
   CHECK(dst.rx.verify(src.backup_key) == Status::kAuthFailed);
@@ -492,7 +456,7 @@ void commit_power_cut() {
     CHECK(dst.session.provision(kPinB, sizeof(kPinB), own_key, 64) == Status::kOk);
     CHECK(dst.session.write_entry(17, entry("old", "old-secret")) == Status::kOk);
     dst.rx.start(0);
-    MiniDock d{src.image, src.sha, src.backup_key};
+    MiniDock d{src.image, src.sha};
     d.run(dst);
     CHECK(dst.rx.verify(src.backup_key) == Status::kOk);
     dst.flash.ops_until_cut = cut;
@@ -526,7 +490,7 @@ int main() {
   bip39_vectors();
   word_entry();
   restore_blank_key_words_on_key();
-  restore_with_dock_key_lossy_link();
+  restore_lossy_link_no_words_over_ir();
   restore_over_existing_vault();
   damaged_or_wrong_image();
   commit_power_cut();

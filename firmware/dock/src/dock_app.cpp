@@ -294,45 +294,12 @@ void DockApp::on_pair_offer(const RxMsg& m) noexcept {
   show_pair_prompt();
 }
 
-// ------------------------------------------------------------------ 24 words
+// ------------------------------------------------------------------ Restore
 
-void DockApp::show_words() noexcept {
-  char l1[24];
-  char l2[24];
-  const unsigned n = static_cast<unsigned>(words_.words_done()) + 1U;
-  char typed[knd::bip39::kMaxWordLen + 1U];
-  std::size_t k = 0;
-  for (const char* p = words_.typed(); *p != '\0'; ++p) typed[k++] = static_cast<char>(*p - 'a' + 'A');
-  typed[k] = '\0';
-  if (words_.mode() == knd::bip39::WordEntry::Mode::kList) {
-    char w[knd::bip39::kMaxWordLen + 1U];
-    knd::bip39::word(static_cast<std::uint16_t>(words_.list_first() + words_.list_pos()), w);
-    for (char* p = w; *p != '\0'; ++p) *p = static_cast<char>(*p - 'a' + 'A');
-    std::snprintf(l1, sizeof(l1), "WORD %u/12 PICK", n);
-    std::snprintf(l2, sizeof(l2), "%s %u/%u", w, static_cast<unsigned>(words_.list_pos() + 1U),
-                  static_cast<unsigned>(words_.list_count()));
-  } else {
-    std::snprintf(l1, sizeof(l1), "WORD %u/12", n);
-    std::snprintf(l2, sizeof(l2), "%s<%c>", typed, static_cast<char>(words_.current_letter() - 'a' + 'A'));
-  }
-  d_.display.show(l1, l2);
-}
-
-void DockApp::words_finished(std::uint32_t now_ms) noexcept {
-  // Security D4: only the first 12 words are typed here. The Dock cannot
-  // check them (the checksum is in word 24); the Key checks all 24 once the
-  // user types 13-24 there.
-  std::uint16_t first[knd::proto::kIrRestoreHalfWords];
-  std::memcpy(first, words_.indices(), sizeof(first));
-  start_restore(now_ms, first);
-  knd::crypto::wipe(first, sizeof(first));
-}
-
-void DockApp::leave_words() noexcept { words_.wipe(); }
-
-void DockApp::start_restore(std::uint32_t now_ms, const std::uint16_t* first_words) noexcept {
-  leave_words();
-  if (!sender_.start(list_[list_i_].name, restore_sha_, now_ms, first_words)) {
+void DockApp::start_restore(std::uint32_t now_ms) noexcept {
+  // The Dock sends only the encrypted image. The 24 words are typed on the Key
+  // and never touch the Dock (security D4, 2026-12-14).
+  if (!sender_.start(list_[list_i_].name, restore_sha_, now_ms)) {
     mode_ = Mode::kIdle;
     d_.display.show("SD ERROR", "");
     return;
@@ -475,38 +442,8 @@ void DockApp::on_ui(UiEvent e, std::uint32_t now_ms) noexcept {
           d_.display.show("BACKUP DAMAGED", "PICK ANOTHER");
           return;
         }
-        mode_ = Mode::kWordsChoice;
-        // Security D4: words 1-12 here and 13-24 on the Key, or all on the Key.
-        d_.display.show("WORDS 1-12 HERE?", "OK=YES BACK=ALL ON KEY");
+        start_restore(now_ms);
       }
-      break;
-    case Mode::kWordsChoice:
-      if (e == UiEvent::kConfirm) {
-        words_.reset(knd::proto::kIrRestoreHalfWords);
-        mode_ = Mode::kWordEntry;
-        show_words();
-      } else if (e == UiEvent::kCancel) {
-        start_restore(now_ms, nullptr);  // words typed on the Key instead
-      }
-      break;
-    case Mode::kWordEntry:
-      if (e == UiEvent::kNext) {
-        words_.next();
-      } else if (e == UiEvent::kPrev) {
-        words_.prev();
-      } else if (e == UiEvent::kConfirm) {
-        words_.select();
-        if (words_.mode() == knd::bip39::WordEntry::Mode::kDone) {
-          words_finished(now_ms);
-          return;
-        }
-      } else if (e == UiEvent::kCancel && !words_.back()) {
-        leave_words();
-        mode_ = Mode::kRestoreMenu;
-        show_menu();
-        return;
-      }
-      show_words();
       break;
     case Mode::kRestoring:
       if (e == UiEvent::kCancel) {

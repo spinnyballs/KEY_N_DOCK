@@ -150,7 +150,6 @@ class App {
   void restore_progress() noexcept;
   void after_restore(std::uint32_t now_ms) noexcept;
   void words_screen(const char* title) noexcept;
-  void restart_restore_words() noexcept;
   void save_new_entry() noexcept;
   void do_act(Act a, std::uint32_t now_ms) noexcept;
   bool now_utc(std::uint64_t& t) noexcept;

@@ -1,6 +1,6 @@
 // The whole Key app (firmware/vault App, driven by button presses) against the
 // Dock core over the simulated IR link: pair, check-in, Backup Export, and
-// Restore to a blank Key with the 24 words typed on the Dock or on the Key.
+// Restore to a blank Key with the 24 words typed on the Key (security D4).
 #include <cstring>
 #include <string>
 #include <vector>
@@ -115,35 +115,6 @@ void add_entry(sim::KeyRig& k, const char* name) {
   CHECK(k.view() == View::kHome);
 }
 
-std::vector<std::uint16_t> indices(const std::vector<std::string>& words) {
-  std::vector<std::uint16_t> idx;
-  for (auto& w : words) idx.push_back(static_cast<std::uint16_t>(knd::bip39::find(w.c_str())));
-  return idx;
-}
-
-// Letter wheel with a mirror, as in test_interop (Dock: Next / Confirm).
-void type_words_on_dock(dsim::Rig& dock, const std::vector<std::uint16_t>& idx) {
-  knd::bip39::WordEntry mirror;
-  mirror.reset(idx.size());
-  auto press = [&](kd::UiEvent e) {
-    dock.app->on_ui(e, dock.now);
-    if (e == kd::UiEvent::kNext) mirror.next();
-    if (e == kd::UiEvent::kConfirm) mirror.select();
-  };
-  for (auto i : idx) {
-    char w[9];
-    knd::bip39::word(i, w);
-    std::size_t c = 0;
-    while (mirror.mode() == knd::bip39::WordEntry::Mode::kLetters) {
-      while (mirror.current_letter() != w[c]) press(kd::UiEvent::kNext);
-      press(kd::UiEvent::kConfirm);
-      ++c;
-    }
-    while (mirror.list_first() + mirror.list_pos() != i) press(kd::UiEvent::kNext);
-    press(kd::UiEvent::kConfirm);
-  }
-}
-
 void type_words_on_key(sim::KeyRig& k, const std::vector<std::string>& words) {
   knd::bip39::WordEntry we;
   for (const auto& target : words) {
@@ -166,11 +137,9 @@ void type_words_on_key(sim::KeyRig& k, const std::vector<std::string>& words) {
   }
 }
 
-// Restores Key `b` from the Dock's newest backup. words_on_dock: the user
-// types words 1-12 on the Dock and 13-24 on the Key (security D4, default),
-// or all 24 on the Key.
-void restore_to_blank(dsim::Rig& dock, const std::vector<std::string>& words, bool words_on_dock,
-                      std::uint64_t seed) {
+// Restores Key `b` from the Dock's newest backup. The Dock only sends the
+// image; all 24 words are typed on the Key (security D4, 2026-12-14).
+void restore_to_blank(dsim::Rig& dock, const std::vector<std::string>& words, std::uint64_t seed) {
   sim::KeyRig b(seed);
   b.rtc.utc = dock.rtc.t;
   Link lb{b, dock, {}, false};
@@ -184,16 +153,7 @@ void restore_to_blank(dsim::Rig& dock, const std::vector<std::string>& words, bo
   CHECK(b.ir.rx);
 
   dock.app->on_ui(kd::UiEvent::kNext, dock.now);     // restore menu
-  dock.app->on_ui(kd::UiEvent::kConfirm, dock.now);  // newest snapshot
-  CHECK(dock.app->mode() == kd::DockApp::Mode::kWordsChoice);
-  if (words_on_dock) {
-    dock.app->on_ui(kd::UiEvent::kConfirm, dock.now);
-    CHECK(dock.disp.l1 == "WORD 1/12");
-    const auto all = indices(words);
-    type_words_on_dock(dock, std::vector<std::uint16_t>(all.begin(), all.begin() + 12));
-  } else {
-    dock.app->on_ui(kd::UiEvent::kCancel, dock.now);
-  }
+  dock.app->on_ui(kd::UiEvent::kConfirm, dock.now);  // newest snapshot: sending starts
   CHECK(dock.app->mode() == kd::DockApp::Mode::kRestoring);
 
   bool snapped = false;
@@ -208,21 +168,12 @@ void restore_to_blank(dsim::Rig& dock, const std::vector<std::string>& words, bo
   // The code on the Key matches the Dock's.
   CHECK(dock.disp.l1.find(b.scr().lines[1]) != std::string::npos ||
         dock.disp.l2.find(b.scr().lines[1]) != std::string::npos);
-  if (words_on_dock) {
-    // The Key's ACK of the key frame reaches the Dock, which wipes the words.
-    CHECK(lb.run(3000, [&] { return dock.app->restore().state() == kd::RestoreSender::State::kDone; }));
-    CHECK(!dock.app->restore().holds_words());
-  }
+  CHECK(lb.run(3000, [&] { return dock.app->restore().state() == kd::RestoreSender::State::kDone; }));
   b.press(Btn::kEnter);  // "same as Dock?" yes
   CHECK(b.view() == View::kRestoreWords);
-  if (words_on_dock) {
-    CHECK(b.shows("WORD 13/24"));  // the Dock's 12 are already in
-    if (snapped) b.snap("restore_words_13");
-    type_words_on_key(b, std::vector<std::string>(words.begin() + 12, words.end()));
-  } else {
-    CHECK(b.shows("WORD 1/24"));
-    type_words_on_key(b, words);
-  }
+  CHECK(b.shows("WORD 1/24"));
+  if (snapped) b.snap("restore_words");
+  type_words_on_key(b, words);
   CHECK(b.view() == View::kRestorePin);
   b.presses("EEEEUUUUEU");
   b.presses("EEEEUUUUEU");
@@ -320,8 +271,7 @@ void full_cycle() {
   l.place(false);
 
   // Restore the backup to two blank Keys: words on the Dock, words on the Key.
-  restore_to_blank(dock, words, true, 21);
-  restore_to_blank(dock, words, false, 22);
+  restore_to_blank(dock, words, 21);
   CHECK_EQ(k.gpio.invariant2_violations, 0);
 }
 

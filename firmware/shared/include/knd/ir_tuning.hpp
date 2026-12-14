@@ -29,7 +29,6 @@ struct IrTuning {
   // ---- Key: Restore receiver
   std::uint32_t key_restore_hello_wait_ms = 90000U;  // wait for the Dock's HELLO_RESTORE
   std::uint32_t key_restore_idle_ms = 10000U;        // no frame this long mid-restore = abort
-  std::uint32_t key_restore_key_wait_ms = 2000U;     // wait for IR_RESTORE_KEY, then ask for words
   // ---- Key: backup export, check-in, pairing
   std::uint32_t key_backup_frame_gap_ms = 0U;        // idle time between backup frames (0 = back to back)
   std::uint32_t key_checkin_window_ms = 1000U;       // collect CHECKIN_RESPs this long
@@ -51,7 +50,6 @@ inline constexpr Param kParams[] = {
     {"dock_key_gone_ms", &IrTuning::dock_key_gone_ms, 500U, 60000U},
     {"key_restore_hello_wait_ms", &IrTuning::key_restore_hello_wait_ms, 1000U, 600000U},
     {"key_restore_idle_ms", &IrTuning::key_restore_idle_ms, 500U, 600000U},
-    {"key_restore_key_wait_ms", &IrTuning::key_restore_key_wait_ms, 100U, 60000U},
     {"key_backup_frame_gap_ms", &IrTuning::key_backup_frame_gap_ms, 0U, 1000U},
     {"key_checkin_window_ms", &IrTuning::key_checkin_window_ms, 100U, 10000U},
     {"key_pair_repeat_ms", &IrTuning::key_pair_repeat_ms, 100U, 10000U},

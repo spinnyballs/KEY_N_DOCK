@@ -89,7 +89,7 @@ interop test scans the Dock's flash and card for plaintext.
 - Running the drivers on the board (bring-up D1..D7, S1..S6, R1, R4, R5, O2).
 - Joystick: part and GPIOs not chosen (#13); building with `KND_DOCK_JOYSTICK`
   stops with an error until they are added to `board_rev_a.hpp`.
-- Restore receiver on the Key and 24-word entry on the Dock (`IR_RESTORE_KEY`),
-  joystick part + GPIOs (#13), USB MSC export mode. The IR layout is frozen as
+- Joystick part + GPIOs (#13), USB MSC export mode. (The Dock has no word
+  entry: the 24 words are typed on the Key only, security D4.) The IR layout is frozen as
   V0 (protocols.md §3.1a); Key-side pairing is in `firmware/vault` `dock_link`.
 - Open questions: `docs/agent_handoff.md` (2026-12-10 entry).
