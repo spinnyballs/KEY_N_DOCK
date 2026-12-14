@@ -71,7 +71,7 @@ gh project item-list 2 --owner spinnyballs
 ```
 
 - **Phase 0 (`#1`–`#3`):** Closed / Done.
-- **Phase 1 (`#4`–`#7`, `#17`):** `#4` (schematic capture & 4-layer routing for Rev A Dev Board) is Done. Active: `#17` (modular `dev_board_mod` carrier + U1/U2 breakouts), which since 2026-12-15 is the only dev board ordered; `#5`–`#7` (order, bring-up, IR calibration) now run on the modular set (the issue texts still describe Rev A); `#6`–`#7` are Todo.
+- **Phase 1 (`#4`–`#7`, `#17`):** `#4` (schematic capture & 4-layer routing for Rev A Dev Board) is Done. Active: `#17` (modular `dev_board_mod` carrier + U1/U2 breakouts), which since 2026-12-15 is the only dev board ordered; `#5`–`#7` (order, bring-up, IR calibration) now run on the modular set (issue texts rewritten 2026-12-15); `#6`–`#7` are Todo.
 - **Phases 2–4 (`#8`–`#16`):** Todo.
 
 ---

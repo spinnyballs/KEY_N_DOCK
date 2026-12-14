@@ -14,11 +14,11 @@ Decided 2026-12-15: order **only the modular set**, when a JLC promo shows up, *
 
 | Item | Notes |
 | :--- | :--- |
-| `carrier_100x100` (4-layer PCBA), `u1_stm32l431_breakout` (2-layer PCBA), `u2_mdbt50q_breakout` (4-layer PCBA) | Exports in `hardware/dev_board_mod/exports/`. **Black mask** on all three. Still needs your review (`hardware/dev_board_mod/jlceda/PROGRESS.md` "Next"): U1 21 mm width, module pinouts, U2 now 4-layer. Run the DFM and stock checks the day you order. Quantity: 2 assembled of each (bring-up R5, confirm when ordering). |
+| `carrier_100x100` (4-layer PCBA), `u1_stm32l431_breakout` (2-layer PCBA), `u2_mdbt50q_breakout` (4-layer PCBA) | Exports in `hardware/dev_board_mod/exports/`. **Black mask** on all three. Still needs your review (`hardware/dev_board_mod/jlceda/PROGRESS.md` "Next"): U1 21 mm width, module pinouts, U2 now 4-layer. Run the DFM and stock checks the day you order. Quantity: 2 assembled of each (bring-up R5, confirm when ordering). **Open:** whether JLC places the MDBT50Q on the U2 breakout (as exported) or it stays off for a hand reflow; you decide after seeing the new modular board. |
 | Cabled IR modules (#7) | Planned, not designed yet (needs the UwU PC with JLC EDA). If the carrier needs a change to take them, that has to happen before this order. Order them with the set if they are ready; see [ir_calibration_plan.md](ir_calibration_plan.md) §1a. |
 | IR lens coupons and printed jigs | Being handled in the separate 3D-printing thread (your printer in Auckland). The IR jig needs a module holder once the modules exist. |
 
-No stencil or low-temperature paste is needed: JLC places the MDBT50Q on the U2 breakout.
+No stencil or low-temperature paste is needed if JLC places the MDBT50Q on the U2 breakout (as exported). If you decide to leave it off, bring `Sn42/Bi58` paste, flux and a hot plate, and reflow it onto the breakout before B5.
 
 ### A2. Buy (Taobao or locally)
 
