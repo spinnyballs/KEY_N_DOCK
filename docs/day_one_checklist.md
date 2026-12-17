@@ -78,7 +78,7 @@ Do **set A** first, all the way through stage 2, before touching carrier B. Plug
 
 ### B1. Unpowered checks (bring-up §2): about 1 h per set including headers
 
-Visual check, `U9` clone pinout, rail-to-ground resistances (carrier and both breakouts), moat continuity (invariant 1), no connection between the Key's and the Dock's ground. Breakouts: U1 `BOOT0` reads ~10 kΩ to GND with **`J4` open**; U2's `SJ1`/LDO/USB-C are not fitted. Then solder the sockets and headers (header jigs; solder each breakout's headers while it is plugged into the carrier), mark pin 1 everywhere and repeat the rail resistances.
+Visual check, `U9` clone pinout, rail-to-ground resistances (carrier and both breakouts), moat continuity (invariant 1), no connection between the Key's and the Dock's ground. Breakouts: U1 `BOOT0` reads ~10 kΩ to GND with **`J4` open**; U2 pin 18 (VBUS) to pin 40 (3V3) is open. Then solder the sockets and headers (header jigs; solder each breakout's headers while it is plugged into the carrier), mark pin 1 everywhere and repeat the rail resistances.
 
 ### B2. Power, carrier only (bring-up §3): about 1 h
 
@@ -175,7 +175,7 @@ Carrier B's Key gets the real `key app` image only after its ATECC608B config is
 - **Dock = stock Pico**: 2 MB flash, so its builds keep data at `0x1EC000` instead of `0x3EC000`. Always pass `-Dock pico`. Its `LED_D` is on GP17; the Pico's own LED on GP25 stays on while the firmware runs. The Pico powers the Dock half through `R_JMP_D`; if you remove it to measure current, keep the meter across `JP_DOCK` while the Pico runs, or the Pico back-powers the Dock half through its GPIOs.
 - **Key OLED power gate**: `Q_OLED` is controlled by `PB0` (`OLED_EN_N`, LOW = on). All images drive it LOW at reset and keep it LOW in STOP2, so `R_OLED_PU` draws ~33 µA: run `oled pwr 0` before a sleep-current reading. If you leave `JP_KOLED` open, watch the I2C bus while the OLED is off: the module's pull-ups and ESD diodes can load SDA/SCL, which the RTC and ATECC share (V12, O3).
 - **U1 breakout `BOOT0` jumper `J4` stays open.** A jumper there ties `BOOT0` to 3V3 and the STM32 starts in its ROM bootloader instead of your image.
-- **U2 breakout:** leave its own USB-C `J5`, LDO and `SJ1` unfitted. With `SJ1` closed, USB power could reach the Comms rail without going through `U7` (invariant 3).
+- **U2 breakout has no USB-C port.** On the carrier, USB reaches it through the carrier's port, and only while the STM32 holds `USB_EN` on, so load its first firmware over SWD (`J4`). On a breadboard, power it with 3.3 V on pin 40 (GND on 19); for USB, wire a small USB-C adapter board to pins 18 (VBUS), 20 (D-), 21 (D+) and 19 (GND). Never feed pin 40 from outside while the board sits on the carrier (invariant 3).
 - **Breakout antenna:** keep probe leads and fingers off the U2 breakout's antenna end during BLE tests.
 
 ## D. If something blocks you

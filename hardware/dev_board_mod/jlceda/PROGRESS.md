@@ -39,6 +39,7 @@ Native JLC EDA design (not a KiCad import). Resume from here if a session ends. 
 | `mkboard.js` / `sch_edit.js` | New schematic + PCB pair / edit an existing page without rebuilding it (remove, swap, re-pin) | see file header |
 | `pcb_draw.js` | Hand-drawn tracks, vias, silkscreen and part-name positions from a spec | `spec/<k>_{draw,preroute}.json` |
 | `part_extents.js` / `copper_dump.js` / `silk_dump.js` | Dump part boxes / copper and pads / text boxes in mm | `{board}` |
+| `spacing_check.py` | Gaps between neighbouring parts with the real header, button and plug bodies; JLC's minimums, and 0.8 mm for parts soldered by hand. Run it after every placement change | `<spec name> copper.json` |
 | `place_check.py` | Clashes the DRC doesn't see: socket bodies, screw heads, plugged-in boards and screens, the isolation gap | see file header |
 | `mk_carrier_labels.py`, `mk_breakout_labels.py`, `label_place.py` | Write the labels, then find a free spot for every part name; result goes through `pcb_draw.js` | see file headers |
 | `gerber_preview.py` | Board picture drawn from the exported Gerber, so it shows what the fab gets | `<zip> <png> [top\|bottom\|both]` |
@@ -83,6 +84,8 @@ Run: `lceda-pro invoke --session <id> --code-file <script> --args "$(cat spec/x.
 - U1 / U2: pins 19/20 swapped, re-routed, pin names on both sides. U2 has one unbroken GND layer (In1) below the antenna keep-out.
 - `export_all.py`, 2026-12-17 22:31: ALL CHECKS PASSED. Schematics 0 differences on all pages, DRC 0 on all five boards, 731 of 731 pads on the right net, Key/Dock gap and vault/comms moat clean, both chip boards match their sockets 40 of 40, BOMs list exactly the parts to fit (110, 9, 6, 3, 3).
 - Live stock, 5 boards, economic assembly: everything available except that JLC has **2** `MDBT50Q-1MV2` (about $17.60 each). Extended parts: carrier 14 ($42), U1 1, U2 1, IR boards 3 each.
+- **Spacing pass, later the same day** (Roshan: chip boards cramped, nRF SWD header too close to the USB-C port). Before: U1 `R2`/`D1` 0.29 mm and `C8`/`Y1` 0.25 mm between pads; U2 header body about 0.04 mm from the port's side tabs. JLC asks 0.18 mm between 0603 parts, but those parts are soldered by hand, so the target is 0.8 mm (0.5 mm between two bodies). U2 lost `J5`, `R2`, `R3`, `U2`, `C8` and `SJ1` (22 to 16 parts, 145 pads) and has the reset button at the end where the port was; U1 only moved parts. Both re-routed, DRC 0. `spacing_check.py`: 0 too close on U1, U2 and both IR boards. The carrier was not touched: it has 6 pairs up to 0.05 mm under the target, five of them between single test pins.
+- `export_all.py` after that: ALL CHECKS PASSED (706 of 706 pads, sockets 40 of 40 twice, BOMs still 110, 9, 6, 3, 3).
 - 3 mm part polarity checked against the Everlight drawings: LED long lead = anode = hole `A`, receiver long lead = emitter = hole `E`.
 - Not checked by anyone yet: whether JLC offers OSP together with black mask (look at the quote page), and the JST plug's pin 1 against the real cable (the letters `S G K A` cover it, see the bring-up plan).
 

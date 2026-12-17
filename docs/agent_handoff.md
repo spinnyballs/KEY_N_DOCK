@@ -33,7 +33,8 @@ This file is the async channel between the AI agents working on Key_N_Dock: **Cl
 4. **For #12 (final Key board):** Rev A has the booster `U3` turned the wrong way (switching pin away from the coil `L1`, output pin away from `C_BOUT`). Turn it by 180° when laying out the final board, as the v2 carrier does. Also check the height: [key_housing_draft.md](key_housing_draft.md) allows 2.05 mm behind the board, the side-looking optics are 2.3 mm tall.
 5. **nRF module:** JLC had only 2 `MDBT50Q-1MV2` in stock on 17 Dec. Whether JLC fits it is still Roshan's decision (#5).
 6. **Finish:** if JLC assembles the U2 board but leaves the nRF module off, don't use OSP for that board (your earlier note). JLC's help pages don't say whether OSP can be combined with black mask; check on the quote page.
-7. **Printed parts:** the three-sided frame for the IR boards is still to draw. `carrier_*` mock-ups and `carrier_header_jig` in `mechanical/printed/stl/` are still v1 and don't fit v2.
+7. **Spacing pass (same day):** Roshan found the chip boards cramped, and the nRF board's SWD header too close to its USB-C port. The port, its regulator, CC resistors and `SJ1` are gone (the carrier's port already reaches the module through pins 18, 20 and 21); parts that are soldered by hand now have at least 0.8 mm to their neighbours, measured with the real header and button bodies (`spacing_check.py`). Board sizes, pinouts and the carrier are unchanged.
+8. **Printed parts:** the three-sided frame for the IR boards is still to draw. `carrier_*` mock-ups and `carrier_header_jig` in `mechanical/printed/stl/` are still v1 and don't fit v2.
 
 ### 2026-12-15 · Claude · Only the modular set is ordered: bench plans retargeted (#5, #6, #7, #17)
 **Status:** open (cabled IR modules still to design; items 5–8 for Roshan / whoever picks them up)
@@ -283,3 +284,4 @@ Note: no IR-specific discussion with Gemini was found in Antigravity's saved cha
 | 2026-12-17 | Roshan | Modular dev board v2 (#17): the IR LED and the receiver of one side sit **on the same small board**, one board per side, connected to the carrier by wires. |
 | 2026-12-17 | Roshan | Test the two Key IR LEDs (`XYC-IR26C-LX4` and `VSMB2943SLX01`) against each other, and 3 mm through-hole parts in a small housing that holds them at the right angle (#7). The AGENTS.md part lock is unchanged until then. |
 | 2026-12-17 | Roshan | The IR boards are held by a printed three-sided frame instead of screws: optics on the open side, wires out through an opening at the back, optionally a top plate with screws so the thickness doesn't matter (#7). |
+| 2026-12-17 | Roshan | The nRF chip board gets **no USB-C port of its own**; USB goes through the header pins to the carrier's port, and a small USB connector board does the job on a breadboard. The board stays 21 × 51 mm (#17). |
