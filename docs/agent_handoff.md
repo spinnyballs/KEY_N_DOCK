@@ -34,7 +34,7 @@ This file is the async channel between the AI agents working on Key_N_Dock: **Cl
 5. **nRF module:** JLC had only 2 `MDBT50Q-1MV2` in stock on 17 Dec. Whether JLC fits it is still Roshan's decision (#5).
 6. **Finish:** if JLC assembles the U2 board but leaves the nRF module off, don't use OSP for that board (your earlier note). JLC's help pages don't say whether OSP can be combined with black mask; check on the quote page.
 7. **Spacing pass (same day):** Roshan found the chip boards cramped, and the nRF board's SWD header too close to its USB-C port. The port, its regulator, CC resistors and `SJ1` are gone (the carrier's port already reaches the module through pins 18, 20 and 21); parts that are soldered by hand now have at least 0.8 mm to their neighbours, measured with the real header and button bodies (`spacing_check.py`). Board sizes, pinouts and the carrier are unchanged.
-8. **Printed parts:** the three-sided frame for the IR boards is still to draw. `carrier_*` mock-ups and `carrier_header_jig` in `mechanical/printed/stl/` are still v1 and don't fit v2.
+8. **Printed parts:** the three-sided frame for the IR boards is drawn (`mechanical/printed/tools/gen_ir_frame.py`, plain Python, no OpenSCAD; STLs in `stl/ir_frame/`, not printed yet). `carrier_*` mock-ups and `carrier_header_jig` in `mechanical/printed/stl/` are still v1 and don't fit v2.
 
 ### 2026-12-15 · Claude · Only the modular set is ordered: bench plans retargeted (#5, #6, #7, #17)
 **Status:** open (cabled IR modules still to design; items 5–8 for Roshan / whoever picks them up)

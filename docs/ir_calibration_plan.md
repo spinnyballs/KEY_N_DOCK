@@ -64,7 +64,7 @@ Roshan's idea (14 Dec): make the IR part modular too, on wires, so the two sides
 - A half-round notch, 3 mm wide and 2.5 mm deep, in one side edge (Key: left, Dock: right), 10 mm from the cable edge, for a locating pin. It also stops the board going in the wrong way round.
 - Four M3 holes at the corners (33 × 19 mm apart) in case screws turn out handier.
 
-The frame itself isn't drawn yet, see §2.
+The frame is drawn and ready to print: [`mechanical/printed/`](../mechanical/printed/README.md#ir-frame-for-the-cabled-ir-boards).
 
 What the IR boards can't tell (moved to #12/#13/#14): the lowest gap with the optics on their real boards, reflections off those boards, the housing windows and the cradle, and so the final cradle window. §6 says what to repeat there.
 
@@ -93,13 +93,13 @@ The locked Key LED `XYC-IR26C-LX4` is called side-looking in our documents, but 
 
 - Everything in [bringup_plan.md](bringup_plan.md) §1, especially the scope (10× probes, short ground springs on `TP_KIRA`/`TP_KGND_IR` and `TP_DIRA`/`TP_DGND_IR`) and the logic analyzer on `J_LA_K` 6–7 and `J_LA_D` 1–2.
 - **The two IR boards** (§1a) with their 4-wire cables; two cable lengths if you want to compare 10 and 20 cm.
-- **A way to hold the IR boards.** Planned: a printed three-sided frame per board with a top plate (§1a), the Key frame able to slide and tilt against the Dock frame. To be drawn. It should give:
-  - gap 0 / 1 / 2 / 3 / 5 / 8 mm, so the Key frame must sit back from the board's front edge or the gap can't reach 0,
-  - lateral offset ±0.5 / ±1 / ±2 mm and tilt 0 / 5 / 10°,
-  - an opening of about 12 mm for the cable, about 3 mm of free space under the board for the solder joints, and an open top on the Dock frame (its optics look up),
-  - slots that hold the 3 mm LED and receiver at the right angle,
-  - a slot for lens coupons in the light path, and a matte-black divider rib between LED and receiver like the final cradle.
-  The existing alignment jig (decision I3, [`mechanical/printed/`](../mechanical/printed/README.md)) was built for a snapped Key half over the Dock half. Neither board set being ordered can be snapped, so only its ideas (shims, coupon slot, rib) carry over.
+- **The printed IR frame** ([README](../mechanical/printed/README.md#ir-frame-for-the-cabled-ir-boards)): the Key board lies flat in a three-sided holder, the Dock board stands upright in front of it, both pressed down by a top plate. It gives:
+  - gap 0 / 1 / 2 / 3 / 5 / 8 mm (Key edge to the Dock's lens tips) with marked gap bars,
+  - sideways offset ±0.5 / ±1 / ±2 mm with strips, and 5° or 10° tilt to either side with a tilt bar (always at a 5 mm gap in the middle, so compare it with the straight 5 mm run). Tilt is around the vertical axis only,
+  - a top plate with slots that hold the 3 mm LED and receiver flat and square,
+  - an upright holder for the LED with its lens on top, from a 5 mm gap up (closer, the two cable plugs touch),
+  - a second Dock plate with a pocket for one or two lens coupons (gap 2 mm and up with one 1.2 mm coupon, 3 mm and up with two), and a divider rib between LED and receiver on both sides.
+  The older alignment jig (decision I3) was built for a snapped Key half and doesn't fit these boards.
 - **Lens coupons** (decision I2): 21.7 × 12.2 mm (or two 10.1 mm halves with an air gap at the divider rib) to fit the existing jig's bridge; clear SLA, 1.0 and 1.2 mm, and smoked with 2–3 dye levels (inside-dyed, never carbon black, AGENTS.md §4). Make two of each so the path can have both the Key window and the Dock window.
 - Light sources: dark box (cardboard box lined black), office ceiling light (LED, note its flicker), incandescent or halogen desk lamp (strong 940 nm), a window with direct sun, a phone flashlight. A lux meter or phone app to note visible light (it doesn't measure 940 nm, so the TP readings are what count).
 - A TV remote (940 nm, 38 kHz bursts) and a phone camera that shows IR: quick checks that a receiver or LED works before the jig is ready.
@@ -270,4 +270,4 @@ Summary table: Hall trip/release distances, LED current each side, idle junk byt
 | I5 | Bit rate stays at 9600 even if the link has margin for more? | Yes (invariant 4 and your "speed doesn't matter"); higher rates are measured only as margin. |
 | M1 | IR parts on cables instead of on the carrier? | Done: `ir_key_module` and `ir_dock_module` (§1a), one 4-wire cable each, driver and comparator on the carrier. |
 | M2 | Which Key LED goes on the final Key? | **Open**, decided on the §5.2 results (§1b). Until then the part lock in AGENTS.md stands. |
-| M3 | Printed frame for the IR boards (three-sided, cable opening at the back, top plate). | To be drawn; the boards already have the strips, the notch and the plug in the right places. |
+| M3 | Printed frame for the IR boards (three-sided, cable opening at the back, top plate). | Drawn 2026-12-17, not printed yet ([README](../mechanical/printed/README.md#ir-frame-for-the-cabled-ir-boards)). |

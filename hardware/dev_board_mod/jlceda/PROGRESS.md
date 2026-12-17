@@ -118,5 +118,5 @@ Run: `lceda-pro invoke --session <id> --code-file <script> --args "$(cat spec/x.
 
 ## Next
 1. Roshan looks at the v2 pictures (`exports/*/..._preview*.png`) and says what to change. Open questions for Roshan: does JLC fit the nRF module or not (#5), and which Key LED wins (after testing, #7).
-2. Draw the printed three-sided frame for the IR boards; rebuild the carrier mock-up and header jig in `mechanical/printed/` (needs OpenSCAD).
+2. Print and try the three-sided frame for the IR boards (drawn 2026-12-17, `mechanical/printed/`); rebuild the carrier mock-up and header jig in `mechanical/printed/` (needs OpenSCAD).
 3. Before ordering: run `export_all.py` again if anything changed, check stock again, open each board once in the JLC EDA 3D view, choose black mask, and look at JLC's own part-placement preview (polarity of `D1`/`LED_*`, pin 1 of every IC).
