@@ -4,7 +4,7 @@ Reference datasheets for every active part (ICs, transistors, IR emitters and de
 
 Downloaded 2026-12-09. **The PDFs are gitignored** (Roshan, 2026-12-09); only this index is tracked. On a fresh clone, re-download each file from its source link below. **Source** says where each PDF came from: *Official* is the manufacturer's site; *LCSC* is the PDF LCSC links from the part page (for most parts that is the manufacturer's own PDF, re-hosted). Every PDF was checked to start with `%PDF` and its first page names the right part.
 
-The `#17` modular suite (`hardware/dev_board_mod/`) reuses these silicon parts (U1 STM32L431, U2 MDBT50Q, the Pico's RP2040), so no extra datasheets are needed for it yet.
+The `#17` modular suite (`hardware/dev_board_mod/`) reuses these silicon parts (U1 STM32L431, U2 MDBT50Q, the Pico's RP2040), so it mostly needs no extra datasheets. Its IR test boards (v2, 2026-12-17) add three parts, listed at the end of the Shared section.
 
 ## Key side (Vault, power, Comms, optics)
 
@@ -27,7 +27,7 @@ The `#17` modular suite (`hardware/dev_board_mod/`) reuses these silicon parts (
 | D2, D102 | SRV05-4-P-T7 (USB ESD array) | ProTek | C85364 | [SRV05-4-P-T7_USB-ESD_datasheet.pdf](SRV05-4-P-T7_USB-ESD_datasheet.pdf) | LCSC: <https://datasheet.lcsc.com/datasheet/pdf/0b2cf2fdd2f14e66be3175076b23ed3e.pdf?productCode=C85364> |
 | Q2, Q3, Q102 | BSS138 (N-MOSFET) | R+O | C7420339 | [BSS138-R+O_N-MOSFET_datasheet.pdf](BSS138-R+O_N-MOSFET_datasheet.pdf) | LCSC: <https://datasheet.lcsc.com/datasheet/pdf/514e3e5ec4f4cdec2b1076b59af25652.pdf?productCode=C7420339> |
 | Q4, Q5 | AO3401A (P-MOSFET, IR power cut) | AOS | C15127 | [AO3401A_P-MOSFET_datasheet.pdf](AO3401A_P-MOSFET_datasheet.pdf) | Official: <https://www.aosmd.com/res/datasheets/AO3401A.pdf> |
-| D1 | XYC-IR26C-LX4 (Key 940 nm side IR LED) | Newopto | C2693592 | [XYC-IR26C-LX4_key-IR-LED_datasheet.pdf](XYC-IR26C-LX4_key-IR-LED_datasheet.pdf) | LCSC: <https://datasheet.lcsc.com/datasheet/pdf/1b82d13347bc8c7110532714ac50aaf6.pdf?productCode=C2693592> |
+| D1 | XYC-IR26C-LX4 (Key 940 nm IR LED; page 7 shows the lens on **top**, so it is not side-looking, see [ir_calibration_plan.md](../ir_calibration_plan.md) §1b) | Newopto | C2693592 | [XYC-IR26C-LX4_key-IR-LED_datasheet.pdf](XYC-IR26C-LX4_key-IR-LED_datasheet.pdf) | LCSC: <https://datasheet.lcsc.com/datasheet/pdf/1b82d13347bc8c7110532714ac50aaf6.pdf?productCode=C2693592> |
 | Q1 | VEMT2023SLX01 (Key side phototransistor) | Vishay | C2843576 | [VEMT2023SLX01_key-IR-phototransistor_datasheet.pdf](VEMT2023SLX01_key-IR-phototransistor_datasheet.pdf) | LCSC (Vishay PDF): <https://datasheet.lcsc.com/datasheet/pdf/c8d00512e47524637a99f5ec90062a76.pdf?productCode=C2843576> |
 | L1 | APH252010C2R2MP01 (2.2 µH boost inductor) | APV | C42455341 | [APH252010C2R2MP01_2u2H-inductor_datasheet.pdf](APH252010C2R2MP01_2u2H-inductor_datasheet.pdf) | LCSC: <https://datasheet.lcsc.com/datasheet/pdf/a551daae3b7727d54ff6d7de7e21cfd7.pdf?productCode=C42455341> |
 
@@ -53,6 +53,9 @@ The `#17` modular suite (`hardware/dev_board_mod/`) reuses these silicon parts (
 | J1, J101 | TYPE-C-31-M-12 (USB-C receptacle) | Korean Hroparts | C165948 | [TYPE-C-31-M-12_USB-C-receptacle_datasheet.pdf](TYPE-C-31-M-12_USB-C-receptacle_datasheet.pdf) | LCSC: <https://datasheet.lcsc.com/datasheet/pdf/9e56b777c022540fcce7c7f67825f55e.pdf?productCode=C165948> |
 | SW_UP, SW_SEL, SW_DN, SW_BOOT, SW_RST, SW_MSC | TS-1187A-B-A-B (tactile switch) | XKB | C318884 | [TS-1187A-B-A-B_tactile-switch_datasheet.pdf](TS-1187A-B-A-B_tactile-switch_datasheet.pdf) | LCSC: <https://datasheet.lcsc.com/datasheet/pdf/56c8799ae5193945a16a1ffbe378246a.pdf?productCode=C318884> |
 | LED_V, LED_C, LED_D | KT-0603R (red 0603 LED) | KENTO | C2286 | [KT-0603R_red-LED_datasheet.pdf](KT-0603R_red-LED_datasheet.pdf) | LCSC: <https://datasheet.lcsc.com/datasheet/pdf/011ec3e8cb1e825f6961d29bc4db4c7a.pdf?productCode=C2286> |
+| `ir_key_module` D1 | VSMB2943SLX01 (940 nm side-looking IR LED, for comparison) | Vishay | C511094 | not stored | Official: <https://www.vishay.com/docs/83479/vsmb2943slx01.pdf> |
+| `ir_key_module` D1_TH | IR204C-A-L (3 mm 940 nm IR LED, for comparison) | Everlight | C98863 | not stored | LCSC part page: <https://www.lcsc.com/product-detail/C98863.html> |
+| `ir_key_module` Q1_TH | PT204-6B (3 mm phototransistor, long lead = **emitter**) | Everlight | C5133 | not stored | Everlight PDF: <https://media.digikey.com/pdf/Data%20Sheets/Everlight%20PDFs/PT204-6B.pdf> |
 
 ## Missing (download by hand)
 

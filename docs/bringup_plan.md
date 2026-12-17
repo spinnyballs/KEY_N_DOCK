@@ -1,11 +1,11 @@
 # Dev Board Bring-Up Plan: modular set (#5 assembly, #6 power and invariants)
 
-Status: **plan, not run yet.** Written 2026-12-11 for the Rev A board, retargeted 2026-12-15 to the modular set (#17), which is now the only dev board being ordered.
+Status: **plan, not run yet.** Written 2026-12-11 for the Rev A board, retargeted 2026-12-15 to the modular set (#17), which is now the only dev board being ordered, and updated 2026-12-17 for its v2 (not ordered yet).
 IR link tuning and the Hall interlock are in [ir_calibration_plan.md](ir_calibration_plan.md) (#7). The order of work at the bench is [day_one_checklist.md](day_one_checklist.md).
 
 **Decision (Roshan, 2026-12-15):** order only the modular set: `carrier_100x100` + `u1_stm32l431_breakout` + `u2_mdbt50q_breakout`, with a stock Raspberry Pi Pico as the Dock MCU. Rev A (`hardware/dev_board/`) is not ordered. The carrier's Key half was generated from the Rev A netlist, so the pass limits below carry over unchanged. The steps that only Rev A had (hand reflow of `U2`, the Dock's own USB-C and OVP, the bare RP2040 core) are dropped from this plan and listed under [Deferred to the final boards](#deferred-to-the-final-boards). The Rev A version of this plan is in git history as `docs/rev_a_bringup_plan.md`.
 
-Sources: [pin_connections_netlist.md](pin_connections_netlist.md) (circuit and pin names), `hardware/dev_board_mod/jlceda/spec/` (`carrier.json`, `u1_breakout.json`, `u2_breakout.json` = the netlists of the three boards; `carrier_place.json` = part positions in mm, origin bottom left), [PROGRESS.md](../hardware/dev_board_mod/jlceda/PROGRESS.md) (design log, DRC and moat check), the exports in `hardware/dev_board_mod/exports/`, [hardware_architecture.md](hardware_architecture.md), [protocols.md](protocols.md), [key_firmware_plan.md](key_firmware_plan.md) and the open items in [agent_handoff.md](agent_handoff.md).
+Sources: [pin_connections_netlist.md](pin_connections_netlist.md) (circuit and pin names), `hardware/dev_board_mod/jlceda/spec/` (`carrier.json`, `u1_breakout.json`, `u2_breakout.json`, `ir_key.json`, `ir_dock.json` = the netlists of the five boards; `carrier_place.json` = part positions in mm, origin bottom left), [PROGRESS.md](../hardware/dev_board_mod/jlceda/PROGRESS.md) (design log, DRC and moat check), the exports in `hardware/dev_board_mod/exports/`, [hardware_architecture.md](hardware_architecture.md), [protocols.md](protocols.md), [key_firmware_plan.md](key_firmware_plan.md) and the open items in [agent_handoff.md](agent_handoff.md).
 
 ---
 
@@ -13,12 +13,13 @@ Sources: [pin_connections_netlist.md](pin_connections_netlist.md) (circuit and p
 
 | Board | What's on it | Fitted by hand (not in the JLC BOM) |
 | :--- | :--- | :--- |
-| **Carrier** `carrier_100x100` (4-layer PCBA, 100 × 100 mm, snap seam at y 45–47 mm like Rev A's) | **Key half** (y > 47 mm): the Rev A Key circuit without the two MCUs: AAA boost `U3`, USB-C `J1` + OVP `U15` + ESD `D2`, LDO `U4`, ideal diodes `U5`/`U6`, Comms switches `U7`/`U8`, one-way buffer `U9`, USB mux `U10`, RTC `U11`, ATECC608B `U12`, Hall `U13` + `Q4`/`Q5`, IR `D1`/`Q1`/`Q2`/`U14`, 3 buttons, `LED_V`/`LED_C`, and the new OLED power gate `Q_OLED` (on `PB0`). **Dock half** (y < 45 mm): IR `D101`/`Q101`/`Q102`/`U105`, RTC `U104` + CR2032 `BT101`, microSD `J102`, buttons `SW_RST`/`SW_MSC`, `LED_D`. The Dock half has no USB-C, OVP or RP2040: the Pico brings those. | 1×20 sockets `J_U1L`/`J_U1R`, `J_U2L`/`J_U2R`, `J_PICOL`/`J_PICOR`; `J_AAA`, `J_KOLED`, `J_DOLED`, `J_LA_K`/`J_LA_C`/`J_LA_D`, `JP_VAULT`/`JP_COMMS`/`JP_KOLED`/`JP_DOCK`, test pins `TP_*` |
+| **Carrier** `carrier_100x100` v2 (4-layer PCBA, 100 × 100 mm, one solid board; a 3.4 mm strip without copper at y 44.3–47.7 mm isolates the two halves) | **Key half** (y > 47 mm): the Rev A Key circuit without the two MCUs: AAA boost `U3`, USB-C `J1` + OVP `U15` + ESD `D2`, LDO `U4`, ideal diodes `U5`/`U6`, Comms switches `U7`/`U8`, one-way buffer `U9`, USB mux `U10`, RTC `U11`, ATECC608B `U12`, Hall `U13` + `Q4`/`Q5`, IR driver `Q2` and comparator `U14`, 3 buttons, `LED_V`/`LED_C`, and the new OLED power gate `Q_OLED` (on `PB0`). **Dock half** (y < 45 mm): IR driver `Q102` and comparator `U105`, RTC `U104` + CR2032 `BT101`, microSD `J102`, buttons `SW_RST`/`SW_MSC`, `LED_D`. The Dock half has no USB-C, OVP or RP2040: the Pico brings those. The LEDs and receivers are on the IR boards. | 1×20 **female** sockets `J_U1L`/`J_U1R`, `J_U2L`/`J_U2R`, `J_PICOL`/`J_PICOR`; 1×4 **female** sockets `J_KOLED`, `J_DOLED`; JST-PH plugs `J_AAA` (2-pin), `J_KIR`, `J_DIR` (4-pin); pin headers `J_LA_K`/`J_LA_C`/`J_LA_D`, `JP_VAULT`/`JP_COMMS`/`JP_KOLED`/`JP_DOCK`, test pins `TP_*` |
 | **U1 breakout** (2-layer PCBA, 21 × 51 mm) | `STM32L431CCT6` and its decoupling, `BOOT0` pull-down `R1` (10 kΩ) and jumper `J4` (to 3V3), `NRST` cap. Crystal `Y1`, reset button and LED are not fitted (the LSE comes from the RV-3028 `CLKOUT`, as on Rev A). | 2× 1×20 male headers (bottom side), SWD header `J3` |
 | **U2 breakout** (4-layer PCBA, 21 × 51 mm) | `MDBT50Q-1MV2` (the exported BOM has JLC place it, so there is no hand reflow; still open until Roshan has seen the new board, see #5) and its decoupling. Its own USB-C `J5`, LDO `U2` and solder jumper `SJ1` are not fitted. | 2× 1×20 male headers (bottom side), SWD header `J4`, optional `P1` header `J3` |
+| **Key IR board** `ir_key_module` and **Dock IR board** `ir_dock_module` (2-layer, 40 × 26 mm each) | The LED and the receiver of one side, 15.00 mm apart, passive. One 4-wire cable each to `J_KIR` / `J_DIR`. | Everything, if ordered as bare boards (2 optical parts and a plug each). Details: [ir_calibration_plan.md](ir_calibration_plan.md) §1a |
 | **Raspberry Pi Pico** (bought: the original RP2040 Pico, 2 MB flash) | Dock MCU, flash, crystal, USB, 3.3 V regulator. It powers the Dock half from its pin 36 `3V3(OUT)` through `R_JMP_D` (0 Ω), with `JP_DOCK` in parallel for current measurement. | Male headers; optionally a 3-pin header on its SWD pads |
 
-The breakouts use the Pico pin convention: pins 1–20 run down the left row and 21–40 up the right row. The carrier keeps Rev A's GPIO assignment on every chip, so the `board_rev_a.hpp` pin maps, the Comms board `knd_comms_reva` and the Rev A net names all still apply. The only additions are `PB0` = `OLED_EN_N` on the Key (LOW = OLED powered) and `LED_D` on GP17 of the Pico.
+The breakouts use the Pico pin convention: pins 1–20 run down the left row and 21–40 up the right row. Every plug and socket pin is named on the back of the carrier, so you can probe with everything plugged in. The carrier keeps Rev A's GPIO assignment on every chip, so the `board_rev_a.hpp` pin maps, the Comms board `knd_comms_reva` and the Rev A net names all still apply. The only additions are `PB0` = `OLED_EN_N` on the Key (LOW = OLED powered) and `LED_D` on GP17 of the Pico.
 
 **SWD headers**
 
@@ -38,7 +39,7 @@ What the Rev A board would have covered and the modular set can't. Each of these
 
 | Check | Why not on the modular set | Where it moves |
 | :--- | :--- | :--- |
-| **Real IR spacing:** lowest Key-to-Dock gap with the optics on a real board edge, reflections off the boards and solder mask, the usable gap/offset/tilt window for the cradle (I4) | The carrier's Key half can't get closer than about 9.5 mm to the Dock optics in the jig (its U1 breakout lands on the Pico). The link is calibrated on cabled IR modules instead ([ir_calibration_plan.md](ir_calibration_plan.md) §1a). They give the circuit values (resistors, LED current, lens dye level), not the layout. | Final Key + Dock boards and the cradle: repeat IR plan §5.2 (gap, offset, tilt) and §5.4 (echo) |
+| **Real IR spacing:** lowest Key-to-Dock gap with the optics on a real board edge, reflections off the boards and solder mask, the usable gap/offset/tilt window for the cradle (I4) | The optics sit on their own small boards on cables ([ir_calibration_plan.md](ir_calibration_plan.md) §1a). They give the circuit values (resistors, LED current, lens dye level), not the layout. | Final Key + Dock boards and the cradle: repeat IR plan §5.2 (gap, offset, tilt) and §5.4 (echo) |
 | **Key power path with USB plugged in:** the boost (3.28 V) and the LDO (3.3 V) are only ~20 mV apart, so the AAA may still feed the vault while USB is in (Roshan's simulation, 2026-12-13) | It **does run on the carrier** (step 1.7: same `U3`, `U4`, `U5`, `U6`), but the answer depends on the tolerances of the individual parts | Repeat on the final Key (#12). Decide on a fix (for example a Schottky after the boost) only if the measurements show it matters (Roshan, 2026-12-14: the Key is rarely on USB) |
 | **Low-temperature hand reflow of the MDBT50Q** (`Sn42/Bi58`, 165–172 °C peak) | JLC places the module on the U2 breakout | Final Key (#12), where `U2` stays DNP. Optional practice: reflow a loose MDBT50Q onto a spare bare U2 breakout PCB |
 | **Dock USB-C, OVP and ESD** (`J101`, `U106`, `D102`), the **bare RP2040 core** (trap 5: `VREG_VOUT`, 27 Ω USB resistors, `SW_BOOT`) and the 4 MB+ QSPI flash | The Pico replaces all of it | Final Dock (#13) |
@@ -49,7 +50,8 @@ What the Rev A board would have covered and the modular set can't. Each of these
 Ground rules for the whole bring-up:
 - Work on **set A** (carrier A with its breakouts and Pico) first. Keep **carrier B** untouched until carrier A has passed stage 3, so a design fault found on A can be fixed on B before B is powered. Breakouts and Picos can move between sets once they have passed their own tests.
 - Plug or unplug a breakout or the Pico **only with every source off** (AAA, `J1`, the Pico's USB, probes).
-- **Mark pin 1** on every breakout and socket with a paint pen before the first plug-in. The sockets are not keyed, and a breakout turned 180° puts its module pin *n* into socket pin *n* ± 20: on the U1 breakout that connects its GND to `VAULT_3V3` and its 3V3 to GND.
+- **Mark pin 1** on every breakout and socket with a paint pen before the first plug-in. The sockets are not keyed, and a breakout turned 180° puts its module pin *n* into socket pin *n* ± 20. Since v2 that no longer swaps supply and ground: both chip boards have GND on pin 19 and a plain signal on pin 20, so a turned U1 breakout just gets no power. On a turned U2 breakout with `USB_EN` on, 5 V reaches `P0.10` (a 3.3 V pin), so still check every time.
+- **Never put a Pico into the U1 or U2 socket.** It has the same shape, but with its USB plugged in it puts 5 V on pin 40, which is the 3.3 V rail there. The carrier says so in both sockets.
 - Every powered step uses a **current-limited** source. Note the current at every step; an unexpected jump is the first sign of a fault.
 - Record every measurement in the results tables (§9). A step passes only when its numbers are written down.
 - **Never set STM32 RDP Level 2** on a dev board (it permanently locks SWD). Stay at RDP Level 0 for all of bring-up. Never write nRF52840 `APPROTECT` from test firmware.
@@ -79,7 +81,7 @@ Ground rules for the whole bring-up:
 | JST-PH 2P AAA holder, Eneloop AAA (fresh and part-flat), CR2032 | Real-battery tests | |
 | microSD cards: 2 GB SD, 8 GB and 32 GB SDHC, 64 GB SDXC; 2+ brands | Dock storage tests | |
 | N52 disc magnets Ø5 × 2 mm (spares), calipers | Hall interlock (also #7) | |
-| Cabled IR modules and their cables (being designed) | IR calibration (#7) | [ir_calibration_plan.md](ir_calibration_plan.md) §1a |
+| The two IR boards and their 4-wire JST-PH cables | IR calibration (#7) | [ir_calibration_plan.md](ir_calibration_plan.md) §1a |
 
 Not needed for this set: the hot plate, `Sn42/Bi58` paste and stencil (JLC places the MDBT50Q). Bring them only if the order is changed to leave the module off the U2 breakout.
 
@@ -87,26 +89,26 @@ Not needed for this set: the hot plate, `Sn42/Bi58` paste and stencil (JLC place
 
 ## 2. Stage 0: before any power (both sets, unpowered)
 
-1. **Visual inspection** under magnification against the previews and PDFs in `hardware/dev_board_mod/exports/` (`carrier/carrier_preview.png`, `u1/u1_preview.png`, `u2/u2_preview.png`): polarity of `D1`, `D101`, `LED_*`; `U*` pin-1 marks; no bridges on `U10` (UQFN-10), `U9` (1 × 1.5 mm DFN), `U12` (UDFN-8) and `U3` (WSON-6) on the carrier, on the LQFP-48 of the U1 breakout and on the castellations of the MDBT50Q.
+1. **Visual inspection** under magnification against the previews and PDFs in `hardware/dev_board_mod/exports/` (`carrier/carrier_preview_top.png` and `_bottom.png`, `u1/u1_preview.png`, `u2/u2_preview.png`): polarity of `LED_*`; `U*` pin-1 marks; no bridges on `U10` (UQFN-10), `U9` (1 × 1.5 mm DFN), `U12` (UDFN-8) and `U3` (WSON-6) on the carrier, on the LQFP-48 of the U1 breakout and on the castellations of the MDBT50Q.
 2. **`U9` clone check.** `C7598677` is UMW's SN74LVC1G125DRYR, not TI ([agent_handoff.md](agent_handoff.md), datasheet entry). Compare UMW's pinout pin by pin with TI's DRY pinout. The schematic uses: 1 = `OE#` (GND), 2 = `A` (`VAULT_TX_BUF`), 3 = GND, 4 = `Y` (`COMMS_RX`), 5 = NC, 6 = `VCC` (`COMMS_3V3`). With the DMM in diode mode, check that pin 1 and pin 3 read 0 Ω to `GND` and that `COMMS_RX` is not shorted to `VAULT_TX`.
 3. **Rail-to-ground resistance** (DMM, both polarities, write both values).
    - Carrier Key half: `AAA_VIN`, `BOOST_3V3`, `VAULT_3V3` (`TP_V33`), `COMMS_3V3` (`TP_C33`), `COMMS_VBUS` (`TP_CVB`), `USB_VBUS_RAW`, `USB_5V`, `USB_LDO_3V3`, `VBACKUP_RTC`, `IR_PWR` (`Q4` drain), `IR_RX_PWR` (`C_U14`), `KOLED_VCC` (`J_KOLED` pin 2).
    - Carrier Dock half: `DOCK_3V3` (`J_DOLED` pin 2), `DOCK_VBACKUP`, `PICO_3V3` (`JP_DOCK` pin 1).
-   - U1 breakout: 3V3 to GND (module pins 40 and 20). U2 breakout: 3V3 to GND (pins 40 and 20), VBUS to GND (pin 18).
+   - U1 breakout: 3V3 to GND (module pins 40 and 19). U2 breakout: 3V3 to GND (pins 40 and 19), VBUS to GND (pin 18).
 
    Pass: none below ~100 Ω (large caps charge up during the reading; wait for it to settle). Carrier A and B should read alike, and so should the two breakouts of each kind; a rail that differs is a fault.
-4. **Moat check (invariant 1).** Continuity between every Comms-side net and every Vault-side net must be open: in particular `COMMS_RX`↔`VAULT_TX`, `COMMS_3V3`↔`VAULT_3V3`, `COMMS_VBUS`↔`USB_5V`. `TP_CGND`↔`TP_KGND` is expected to be 0 Ω (shared `GND`). The moat is at x = 67–72 mm as on Rev A (`moat_check.js` passed in JLC EDA); the U1 breakout sits left of it (x 45.8–66.8) and the U2 breakout right of it (x 73.5–94.5).
-5. **Seam check.** `GND` (Key) to `DOCK_GND` should be open; the halves share no net.
+4. **Moat check (invariant 1).** Continuity between every Comms-side net and every Vault-side net must be open: in particular `COMMS_RX`↔`VAULT_TX`, `COMMS_3V3`↔`VAULT_3V3`, `COMMS_VBUS`↔`USB_5V`. `TP_CGND`↔`TP_KGND` is expected to be 0 Ω (shared `GND`). The moat is at x = 67–72 mm as on Rev A (`moat_check.js` passed in JLC EDA); the U1 breakout sits left of it (x 45.1–66.1) and the U2 breakout right of it (x 72.8–93.8).
+5. **Isolation gap check.** `GND` (Key) to `DOCK_GND` should be open; the halves share no net and no copper crosses the gap. Never bridge it, not even with the two IR cables (Key IR board to `J_KIR`, Dock IR board to `J_DIR`).
 6. **Breakout checks.**
    - U1: `BOOT0` (`J4` pin 1) to GND reads about 10 kΩ (`R1`). **Leave `J4` open:** a jumper there ties `BOOT0` to 3V3 and the STM32 starts in its ROM bootloader.
    - U2: `SJ1`, the LDO `U2` and the USB-C `J5` are not fitted, so nothing but the carrier's `U7` can power the module (invariant 3). VBUS (module pin 18) to 3V3 (pin 40) must be open.
-7. **Fit sockets and headers.** Carrier sockets with the carrier header jig. The breakouts' male headers go on the bottom side: solder them while the breakout is plugged into the carrier's sockets, so they mate exactly (use the breakout jig for the first one). Then `J_AAA`, `J_KOLED`, `J_DOLED`, `J_LA_*`, `JP_VAULT`, `JP_COMMS`, `JP_KOLED`, `JP_DOCK`, test pins, and the Pico's headers. Leave `JP_KOLED` open (the OLED is then switched by `Q_OLED`). Mark pin 1 everywhere, then repeat step 3 on the carrier to catch socket bridges.
+7. **Fit sockets and headers.** Carrier sockets with the carrier header jig (the one rebuilt for v2; the 12 Dec print doesn't fit). The breakouts' male headers go on the bottom side: solder them while the breakout is plugged into the carrier's sockets, so they mate exactly (use the breakout jig for the first one). Then `J_AAA`, `J_KOLED`, `J_DOLED`, `J_KIR`, `J_DIR` (check the IR cables against the letters `S G K A` first, [ir_calibration_plan.md](ir_calibration_plan.md) §1a), `J_LA_*`, `JP_VAULT`, `JP_COMMS`, `JP_KOLED`, `JP_DOCK`, test pins, and the Pico's headers. Leave `JP_KOLED` open (the OLED is then switched by `Q_OLED`). Mark pin 1 everywhere, then repeat step 3 on the carrier to catch socket bridges.
 
 ---
 
 ## 3. Stage 1: power rails and protections (#6), carrier only
 
-Carrier A with **no breakouts, no Pico and no OLED**. With no STM32 in its socket, `COMMS_EN` and `USB_EN` are held low by `R_PD1`/`R_PD2` (100 kΩ), `IR_RX_EN_N` is pulled up by `R_IRRX_PU`, and `OLED_EN_N` by `R_OLED_PU`, so every switch is off. That is the state the invariants must hold in, and a power fault at this stage can't reach the STM32 or the nRF52840.
+Carrier A with **no breakouts, no Pico, no OLED and no IR boards**. With no STM32 in its socket, `COMMS_EN` and `USB_EN` are held low by `R_PD1`/`R_PD2` (100 kΩ), `IR_RX_EN_N` is pulled up by `R_IRRX_PU`, and `OLED_EN_N` by `R_OLED_PU`, so every switch is off. That is the state the invariants must hold in, and a power fault at this stage can't reach the STM32 or the nRF52840.
 
 | # | Step | Expected / pass |
 | :--- | :--- | :--- |
@@ -172,7 +174,7 @@ Important: **from the factory the RV-3028 has backup switchover disabled (`BSM =
 
 | # | Test | Pass |
 | :--- | :--- | :--- |
-| O1 | **Before plugging in**, check the module's pin order matches `GND, 3V3, SCL, SDA` (many modules are `VCC, GND, ...`). | Matches, or the module is wired with jumper leads. |
+| O1 | **Before plugging in**, check the module's pin order matches `GND, VCC, SCL, SDA` as printed next to the socket (many modules are `VCC, GND, ...`). | Matches, or the module is wired with jumper leads. |
 | O2 | Init and draw a test pattern from both the Key (I2C1) and the Dock (I2C0, Pico GP4/GP5). | Readable, no I2C NACKs at 400 kHz. |
 | O3 | **OLED sleep current (#6), A/B with the carrier's gate.** Vault in STOP2, Comms off, µA meter across `JP_VAULT`. Measure (a) the module sleeping (`0xAE` `DISPLAYOFF` + charge pump off), powered through `JP_KOLED` closed with `PB0` HIGH; (b) `JP_KOLED` open and `PB0` HIGH (`Q_OLED` off, module unpowered); (c) no module. | Record all three. **If (a) − (c) > 3–5 µA**, the final Key (#12) needs an OLED power switch like `Q_OLED`. (b) − (c) is the gate's own cost and should be well under 1 µA. Keep `PB0` HIGH in all three: while `PB0` is LOW, `R_OLED_PU` (100 kΩ) draws ~33 µA from `VAULT_3V3`. |
 

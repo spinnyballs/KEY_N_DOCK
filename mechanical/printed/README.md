@@ -32,7 +32,7 @@ The screws go straight into 2.7 mm holes in the PETG (self-tapping). Don't over-
 
 ## IR alignment jig
 
-> **2026-12-15: only the modular set is being ordered (no Rev A).** The jig below was designed around a snapped Key half standing over the Dock half's optics, and the carrier can't do that closer than 9.5 mm (see "Known limits"). The IR link will be calibrated on small **cabled IR modules** instead (LED and receiver modules on 10–20 cm cables, [ir_calibration_plan.md](../../docs/ir_calibration_plan.md) §1a). They aren't designed yet. When they are, the jig needs a **module holder**: for example a plate for the Dock modules where the Dock half's optics sat (y = 29 mm line, 15.00 mm pitch, under the existing bridge) and a plate for the Key modules that screws into the frame in place of the Key half, so the base, towers, legs, shims, spacers and bridge are reused as they are. Everything below still describes the jig with Rev A, which stays valid if a Rev A board is ever built.
+> **2026-12-17: neither board that is being ordered fits this jig.** Only the modular set is ordered (no Rev A), and its v2 carrier is one solid board without optics: the LED and receiver of each side sit on a small cabled IR board, `ir_key_module` and `ir_dock_module` (40 × 26 mm, [ir_calibration_plan.md](../../docs/ir_calibration_plan.md) §1a). Roshan wants each of them held by a **printed three-sided frame** with a cable opening at the back and a top plate with screws, instead of screws through the board. **That frame is still to be drawn.** What it has to fit: 7 mm strips left and right that are free on both faces (press only there), a notch 3 mm wide and 2.5 mm deep in one side edge 10 mm from the cable edge (Key: left, Dock: right), a side-entry JST-PH plug in the middle of the cable edge (about 12 mm opening), solder joints under the board (about 3 mm of free space), the Key optics flush with the front edge, the Dock optics looking up, and slots for the 3 mm LED and receiver. The shims, coupon slot and divider rib of the jig below can be reused as ideas. Everything below still describes the jig with Rev A, which stays valid if a Rev A board is ever built.
 
 ![Rev A in the jig](preview/ir_jig_reva_gap2.png)
 
@@ -78,8 +78,8 @@ The towers sit at y = 36–50 mm so the Rev A Dock USB-C cable (left edge, y ≈
 ### Known limits (found by `tools/check_jig.sh`)
 
 - **Rev A: lowest gap 0.5 mm.** The Dock's USB-C receptacle J101 sits under the Key's left end and is about 0.5 mm taller than Q101/D101, so the Key edge lands on its shell first. So don't run Rev A with no shims: the 0.5 mm shim is its lowest setting.
-- **Carrier: lowest gap 9.5 mm as the carrier is laid out now, which is more than the shims reach (8.5 mm).** The Key's components face the Dock's bottom edge, so everything that sticks out of the Key's F side hangs over the Dock half in front of the optics. On the carrier that is the U1 breakout (11–14.6 mm out, x 45.8–66.8), its left socket `J_U1L` and the test pins `TP_KIRA`, `TP_KGND_IR`, `TP_KGND`, `TP_V33`; they land on the Dock's Pico (x 6.5–57.5, y 2–23, top 13.5 mm above the Dock PCB) and its socket `J_PICOR`. Below 2 mm the Key's `J_U1R`/`J_U2L`/`J_U2R` sockets also reach the coin cell holder `BT101` (5.4 mm tall, y 7.5–23.5). So the carrier can't do the close-gap runs until its Dock half is changed: nothing taller than about 4.5 mm in the band y 13–30 mm, for example the Pico soldered flat on its castellations or moved out of that band, and `BT101` moved. The earlier "4.5 mm" figure (PR 30) came from the mirrored model and no longer applies. Rev A has none of this. **Planned fix (2026-12-15):** leave the carrier as it is and calibrate on cabled IR modules in a module holder (see the note at the top of this section).
-- On the carrier, unplug the Dock OLED module from `J_DOLED` for IR tests (the Dock logs over USB anyway). Plugged in, it sits about 18–20 mm above the Dock, in the way of the Key or of the frame, whichever way it points.
+- **Carrier: lowest gap 9.5 mm as the carrier is laid out now, which is more than the shims reach (8.5 mm).** The Key's components face the Dock's bottom edge, so everything that sticks out of the Key's F side hangs over the Dock half in front of the optics. On the carrier that is the U1 breakout (11–14.6 mm out, x 45.8–66.8), its left socket `J_U1L` and the test pins `TP_KIRA`, `TP_KGND_IR`, `TP_KGND`, `TP_V33`; they land on the Dock's Pico (x 6.5–57.5, y 2–23, top 13.5 mm above the Dock PCB) and its socket `J_PICOR`. Below 2 mm the Key's `J_U1R`/`J_U2L`/`J_U2R` sockets also reach the coin cell holder `BT101` (5.4 mm tall, y 7.5–23.5). So the carrier can't do the close-gap runs until its Dock half is changed: nothing taller than about 4.5 mm in the band y 13–30 mm, for example the Pico soldered flat on its castellations or moved out of that band, and `BT101` moved. The earlier "4.5 mm" figure (PR 30) came from the mirrored model and no longer applies. Rev A has none of this. **Solved another way (2026-12-17):** the v2 carrier has no optics and can't be snapped; the IR link is calibrated on the two cabled IR boards (see the note at the top of this section). These figures are for the v1 carrier.
+- On the v1 carrier, unplug the Dock OLED module from `J_DOLED` for IR tests (the Dock logs over USB anyway). Plugged in, it sits about 18–20 mm above the Dock, in the way of the Key or of the frame, whichever way it points.
 - Tilt only from gap 2 mm up (at 0–1 mm the Key's corners would touch the optics when it leans).
 
 ## Lens coupons (decision I2)
@@ -88,7 +88,7 @@ The towers sit at y = 36–50 mm so the Rev A Dock USB-C cable (left edge, y ≈
 
 ## Fit mock-ups
 
-`stl/mockups/`: `reva_all`, `reva_key`, `reva_dock`, `carrier_all`, `carrier_key`, `carrier_dock`, `u1_breakout`, `u2_breakout`. 1.6 mm boards with the real outline, snap seam, mounting holes and header holes (real headers push in), plus a block per part at its height. Uses:
+`stl/mockups/`: `reva_all`, `reva_key`, `reva_dock`, `carrier_all`, `carrier_key`, `carrier_dock`, `u1_breakout`, `u2_breakout`. 1.6 mm boards with the real outline, snap seam, mounting holes and header holes (real headers push in), plus a block per part at its height. **The `carrier_*`, `u1_breakout` and `u2_breakout` files are still the v1 boards of 12 Dec.** For v2, run `tools/build_all.sh` on a machine with OpenSCAD (the UwU PC has none); it reads the new exports. The outline reader may need a change, since v2 has no snap seam. Uses:
 
 - Try the IR jig end to end before the boards arrive (print `reva_key` + `reva_dock`).
 - Check cables, the OLED modules on J_KOLED/J_DOLED, the Pico and the U1/U2 breakouts on their sockets, and the probe/logic-analyzer clip access.
@@ -99,6 +99,8 @@ The towers sit at y = 36–50 mm so the Rev A Dock USB-C cable (left edge, y ≈
 ## Header soldering jigs
 
 `stl/header_jigs/`: `reva_header_jig`, `carrier_header_jig`, `breakout_header_jig`.
+
+**Don't print `carrier_header_jig` for the v2 carrier:** its sockets, plugs and screw holes have moved. It has to be rebuilt first (see the note under Fit mock-ups). `breakout_header_jig` still fits: the two pin rows and the board size haven't changed.
 
 Drop the loose headers into the jig (male headers long pins down, 8.5 mm sockets and the JST mating end down), lay the board on top with the header side facing down, and solder from above. The board rests on the header bodies and on posts with locating pins in its M3 holes, so every header ends up square and flush.
 
