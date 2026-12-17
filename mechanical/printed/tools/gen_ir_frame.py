@@ -264,7 +264,8 @@ def tilt_bar(deg):
 def dock_shim(): return Part("dock_shim_3mm").add(rect(-6.8, 0, 46.8, 5.8), 0, LED3_AXIS - KEY_AXIS)
 
 
-PARTS = [base, dock_tray, dock_lid, dock_lid_window, key_tray, key_lid, key_lid_3mm, key_upright, key_carriage, clamp_bar, gap_bars, side_strips, lambda: tilt_bar(5), lambda: tilt_bar(10), dock_shim]
+PARTS = [base, dock_tray, dock_lid, dock_lid_window, key_tray, key_lid, key_lid_3mm, key_upright, key_carriage, clamp_bar, gap_bars, side_strips, lambda: tilt_bar(5), lambda: tilt_bar(10), dock_shim,
+         lambda: test_board(key_board(), "ir_key_board_test"), lambda: test_board(dock_board(), "ir_dock_board_test")]
 
 
 # ---- boards with their parts, for the check and the pictures ----------------------------------------------------------------------------
@@ -296,6 +297,15 @@ def dock_board():
     p = plug(board("dock_board", "right", 10), 6.7, -1)
     for x in (12.5, 27.5): p.add(rect(x - 1.15, 15.85, x + 1.15, 18.15), T, T + 1.6).add(disc(x, 17, 1.8), T, T + DOME).add(rect(x - 2.6, 16.6, x + 2.6, 17.4), T, T + .8)
     return p
+
+
+def test_board(p, name):
+    """A board to print for a test fit: flat underside, so without the solder joints and without the cable's plug that sticks out past the edge."""
+    q = Part(name)
+    for sign, poly, z0, z1 in p.ops:
+        if sign and (z1 <= 0 or z0 >= T and (poly[:, 1].min() < 0 or poly[:, 1].max() > H)): continue
+        q.ops.append((sign, poly, T if sign and z0 > T else z0, z1))
+    return q
 
 
 def heads(name, cols, rows, l=8):    # M3 pan heads, z = 0 on the plate

@@ -12,12 +12,20 @@ This page is the order of work. The detailed pass limits stay in [bringup_plan.m
 
 Decided 2026-12-15: order **only the modular set**, when a JLC promo shows up, **about 7 days before the China window starts**. JLC needs roughly 4–6 days for 4-layer PCBA, plus 1–2 days for express shipping in China, so the boards arrive on day 1.
 
+**Plan (Roshan, 2026-12-17): three orders, two with JLC's free-board coupons.** (1) the carrier, (2) `pair_chips`: the STM32 and the nRF board joined, in green, (3) `pair_ir`: the two IR boards joined, in black. The joined boards snap apart at stamp holes. If the order page doesn't take the coupon for a joined board, order the single boards instead; their files are unchanged. JLC's coupon rules, [read 2026-12-17](https://www.jlc.com/portal/server_guide_65083.html) (page dated 2026-11-17):
+
+- Two coupons a month; one coupon is one order of **one design**, 5 pieces, up to 100 × 100 mm, "no panel". A joined board may be refused because of that.
+- **4-layer boards only in green.** That fits `pair_chips`, but the carrier was planned in black, so it has to be green to be free. 2-layer boards can have other colours; black isn't named.
+- 4-layer boards must be 1.6 mm thick. OSP coupon = OSP finish.
+
+After snapping, file the stubs flush, above all on the IR boards: their cable edge sits in the printed frame with 0.25 mm of play.
+
 | Item | Notes |
 | :--- | :--- |
-| `carrier_100x100` (4-layer PCBA), `u1_stm32l431_breakout` (2-layer PCBA), `u2_mdbt50q_breakout` (4-layer PCBA) | v2 exports in `hardware/dev_board_mod/exports/`. **Black mask** on all three. Finish: OSP if the order page offers it together with black (JLC's help pages list no mask limit, but don't confirm it either), otherwise ENIG. Still needs your review of the previews. Run the stock check again the day you order. Extended parts: 14 on the carrier ($42), 1 on each breakout ($3 each). Quantity: 2 assembled of each (bring-up R5, confirm when ordering). |
+| `carrier_100x100` (4-layer PCBA) and the chip boards: `pair_chips` (4-layer PCBA, 44 × 51 mm), or singly `u1_stm32l431_breakout` (2-layer PCBA) and `u2_mdbt50q_breakout` (4-layer PCBA) | v2 exports in `hardware/dev_board_mod/exports/`. Colour: chip boards green; carrier black, or green with a coupon (open). Finish: OSP if the order page offers it together with black (JLC's help pages list no mask limit, but don't confirm it either), otherwise ENIG. Still needs your review of the previews. Run the stock check again the day you order. Extended parts: 14 on the carrier ($42), 1 on each breakout ($3 each). Quantity: 2 assembled of each (bring-up R5, confirm when ordering). |
 | MDBT50Q (nRF52840 module) on the U2 breakout | **Open, yours to decide.** The export has JLC place it, but on 17 Dec JLC had **only 2** in stock (about $17.60 each), so at most 2 boards could get one. The alternative is to leave it off, buy the module elsewhere and reflow it by hand with low-temperature paste. Many of its pads sit under the body, so an iron isn't enough. |
-| `ir_key_module` ×5 and `ir_dock_module` ×5 (2-layer, 40 × 26 mm, black mask) | Order them **bare**: each takes only 2 optical parts and a plug, and assembly would cost $9 in part fees per board type plus setup. Five of each come in one order, so you can build one Key IR board per LED you want to compare ([ir_calibration_plan.md](ir_calibration_plan.md) §1b). |
-| IR lens coupons and printed jigs | Being handled in the separate 3D-printing thread (your printer in Auckland). The printed frame that clamps the IR boards is still to be drawn. |
+| `pair_ir` ×5 (2-layer, 40 × 54 mm, black mask), or singly `ir_key_module` ×5 and `ir_dock_module` ×5 (40 × 26 mm) | Order them **bare**: each takes only 2 optical parts and a plug, and assembly would cost $9 in part fees per board type plus setup. Five of each come in one order, so you can build one Key IR board per LED you want to compare ([ir_calibration_plan.md](ir_calibration_plan.md) §1b). |
+| IR lens coupons and printed jigs | Being handled in the separate 3D-printing thread (your printer in Auckland). The printed frame that clamps the IR boards is drawn (`mechanical/printed/stl/ir_frame/`). |
 
 No stencil or low-temperature paste is needed if JLC places the MDBT50Q on the U2 breakout (as exported). If you decide to leave it off, bring `Sn42/Bi58` paste, flux and a hot plate, and reflow it onto the breakout before B5. In that case don't pick OSP for the U2 breakout: JLC's own reflow would use up the coating on the empty module pads (ENIG instead).
 

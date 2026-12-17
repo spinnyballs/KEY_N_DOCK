@@ -7,6 +7,7 @@ Native JLC EDA design (not a KiCad import). Resume from here if a session ends. 
   - `carrier_100x100` (carrier_sch / carrier_pcb): 100 × 100 mm, 4 layers, one solid board. Key half on top, Dock half below, 3.4 mm isolation gap between them.
   - `u1_stm32l431_breakout` (u1_sch / u1_pcb): 21 × 51 mm, 2 layers. `u2_mdbt50q_breakout` (u2_sch / u2_pcb): 21 × 51 mm, 4 layers.
   - `ir_key_module` (irk_sch / irk_pcb) and `ir_dock_module` (ird_sch / ird_pcb): 40 × 26 mm, 2 layers, LED + receiver + one 4-wire plug ([ir_calibration_plan.md](../../../docs/ir_calibration_plan.md) §1a).
+- Joined versions for the order (PCB only, no schematic): `pair_chips` (STM32 + nRF board, 44 × 51 mm, 4 layers) and `pair_ir` (Key + Dock IR board, 40 × 54 mm, 2 layers), held by two break-off tabs each. They are made from the single boards by `make_pairs.sh`; never edit them by hand.
 - The Dock MCU is a bought Raspberry Pi Pico in the carrier's `J_PICOL` / `J_PICOR` sockets.
 - CLI: `lceda-pro` 4.1.128 (mainland), Git Bash. Open headless: `lceda-pro open --headless true --path ".../KND dev_board_mod/KND dev_board_mod.eprj3"`
 - Exports land in `.../KND dev_board_mod/exports/` and are copied into the repo by `sync_to_repo.sh`
@@ -15,6 +16,7 @@ Native JLC EDA design (not a KiCad import). Resume from here if a session ends. 
 ## The two commands you need
 - **Check and export everything** (about 4 minutes): `py -3.12 -X utf8 export_all.py <session id>`. It must end with "ALL CHECKS PASSED". Then run `./sync_to_repo.sh`.
 - **Re-route a board after moving parts:** `./route_board.sh <session id> carrier|u1|u2`, then look at the DRC line it prints, then `export_all.py`.
+- **Make the joined boards again** after any change to u1, u2 or an IR board: close the project in JLC EDA, run `./make_pairs.sh` (about 2 minutes, must say "SAME AS THE SINGLE BOARDS" twice), then `./sync_to_repo.sh`.
 
 ## Scripts (this folder)
 | Script | What it does | Args |
@@ -42,6 +44,7 @@ Native JLC EDA design (not a KiCad import). Resume from here if a session ends. 
 | `spacing_check.py` | Gaps between neighbouring parts with the real header, button and plug bodies; JLC's minimums, and 0.8 mm for parts soldered by hand. Run it after every placement change | `<spec name> copper.json` |
 | `place_check.py` | Clashes the DRC doesn't see: socket bodies, screw heads, plugged-in boards and screens, the isolation gap | see file header |
 | `mk_carrier_labels.py`, `mk_breakout_labels.py`, `label_place.py` | Write the labels, then find a free spot for every part name; result goes through `pcb_draw.js` | see file headers |
+| `make_pairs.sh` | Joined boards: runs `mk_pair.py` (joins two finished PCB files), `pair.js` (ground fill, DRC, order files) and `pair_check.py` (compares copper, holes, print, BOM and placement with the single boards) | - |
 | `gerber_preview.py` | Board picture drawn from the exported Gerber, so it shows what the fab gets | `<zip> <png> [top\|bottom\|both]` |
 | `wipe_tracks.js` | Deletes all tracks and vias, keeps the parts | `{board}` |
 | `spec/dnp.json` | The parts JLC should not fit, per board | |
@@ -102,6 +105,7 @@ Run: `lceda-pro invoke --session <id> --code-file <script> --args "$(cat spec/x.
 - 2026-12-12: Carrier PCB: imported (139 parts), 4 layers + JLC multilayer limits, Rev A outline (seam slot y 45..47, tabs with 0.55 mm mouse bites, 8 × M3 holes), seam keep-out y 44.3..47.7, placement from `spec/carrier_place.json` (U1 module centre 56.3,74; U2 module centre 84,74; Pico centre 32,12.5 with USB to the left edge; optics D1/Q1/D101/Q101 at Rev A x). Routing with GND everywhere stalled at 20 %; with In1 poured as GND (Key) / DOCK_GND (Dock) first and the fast engine on layers 1/2/In2 with GND nets ignored, it routed in ~1 min (199 vias, 1533 lines). Two hand fixes at J1 (VBUS track 0.1 mm off the GND pad, a stray In1 GND line through the shell slot). GND pours on all layers. **DRC 0. Moat check clean**: no net has pads on both sides; vault/comms only meet through U7..U10/Q3. Exports in `exports/carrier/`.
 - 2026-12-12: Header review (Roshan's 3D check): J1/J2 on both breakouts moved to the bottom side (pins point down into the carrier; pad positions unchanged, `socket_check.js` 40/40 on both, no mirroring). U2: SWD header J4 moved off the USB-C to a vertical spot at (16.6, 8) (R3 -> 14.2,9.5; R1/D1 up 1.5 mm), P1 header J3 down to y 19.4 to clear C7; rerouted, DRC 0. All three boards DRC 0 and re-exported.
 - 2026-12-12: IR-line clearance (IR jig check, PR 28): the snapped Key stands on the Dock IR line y = 29, so every tall Dock part is now out of y 20..36: J_LA_D (30, 41.5), J_DOLED (55, 41.5), TP_DIRA (43.5, 39), TP_DGND_IR (46.5, 39), JP_DOCK/R_JMP_D/C_D3V3 at y 39. Rerouted (In1 planes first, signals only, then `fix_j1_vbus.js`, then pours). DNP now also set in all three schematics. DRC 0 on all boards, moat check clean, re-exported. Still in the band: low SMD parts, D101/Q101, microSD J102, the Pico socket row J_PICOR at y 21.4 and the CR2032 holder edge (both already there when the jig check passed them).
+- 2026-12-17: Joined boards for the order (Roshan): `pair_chips` and `pair_ir`. Stamp holes after JLC's page 邮票孔拼板制作规范 (0.60 mm, 0.4 mm apart, 5 per side, centred on the edge, 2 mm gap). In the joined files nets and parts carry a prefix (`S_` STM32, `N_` nRF, `K_` Key IR, `D_` Dock IR), because both halves have a `C1` and a `GND`; the print shows the plain names. Differences from the single boards: no fill next to the tabs, two ground vias at the nRF board's `J1` (the lower tab cuts the thin copper neck that fed that area), and ground on the two inner layers of the STM32 half. DRC 0, everything else identical.
 
 ## Gotchas
 - After moving footprints between layers (or reopening a session) DRC can report an "Import Changes" netlist mismatch; `pcb_import.js` clears it without moving parts, then re-run `pcb_dnp.js`.

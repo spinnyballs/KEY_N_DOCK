@@ -198,6 +198,24 @@
         "version": "1797496383386",
         "updateTime": 1797496383386
       },
+      "e3173e106c1952da": {
+        "uuid": "e3173e106c1952da",
+        "title": "pair_chips",
+        "board": "",
+        "parent_uuid": "",
+        "source": "",
+        "version": "1797504200091",
+        "updateTime": 1797504200091
+      },
+      "ec72e074c6fb21c6": {
+        "uuid": "ec72e074c6fb21c6",
+        "title": "pair_ir",
+        "board": "",
+        "parent_uuid": "",
+        "source": "",
+        "version": "1797504223483",
+        "updateTime": 1797504223483
+      },
       "0cfd0a6d5ee61729": {
         "uuid": "0cfd0a6d5ee61729",
         "title": "u1_pcb",

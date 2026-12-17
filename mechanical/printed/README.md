@@ -51,6 +51,7 @@ The Key board lies flat, the Dock board stands upright with its cable going up. 
 | `gap_bars` | 0, 1, 2, 3, 5, 8 mm. The number is the gap; the bar itself is 1.5 mm thicker |
 | `side_strips` | Left and right of the Key holder: 7 + 7 is centred, 6.5 + 7.5 is 0.5 mm, 6 + 8 is 1 mm, 5 + 9 is 2 mm off |
 | `tilt_bar_5`, `tilt_bar_10` | Instead of a gap bar: turns the Key by 5° or 10° at a 5 mm gap in the middle. Turn the bar over to tilt the other way. No side strips needed |
+| `ir_key_board_test`, `ir_dock_board_test` | Stand-ins for the two IR boards with their SMD parts and cable socket, for a test fit before the real boards arrive. Flat underside: no solder joints, no cable plug |
 
 **Screws:** 4 × M3 × 8 for the Key holder, 4 × M3 × 12 for the Dock holder, 2 × M3 × 12 for the clamp bar, 4 × M3 × 12 for `key_lid_3mm`. `key_upright` takes 4 × M3 × 8 of its own if you leave the flat Key holder screwed together. They go straight into 2.7 mm holes.
 
