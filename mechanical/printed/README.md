@@ -42,7 +42,7 @@ The Key board lies flat, the Dock board stands upright with its cable going up. 
 | File in `stl/ir_frame/` | What |
 | :--- | :--- |
 | `base` | Plate with two slotted towers for the Dock holder, rails for the Key holder and a stop for the gap bars |
-| `dock_tray`, `dock_lid` | Dock holder and its top plate. Screw the board in, then slide it into the towers from above |
+| `dock_tray`, `dock_lid` | Dock holder and its top plate. The screws go in **from the back**, through the holder, and grip in the thick corners of the plate. Screw the board in, then slide the holder into the towers from above |
 | `dock_lid_window` | Use instead of `dock_lid` to put one or two lens coupons (21.7 × 12.2 mm) in the light path |
 | `key_tray`, `key_lid` | Key holder and its top plate for the SMD parts |
 | `key_lid_3mm`, `dock_shim_3mm` | For the 3 mm LED and receiver: the plate holds them flat and square; the shim goes under the Dock holder because the 3 mm parts sit 0.85 mm higher. Printed upside down as it lies in the file |
@@ -52,7 +52,7 @@ The Key board lies flat, the Dock board stands upright with its cable going up. 
 | `side_strips` | Left and right of the Key holder: 7 + 7 is centred, 6.5 + 7.5 is 0.5 mm, 6 + 8 is 1 mm, 5 + 9 is 2 mm off |
 | `tilt_bar_5`, `tilt_bar_10` | Instead of a gap bar: turns the Key by 5° or 10° at a 5 mm gap in the middle. Turn the bar over to tilt the other way. No side strips needed |
 
-**Screws:** 8 × M3 × 8 (4 per holder), 2 × M3 × 12 for the clamp bar, 4 × M3 × 12 for `key_lid_3mm`. They go straight into 2.7 mm holes.
+**Screws:** 4 × M3 × 8 for the Key holder, 4 × M3 × 12 for the Dock holder, 2 × M3 × 12 for the clamp bar, 4 × M3 × 12 for `key_lid_3mm`. `key_upright` takes 4 × M3 × 8 of its own if you leave the flat Key holder screwed together. They go straight into 2.7 mm holes.
 
 **To set a gap:** loosen the clamp bar, stand the gap bar on its edge against the stop, push the Key holder against it, tighten.
 
@@ -61,7 +61,7 @@ The Key board lies flat, the Dock board stands upright with its cable going up. 
 - Check the 0 mm setting with a feeler gauge before the first run; printed parts can be 0.1 to 0.2 mm off.
 - Upright holder: 5 mm gap and up, because the two cable plugs touch closer in. Window plate: 2 mm and up with one 1.2 mm coupon, 3 mm and up with two.
 
-`tools/gen_ir_frame.py` builds the files and pictures (Python with numpy and pillow, no OpenSCAD) and checks 19 set-ups for collisions: all gaps, offsets, tilts and LED types, with the parts, plugs, solder joints and screw heads at their datasheet sizes. Result 2026-12-17: no clashes, optics line up in every straight run.
+`tools/gen_ir_frame.py` builds the files and pictures (Python with numpy and pillow, no OpenSCAD) and checks 23 set-ups for collisions: all gaps, offsets, tilts and LED types, with the parts, plugs, solder joints and screw heads at their datasheet sizes. Result 2026-12-17: no clashes, optics line up in every straight run.
 
 ## IR alignment jig
 

@@ -38,6 +38,8 @@ GAPS = (0, 1, 2, 3, 5, 8)
 TILT_GAP = 5.0
 X0, X1 = -7, 47                  # outside of the trays
 SX = (-3.6, 43.6)                # screw columns
+BOSS = 4.5                       # the Dock plates are this thick around the screws, which come from the back and grip here
+DY = (4, 24)                     # their rows; the lower ones sit below the Key board, so that it can come close and move sideways
 
 
 # ---- solids made of stacked convex shapes -------------------------------------------------------------------------------------------
@@ -141,7 +143,7 @@ def area(p): return .5 * abs(np.dot(p[:, 0], np.roll(p[:, 1], -1)) - np.dot(p[:,
 
 
 # ---- the parts, each in its print position --------------------------------------------------------------------------------------------
-def tray(p, floor, y0, y1, pin, holes, blind=0):
+def tray(p, floor, y0, y1, pin, holes, blind=0, d=2.7):
     """Three walls, two ledges under the CLAMP strips, a locating pin for the notch in the board edge. The walls end .25 below the board's
     top face, so the top plate presses on the board whatever its exact thickness is."""
     top = floor + UNDER + T - .25
@@ -151,20 +153,21 @@ def tray(p, floor, y0, y1, pin, holes, blind=0):
     side, y = pin
     p.add(rect(-C - .01, y - 1.2, 1.5, y + 1.2) if side == "left" else rect(W - 1.5, y - 1.2, W + C + .01, y + 1.2), floor, top)
     for x in SX:
-        for yy in holes: p.cut(disc(x, yy, 2.7), blind, top + 1)
+        for yy in holes: p.cut(disc(x, yy, d), blind, top + 1)
     return p
 
 
 def flanges(p, y0, y1): return p.add(rect(X0 - 3.5, y0, X0 + .01, y1), 0, 3).add(rect(X1 - .01, y0, X1 + 3.5, y1), 0, 3)
 
 
-def dock_tray(): return flanges(tray(Part("dock_tray"), 2.0, -3.25, 29.25, ("right", 10), (4, 22)), -3.25, 29.25)
+def dock_tray(): return flanges(tray(Part("dock_tray"), 2.0, -3.25, 29.25, ("right", 10), DY, d=3.4), -3.25, 29.25)
 
 
 def dock_plate(p):
     p.add(rect(X0, -3.25, X1, 29.25), 0, LID).cut(rect(13.5, -4, 26.5, 10), -1, LID + 1)               # plug and cable
     for x in SX:
-        for y in (4, 22): p.cut(disc(x, y, 3.4), -1, 9)
+        a = X0 if x < 0 else W + .6
+        for y in DY: p.add(rect(a, y - 3, a + 6.4, y + 3.6), 0, BOSS).cut(disc(x, y, 2.7), -1, 9)
     return p
 
 
@@ -307,11 +310,12 @@ I = np.eye(3)
 DOCK = np.array([[1, 0, 0], [0, 0, 1], [0, -1, 0]], float)      # board x -> X, board y -> -Z, face -> +Y
 UP = np.array([[1, 0, 0], [0, 0, -1], [0, 1, 0]], float)        # board x -> X, board y -> +Z, face -> -Y
 FLIP = np.diag([1., -1., -1.])
+FLIP_X = np.diag([1., 1., -1.])                                   # only for round things: turns screws around
 
 
 def dock_side(raise_by=0., window=False):
     f = lambda z: np.array([0, z, 29.25 + raise_by])
-    b = [(dock_tray(), DOCK, f(-(2 + UNDER + T))), (dock_board(), DOCK, f(-T)), (dock_lid_window() if window else dock_lid(), DOCK, f(0)), (heads("dock_screws", SX, (4, 22)), DOCK, f(LID))]
+    b = [(dock_tray(), DOCK, f(-(2 + UNDER + T))), (dock_board(), DOCK, f(-T)), (dock_lid_window() if window else dock_lid(), DOCK, f(0)), (heads("dock_screws", SX, DY, 12), DOCK @ FLIP_X, f(-(2 + UNDER + T)))]
     return b + ([(dock_shim(), I, np.array([0, -6.4, 0]))] if raise_by else [])
 
 
@@ -339,7 +343,7 @@ def world_box(b):
     return q.min(0), q.max(0)
 
 
-SCREW_OK = {("bar_screws", "base"), ("dock_screws", "dock_tray"), ("key_screws", "key_tray"), ("key_screws", "key_upright")}
+SCREW_OK = {("bar_screws", "base"), ("dock_screws", "dock_lid"), ("dock_screws", "dock_lid_window"), ("key_screws", "key_tray"), ("key_screws", "key_upright")}
 
 
 def overlap(a, b, step=.3):
@@ -361,9 +365,11 @@ def axis_height(bodies, name, local): p, M, o = next(b for b in bodies if b[0].n
 def check():
     bad = 0; B = [(base(), I, np.zeros(3))]
     runs = [(f"gap {g}", dock_side() + key_side(g), "smd") for g in GAPS]
-    runs += [(f"gap 1, {d:+} mm sideways", dock_side() + key_side(1, dx=d), "smd") for d in (-2, 2)] + [(f"tilt {t:+}", dock_side() + key_side(TILT_GAP, tilt=t), "smd") for t in (5, 10, -5, -10)]
+    runs += [(f"gap 1, {d:+} mm sideways", dock_side() + key_side(1, dx=d), "smd") for d in (-2, 2)] + [("gap 0, +2 mm sideways", dock_side() + key_side(0, dx=2), "smd")] + [(f"tilt {t:+}", dock_side() + key_side(TILT_GAP, tilt=t), "smd") for t in (5, 10, -5, -10)]
     runs += [(f"lens window, gap {g}", dock_side(window=True) + key_side(g), "smd") for g in (2, 3)]
     runs += [(f"3 mm parts, gap {g}", dock_side(LED3_AXIS - KEY_AXIS) + key_side(g, "3mm"), "3mm") for g in (0, 3, 8)]
+    runs += [(f"3 mm parts, gap 0, {d:+} mm sideways", dock_side(LED3_AXIS - KEY_AXIS) + key_side(0, "3mm", dx=d), "3mm") for d in (-2, 2)]
+    runs += [("lens window, gap 2, +2 mm sideways", dock_side(window=True) + key_side(2, dx=2), "smd")]
     runs += [(f"LED with lens on top, gap {g}", dock_side() + key_side_up(g), "top") for g in (5, 8)]      # below 5 the two cable plugs touch
     for name, bodies, kind in runs:
         bodies = B + bodies; hits = []
@@ -454,7 +460,7 @@ def pictures():
     out = ROOT / "preview"; B = [(base(), I, np.zeros(3))]; z = KF + UNDER + T
     render(B + dock_side() + key_side(3), out / "ir_frame_gap3.png", (1500, 1100), az=38, el=38, notes=(
         ("Dock board, upright", (12, 0, 27), 1080, 60), ("Key board, flat", (14, 13, z), 1120, 215), ("3 mm gap", (27.5, 4.3, AXIS), 330, 200), ("gap bar", (50, 9, 6), 220, 880), ("clamps the Key holder", (-6, 47, KF + 4), 1330, 330)))
-    render(B + dock_side() + key_side(3), out / "ir_frame_exploded.png", (1500, 1300), az=40, el=30, pull={"dock_tray": (0, -12, 34), "dock_board": (0, 2, 34), "dock_lid": (0, 16, 34), "dock_screws": (0, 26, 34), "key_tray": (0, 34, 8), "key_board": (0, 34, 26),
+    render(B + dock_side() + key_side(3), out / "ir_frame_exploded.png", (1500, 1300), az=40, el=30, pull={"dock_tray": (0, -12, 34), "dock_board": (0, 2, 34), "dock_lid": (0, 16, 34), "dock_screws": (0, -28, 34), "key_tray": (0, 34, 8), "key_board": (0, 34, 26),
            "key_lid": (0, 34, 42), "key_screws": (0, 34, 56), "clamp_bar": (0, 62, 8), "bar_screws": (0, 62, 18), "gap_bar": (0, 10, 8)})
     render(B + dock_side() + key_side_up(5), out / "ir_frame_upright.png", az=30, el=42)
     render(B + dock_side() + key_side(TILT_GAP, tilt=10), out / "ir_frame_tilt10.png", az=90, el=75)
