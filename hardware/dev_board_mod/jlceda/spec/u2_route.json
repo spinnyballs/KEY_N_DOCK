@@ -1,0 +1,65 @@
+{
+ "board": "u2_mdbt50q_breakout",
+ "opt": 2,
+ "keep": true,
+ "engineConfig": {
+  "rules": {
+   "clearance": 5,
+   "padClearance": 5,
+   "edge": 12,
+   "width": 10,
+   "via": {
+    "d": 23.622,
+    "h": 11.811
+   }
+  },
+  "layers": [
+   {
+    "id": 1,
+    "dir": "H"
+   },
+   {
+    "id": 2,
+    "dir": "V"
+   },
+   {
+    "id": 15,
+    "use": "plane",
+    "nets": [
+     "GND"
+    ]
+   },
+   {
+    "id": 16,
+    "dir": "V"
+   }
+  ],
+  "skipNets": [
+   "GND"
+  ],
+  "classes": [
+   {
+    "name": "SUPPLY",
+    "nets": [
+     "3V3",
+     "VBUS"
+    ],
+    "widths": [
+     16,
+     12
+    ],
+    "neck": 7,
+    "priority": 30
+   },
+   {
+    "name": "SIGNAL",
+    "nets": [
+     "*"
+    ],
+    "width": 8,
+    "neck": 5,
+    "priority": 10
+   }
+  ]
+ }
+}

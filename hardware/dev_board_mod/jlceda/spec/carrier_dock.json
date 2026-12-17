@@ -82,17 +82,6 @@
    }
   },
   {
-   "des": "D101",
-   "lcsc": "C3202699",
-   "value": "VSMY2940GX01",
-   "dnp": false,
-   "half": "dock",
-   "nets": {
-    "1": "DOCK_IR_LED_A",
-    "2": "DOCK_IR_LED_K"
-   }
-  },
-  {
    "des": "J102",
    "lcsc": "C428492",
    "value": "Molex_503398",
@@ -112,7 +101,7 @@
   },
   {
    "des": "J_DOLED",
-   "lcsc": "C2691448",
+   "lcsc": "C5116530",
    "value": "DOCK_OLED_I2C",
    "dnp": true,
    "half": "dock",
@@ -149,17 +138,6 @@
    "nets": {
     "1": "DOCK_LED_A",
     "2": "DOCK_LED_N"
-   }
-  },
-  {
-   "des": "Q101",
-   "lcsc": "C129153",
-   "value": "VEMT2020X01",
-   "dnp": false,
-   "half": "dock",
-   "nets": {
-    "1": "DOCK_IR_ANA",
-    "2": "DOCK_GND"
    }
   },
   {
@@ -373,7 +351,7 @@
   },
   {
    "des": "J_PICOL",
-   "lcsc": "C3012222",
+   "lcsc": "C22373906",
    "value": "Pico 1-20",
    "dnp": true,
    "half": "dock",
@@ -396,7 +374,7 @@
   },
   {
    "des": "J_PICOR",
-   "lcsc": "C3012222",
+   "lcsc": "C22373906",
    "value": "Pico 21-40",
    "dnp": true,
    "half": "dock",
@@ -449,6 +427,19 @@
    "nets": {
     "1": "DOCK_3V3",
     "2": "DOCK_GND"
+   }
+  },
+  {
+   "des": "J_DIR",
+   "lcsc": "C131334",
+   "value": "IR board cable",
+   "dnp": true,
+   "half": "dock",
+   "nets": {
+    "1": "DOCK_IR_ANA",
+    "2": "DOCK_GND",
+    "3": "DOCK_IR_LED_K",
+    "4": "DOCK_IR_LED_A"
    }
   }
  ]

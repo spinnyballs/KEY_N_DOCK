@@ -1,0 +1,9 @@
+{"board":"carrier_100x100","opt":2,"keep":true,"engineConfig":{
+ "rules":{"clearance":6,"padClearance":6,"edge":12,"width":10,"via":{"d":23.622,"h":11.811}},
+ "layers":[{"id":1,"dir":"H"},{"id":2,"dir":"V"},{"id":15,"use":"plane","nets":["GND","DOCK_GND"]},{"id":16,"dir":"H"}],
+ "skipNets":["GND","DOCK_GND"],
+ "classes":[
+  {"name":"INPUT","nets":["AAA_VIN","BOOST_SW","BOOST_3V3","USB_VBUS_RAW","USB_5V","VAULT_3V3_PRE"],"widths":[30,20,12],"neck":7,"priority":30},
+  {"name":"SUPPLY","nets":["VAULT_3V3","COMMS_3V3","COMMS_3V3_PRE","COMMS_VBUS","DOCK_3V3","PICO_3V3","USB_LDO_3V3","KOLED_VCC","IR_PWR","IR_RX_PWR","*_IR_LED_A","*_IR_LED_K"],"widths":[16,12],"neck":7,"priority":20},
+  {"name":"ANALOG","nets":["KEY_IR_ANA","DOCK_IR_ANA"],"width":10,"neck":6,"priority":40},
+  {"name":"SIGNAL","nets":["*"],"width":10,"neck":5,"priority":10}]}}

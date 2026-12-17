@@ -115,19 +115,8 @@
    }
   },
   {
-   "des": "D1",
-   "lcsc": "C2693592",
-   "value": "XYC-IR26C-LX4",
-   "dnp": false,
-   "half": "key",
-   "nets": {
-    "1": "KEY_IR_LED_A",
-    "2": "KEY_IR_LED_K"
-   }
-  },
-  {
    "des": "J_KOLED",
-   "lcsc": "C2691448",
+   "lcsc": "C5116530",
    "value": "KEY_OLED_I2C",
    "dnp": true,
    "half": "key",
@@ -164,17 +153,6 @@
    "nets": {
     "1": "VAULT_LED_A",
     "2": "VAULT_LED_N"
-   }
-  },
-  {
-   "des": "Q1",
-   "lcsc": "C2843576",
-   "value": "VEMT2023SLX01",
-   "dnp": false,
-   "half": "key",
-   "nets": {
-    "1": "KEY_IR_ANA",
-    "2": "GND"
    }
   },
   {
@@ -490,6 +468,19 @@
    "half": "key",
    "nets": {
     "1": "GND"
+   }
+  },
+  {
+   "des": "J_KIR",
+   "lcsc": "C131334",
+   "value": "IR board cable",
+   "dnp": true,
+   "half": "key",
+   "nets": {
+    "1": "KEY_IR_ANA",
+    "2": "GND",
+    "3": "KEY_IR_LED_K",
+    "4": "KEY_IR_LED_A"
    }
   }
  ]

@@ -1,0 +1,5 @@
+{"board":"u2_mdbt50q_breakout","regions":[
+ {"name":"ANTENNA","layer":12,"rect":[2.7,48.3,18.3,51],"rules":[5,6,7]},
+ {"name":"USB_PEG_L","layer":12,"circle":[7.01,5.2,0.65],"rules":[5]},
+ {"name":"USB_PEG_R","layer":12,"circle":[12.79,5.2,0.65],"rules":[5]}
+]}

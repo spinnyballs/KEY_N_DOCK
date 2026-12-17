@@ -1,0 +1,63 @@
+{
+ "board": "u1_stm32l431_breakout",
+ "opt": 2,
+ "keep": true,
+ "engineConfig": {
+  "rules": {
+   "clearance": 6,
+   "padClearance": 6,
+   "edge": 12,
+   "width": 10,
+   "via": {
+    "d": 23.622,
+    "h": 11.811
+   }
+  },
+  "layers": [
+   {
+    "id": 1,
+    "dir": "H"
+   },
+   {
+    "id": 2,
+    "dir": "V"
+   }
+  ],
+  "skipNets": [],
+  "classes": [
+   {
+    "name": "SUPPLY",
+    "nets": [
+     "3V3"
+    ],
+    "widths": [
+     16,
+     12
+    ],
+    "neck": 7,
+    "priority": 30
+   },
+   {
+    "name": "GROUND",
+    "nets": [
+     "GND"
+    ],
+    "widths": [
+     16,
+     12
+    ],
+    "neck": 7,
+    "priority": 5
+   },
+   {
+    "name": "SIGNAL",
+    "nets": [
+     "*"
+    ],
+    "width": 8,
+    "neck": 5,
+    "priority": 10
+   }
+  ]
+ }
+}

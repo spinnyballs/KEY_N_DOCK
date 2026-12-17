@@ -1,0 +1,1 @@
+{"board": "u2_mdbt50q_breakout", "pours": [{"name": "GND_TOP", "net": "GND", "layer": 1, "rect": [0, 0, 21, 48.2]}, {"name": "GND_BOT", "net": "GND", "layer": 2, "rect": [0, 0, 21, 48.2]}, {"name": "GND_IN1", "net": "GND", "layer": 15, "rect": [0, 0, 21, 48.2]}, {"name": "GND_IN2", "net": "GND", "layer": 16, "rect": [0, 0, 21, 48.2]}]}

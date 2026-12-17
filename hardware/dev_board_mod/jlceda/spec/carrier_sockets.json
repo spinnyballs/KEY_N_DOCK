@@ -6,7 +6,7 @@
  "parts": [
   {
    "des": "J_U1L",
-   "lcsc": "C3012222",
+   "lcsc": "C22373906",
    "value": "U1 module 1-20",
    "dnp": true,
    "half": "key",
@@ -25,12 +25,12 @@
     "16": "COMMS_EN",
     "17": "USB_EN",
     "18": "IR_RX_EN_N",
-    "20": "GND"
+    "19": "GND"
    }
   },
   {
    "des": "J_U1R",
-   "lcsc": "C3012222",
+   "lcsc": "C22373906",
    "value": "U1 module 21-40",
    "dnp": true,
    "half": "key",
@@ -46,20 +46,20 @@
   },
   {
    "des": "J_U2L",
-   "lcsc": "C3012222",
+   "lcsc": "C22373906",
    "value": "U2 module 1-20",
    "dnp": true,
    "half": "key",
    "nets": {
     "15": "COMMS_RX",
     "18": "COMMS_VBUS",
-    "19": "COMMS_USB_DM",
-    "20": "GND"
+    "19": "GND",
+    "20": "COMMS_USB_DM"
    }
   },
   {
    "des": "J_U2R",
-   "lcsc": "C3012222",
+   "lcsc": "C22373906",
    "value": "U2 module 21-40",
    "dnp": true,
    "half": "key",

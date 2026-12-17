@@ -1,0 +1,7 @@
+{
+  "carrier_100x100": ["JP_VAULT", "J_AAA", "TP_KGND", "TP_V33", "J_KOLED", "J_LA_K", "TP_KIRA", "JP_COMMS", "J_LA_C", "TP_C33", "TP_CGND", "TP_CVB", "J_DOLED", "J_LA_D", "TP_DIRA", "J_U1L", "J_U1R", "J_U2L", "J_U2R", "J_PICOL", "J_PICOR", "JP_KOLED", "TP_KGND_IR", "TP_DGND_IR", "JP_DOCK", "J_KIR", "J_DIR"],
+  "u1_stm32l431_breakout": ["C8", "C9", "D1", "J1", "J2", "J3", "J4", "R2", "SW1", "Y1"],
+  "u2_mdbt50q_breakout": ["C6", "C7", "C8", "D1", "J1", "J2", "J3", "J4", "J5", "R1", "R2", "R3", "SJ1", "SW1", "U2", "Y1"],
+  "ir_key_module": ["D1_ALT", "D1_TH", "Q1_TH"],
+  "ir_dock_module": []
+}

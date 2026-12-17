@@ -1,0 +1,490 @@
+{
+    "version": "2.0.0",
+    "projectId": "5488655b4b2d6e2ce8b23bd1795c543bb4ecca6ee6e9ccffe779c6c37e2e3499",
+    "components": {
+        "gge1": {
+            "props": {
+                "Add into BOM": "yes",
+                "Convert to PCB": "yes",
+                "Device": "4a447f5ab6d5255f",
+                "Footprint": "4f84e10d88d8102c",
+                "PCB Layer": "Default",
+                "Symbol": "c46d4ae1ae806815",
+                "Designator": "D1",
+                "Unique ID": "gge1",
+                "LCSC Part Name": "高速红外发光二极管，940nm，GaAlAs，MQW",
+                "Supplier Part": "C511094",
+                "Manufacturer": "VISHAY(威世)",
+                "Manufacturer Part": "VSMB2943SLX01",
+                "Supplier Footprint": "SMD",
+                "JLCPCB Part Class": "Extended Part",
+                "Datasheet": "https://item.szlcsc.com/datasheet/VSMB2943SLX01/525534.html",
+                "Supplier": "LCSC",
+                "3D Model": "52ca8831379844ea96e37ee89207a8d3",
+                "3D Model Title": "LED-SMD-L2.2-W2.55-H2.3-_VSMB2943SLX01",
+                "3D Model Transform": "149.606,100.394,0,0,0,0,0,0,0",
+                "Voltage - Forward(Vf)": "1.35V",
+                "Pd - Power Dissipation": "160mW",
+                "Wavelength": "940nm",
+                "Radiant Intensity": "20mW/sr@IF=100mA",
+                "Current - DC Forward(If)": "100mA",
+                "Voltage - DC Reverse(Vr)": "5V",
+                "Viewing Angle": "25°",
+                "Operating Temperature": "-40℃~+85℃",
+                "Half wave width": "25nm",
+                "Name": "={Manufacturer Part}",
+                "Description": "正向压降(Vf):1.35V;正向压降(Vf):1.35V;耗散功率(Pd):160mW;波长:940nm;波长:940nm;辐射强度(Ie):20mW/sr@IF=100mA;正向电流(If):100mA;直流反向耐压(Vr):5V;视角:25°;",
+                "Reuse Block": "",
+                "Group ID": "",
+                "Channel ID": "$1I13",
+                "Value": "VSMB2943SLX01",
+                "DeviceName": "VSMB2943SLX01",
+                "FootprintName": "LED-SMD_VSMB2943SLX01"
+            },
+            "altLibs": {
+                "devices": [],
+                "footprints": []
+            },
+            "pinInfoMap": {
+                "1": {
+                    "name": "C",
+                    "number": "1",
+                    "net": "LED_K",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "1"
+                    }
+                },
+                "2": {
+                    "name": "A",
+                    "number": "2",
+                    "net": "LED_A",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "2"
+                    }
+                }
+            }
+        },
+        "gge2": {
+            "props": {
+                "Add into BOM": "no",
+                "Convert to PCB": "yes",
+                "Device": "e4d7c5e308785424",
+                "Footprint": "48f8d670109094c3",
+                "PCB Layer": "Default",
+                "Symbol": "e5bc52e5866f735b",
+                "Designator": "D1_ALT",
+                "Unique ID": "gge2",
+                "LCSC Part Name": "3216球头940nm IR",
+                "Supplier Part": "C2693592",
+                "Manufacturer": "NEWOPTO(鑫永诚光电)",
+                "Manufacturer Part": "XYC-IR26C-LX4",
+                "Supplier Footprint": "1206",
+                "JLCPCB Part Class": "Extended Part",
+                "Datasheet": "https://item.szlcsc.com/datasheet/XYC-IR26C-LX4/2808750.html",
+                "Supplier": "LCSC",
+                "3D Model": "497e4e4fb6024f2eb2d488c31ec1fa24",
+                "3D Model Title": "LED-SMD_L3.2-W1.6-R-RD-1",
+                "3D Model Transform": "124.4092,62.992,0,0,0,0,0,0,0",
+                "Voltage - Forward(Vf)": "1.3V；1.6V",
+                "Pd - Power Dissipation": "100mW",
+                "Wavelength": "940nm",
+                "Radiant Intensity": "10mW/sr@IF=20mA",
+                "Current - DC Forward(If)": "100mA",
+                "Voltage - DC Reverse(Vr)": "5V",
+                "Viewing Angle": "25°",
+                "Operating Temperature": "-40℃~+85℃",
+                "Half wave width": "-",
+                "Name": "={Manufacturer Part}",
+                "Description": "正向压降(Vf):1.3V；1.6V;耗散功率(Pd):100mW;波长:940nm;辐射强度(Ie):10mW/sr@IF=20mA;正向电流(If):100mA;直流反向耐压(Vr):5V;视角:25°;",
+                "Reuse Block": "",
+                "Group ID": "",
+                "Channel ID": "$1I14",
+                "Value": "XYC-IR26C-LX4",
+                "DeviceName": "XYC-IR26C-LX4",
+                "FootprintName": "LED-SMD_L3.2-W1.6-R-RD-1"
+            },
+            "altLibs": {
+                "devices": [],
+                "footprints": []
+            },
+            "pinInfoMap": {
+                "1": {
+                    "name": "A",
+                    "number": "1",
+                    "net": "LED_A",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "1"
+                    }
+                },
+                "2": {
+                    "name": "K",
+                    "number": "2",
+                    "net": "LED_K",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "2"
+                    }
+                }
+            }
+        },
+        "gge3": {
+            "props": {
+                "Add into BOM": "no",
+                "Convert to PCB": "yes",
+                "Device": "a13fbdaf0f26d9cb",
+                "Footprint": "e9e4c88a9f283add",
+                "PCB Layer": "Default",
+                "Symbol": "78ef2290fa702127",
+                "Designator": "D1_TH",
+                "Unique ID": "gge3",
+                "LCSC Part Name": "IR204C-A-L",
+                "Supplier Part": "C98863",
+                "Manufacturer": "EVERLIGHT(亿光)",
+                "Manufacturer Part": "IR204C-A-L",
+                "Supplier Footprint": "插件,D=3mm",
+                "JLCPCB Part Class": "Extended Part",
+                "Datasheet": "https://www.everlight.com.cn/wp-content/plugins/ItemRelationship/product_files/pdf/IR204C-A.pdf",
+                "Supplier": "LCSC",
+                "3D Model": "0a15e3c3005341648922f58088927eb0",
+                "3D Model Title": "LED-TH-3mm_R",
+                "3D Model Transform": "141.274,153.327,0,0,0,0,-4.724,0,-137.795",
+                "Voltage - Forward(Vf)": "1.2V；2.6V；1.4V",
+                "Pd - Power Dissipation": "150mW",
+                "Wavelength": "940nm",
+                "Radiant Intensity": "5.6mW/sr@IF=20mA",
+                "Current - DC Forward(If)": "100mA",
+                "Voltage - DC Reverse(Vr)": "5V",
+                "Viewing Angle": "40°",
+                "Operating Temperature": "-40℃~+85℃",
+                "Name": "={Manufacturer Part}",
+                "Description": "正向压降(Vf):1.2V；2.6V；1.4V;耗散功率(Pd):150mW;波长:940nm;辐射强度:5.6mW/sr@IF=20mA;正向电流:100mA;直流反向耐压(Vr):5V;视角:40°;",
+                "Reuse Block": "",
+                "Group ID": "",
+                "Channel ID": "$1I15",
+                "Value": "IR204C-A-L 3mm",
+                "DeviceName": "IR204C-A-L_C98863",
+                "FootprintName": "LED-TH_BD3.9-P2.54-FD"
+            },
+            "altLibs": {
+                "devices": [],
+                "footprints": []
+            },
+            "pinInfoMap": {
+                "1": {
+                    "name": "A",
+                    "number": "1",
+                    "net": "LED_A",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "1"
+                    }
+                },
+                "2": {
+                    "name": "C",
+                    "number": "2",
+                    "net": "LED_K",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "2"
+                    }
+                }
+            }
+        },
+        "gge4": {
+            "props": {
+                "Add into BOM": "yes",
+                "Convert to PCB": "yes",
+                "Device": "752e80d517b612c4",
+                "Footprint": "5a7b448fe7711a94",
+                "PCB Layer": "Default",
+                "Symbol": "a5470741600b8f1d",
+                "Designator": "Q1",
+                "Unique ID": "gge4",
+                "LCSC Part Name": "860nm的NPN光电三极管",
+                "Supplier Part": "C2843576",
+                "Manufacturer": "VISHAY(威世)",
+                "Manufacturer Part": "VEMT2023SLX01",
+                "Supplier Footprint": "SMD",
+                "JLCPCB Part Class": "Extended Part",
+                "Datasheet": "https://item.szlcsc.com/datasheet/VEMT2023SLX01/3031859.html",
+                "Supplier": "LCSC",
+                "3D Model": "9d58425ec16549ff802f979ad634f45e",
+                "3D Model Title": "LED-SMD_VISHAY_VEMT2023SLX01",
+                "3D Model Transform": "149.606,100.394,0,0,0,0,0.002,-3.307,0",
+                "type": "NPN",
+                "Collector - Emitter Voltage VCEO": "20V",
+                "Current - Collector(Ic)": "50mA",
+                "Dissipation Power(Max)": "100mW",
+                "Current - Dark(Id)": "1nA",
+                "Peak Wavelength": "860nm",
+                "Viewing Angle": "±35°",
+                "Operating Temperature": "-40℃~+100℃",
+                "Vce Saturation(VCE(sat))": "0.4V@0.05mA",
+                "Name": "={Manufacturer Part}",
+                "Description": "晶体管类型:NPN;集射极击穿电压(Vceo):20V;集电极电流(Ic):50mA;耗散功率(Pd):100mW;暗电流:1nA;峰值波长:860nm;",
+                "Reuse Block": "",
+                "Group ID": "",
+                "Channel ID": "$1I16",
+                "Value": "VEMT2023SLX01",
+                "DeviceName": "VEMT2023SLX01",
+                "FootprintName": "LED-SMD_VISHAY_VEMT2023SLX01"
+            },
+            "altLibs": {
+                "devices": [],
+                "footprints": []
+            },
+            "pinInfoMap": {
+                "1": {
+                    "name": "C",
+                    "number": "1",
+                    "net": "ANA",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "1"
+                    }
+                },
+                "2": {
+                    "name": "E",
+                    "number": "2",
+                    "net": "GND",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "2"
+                    }
+                }
+            }
+        },
+        "gge5": {
+            "props": {
+                "Add into BOM": "no",
+                "Convert to PCB": "yes",
+                "Device": "3d504bdce9ee58bb",
+                "Footprint": "535c365e79348a58",
+                "PCB Layer": "Default",
+                "Symbol": "ca68e6c57b21d663",
+                "Designator": "Q1_TH",
+                "Unique ID": "gge5",
+                "LCSC Part Name": "940nm的NPN光电三极管",
+                "Supplier Part": "C5133",
+                "Manufacturer": "EVERLIGHT(亿光)",
+                "Manufacturer Part": "PT204-6B",
+                "Supplier Footprint": "插件,D=3mm",
+                "JLCPCB Part Class": "Extended Part",
+                "Datasheet": "https://www.everlight.com.cn/wp-content/plugins/ItemRelationship/product_files/pdf/PT204-6B.pdf",
+                "Supplier": "LCSC",
+                "3D Model": "97c31d8e32824012b1b65490758ade8c",
+                "3D Model Title": "SENSOR-TH_BD4.0-P2.54-D0.5-1",
+                "3D Model Transform": "142.62688,157.47898,0,0,0,0,-7.874,0,-196.85",
+                "type": "NPN",
+                "Collector - Emitter Voltage VCEO": "30V",
+                "Current - Collector(Ic)": "20mA",
+                "Dissipation Power(Max)": "75mW",
+                "Current - Dark(Id)": "100nA",
+                "Peak Wavelength": "940nm",
+                "Viewing Angle": "-",
+                "Operating Temperature": "-25℃~+85℃",
+                "Vce Saturation(VCE(sat))": "0.4V@2mA",
+                "Name": "={Manufacturer Part}",
+                "Description": "晶体管类型:NPN;集射极击穿电压(Vceo):30V;集射极击穿电压(Vceo):30V;集电极电流(Ic):20mA;耗散功率(Pd):75mW;暗电流:100nA;峰值波长:940nm;",
+                "Reuse Block": "",
+                "Group ID": "",
+                "Channel ID": "$1I17",
+                "Value": "PT204-6B 3mm",
+                "DeviceName": "PT204-6B",
+                "FootprintName": "SENSOR-TH_BD4.0-P2.54-D0.5-1"
+            },
+            "altLibs": {
+                "devices": [],
+                "footprints": []
+            },
+            "pinInfoMap": {
+                "1": {
+                    "name": "E",
+                    "number": "1",
+                    "net": "GND",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "1"
+                    }
+                },
+                "2": {
+                    "name": "C",
+                    "number": "2",
+                    "net": "ANA",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "2"
+                    }
+                }
+            }
+        },
+        "gge6": {
+            "props": {
+                "Add into BOM": "yes",
+                "Convert to PCB": "yes",
+                "Device": "817eb49c13db256d",
+                "Footprint": "b02572371d93b10e",
+                "PCB Layer": "Default",
+                "Symbol": "eb6cfb7b87236d4c",
+                "Designator": "J_IR",
+                "Unique ID": "gge6",
+                "LCSC Part Name": "1x4P 间距:2mm 弯插 系列:PH",
+                "Supplier Part": "C157926",
+                "Manufacturer": "JST",
+                "Manufacturer Part": "S4B-PH-K-S(LF)(SN)",
+                "Supplier Footprint": "弯插,P=2mm",
+                "JLCPCB Part Class": "Extended Part",
+                "Datasheet": "https://item.szlcsc.com/datasheet/S4B-PH-K-S(LF)(SN)/169274.html",
+                "Supplier": "LCSC",
+                "3D Model": "e57cd0db0bcc406d844c099d87169ff7",
+                "3D Model Title": "CONN-TH_4P-P2.00_S4B-PH-K-S-LF-SN",
+                "3D Model Transform": "389.80237,299.212,0,0,0,0,0,-96.457,-137.795",
+                "Pins Structure": "1x4P",
+                "Pitch": "2mm",
+                "Mounting Type": "弯插",
+                "Reference Series": "PH",
+                "Number of Pins": "4P",
+                "Number of Rows": "1",
+                "Number of PINs Per Row": "4",
+                "Row Spacing": "-",
+                "Current Rating": "2A",
+                "Contact Material": "黄铜",
+                "Contact Plating": "锡",
+                "Operating Temperature": "-25℃~+85℃",
+                "Voltage Rating": "100V",
+                "Plastic Material": "PA66",
+                "Flame Retardant Rating": "UL94V-0",
+                "Supplementary Features": "打K脚",
+                "Color": "白色",
+                "Z-Height of the Board": "4.8mm",
+                "X-Length of Bottom Edge on Board (Spacing Line)": "9.9mm",
+                "Y-Width of Bottom Edge on Board": "7.6mm",
+                "Name": "={Manufacturer Part}",
+                "Description": "插针结构:1x4P;间距:2mm;安装方式:弯插;参考系列:PH;总PIN数:4P;排数:1;每排PIN数:4;行距:-;额定电流:2A;触头材质:黄铜;触头镀层:锡;工作温度:-25℃~+85℃;",
+                "Reuse Block": "",
+                "Group ID": "",
+                "Channel ID": "$1I18",
+                "Value": "IR board cable",
+                "DeviceName": "S4B-PH-K-S(LF)(SN)",
+                "FootprintName": "CONN-TH_4P-P2.00_S4B-PH-K-S-LF-SN"
+            },
+            "altLibs": {
+                "devices": [],
+                "footprints": []
+            },
+            "pinInfoMap": {
+                "1": {
+                    "name": "1",
+                    "number": "1",
+                    "net": "ANA",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "1"
+                    }
+                },
+                "2": {
+                    "name": "2",
+                    "number": "2",
+                    "net": "GND",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "2"
+                    }
+                },
+                "3": {
+                    "name": "3",
+                    "number": "3",
+                    "net": "LED_K",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "3"
+                    }
+                },
+                "4": {
+                    "name": "4",
+                    "number": "4",
+                    "net": "LED_A",
+                    "pinClass": "",
+                    "pinDifferentialPairClass": "",
+                    "props": {
+                        "Pin Number": "4"
+                    }
+                }
+            }
+        }
+    },
+    "designRule": {
+        "trackPhysics": {
+            "copperThickness1oz": {
+                "name": "copperThickness1oz",
+                "isDefault": true,
+                "unit": "mm",
+                "strokeValue": {
+                    "common": {
+                        "min": 0.127,
+                        "max": 2.54,
+                        "default": 0.254
+                    }
+                }
+            },
+            "copperThickness2oz": {
+                "name": "copperThickness2oz",
+                "isDefault": false,
+                "unit": "mm",
+                "strokeValue": {
+                    "common": {
+                        "min": 0.203,
+                        "max": 2.54,
+                        "default": 0.254
+                    }
+                }
+            }
+        },
+        "netRule": {
+            "LED_K": {
+                "net": "LED_K",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "LED_A": {
+                "net": "LED_A",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "GND": {
+                "net": "GND",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            },
+            "ANA": {
+                "net": "ANA",
+                "ruleMap": {
+                    "TrackPhysics": ""
+                }
+            }
+        }
+    },
+    "differentialPair": {},
+    "netClass": {},
+    "equalLengthNetGroup": {},
+    "differentialPairGroups": {}
+}
