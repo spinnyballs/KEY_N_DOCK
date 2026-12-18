@@ -1,6 +1,9 @@
 #pragma once
 // Host GPIO / UART / clock doubles that check security invariant 2 on every
 // pin change: whenever COMMS_EN is LOW, PA9 must be a push-pull GPIO driving LOW.
+// Also checked on every pin change: PB10 is never push-pull, and the OLED's
+// own I2C2 pins (PB13/PB14) are Analog whenever its supply is off (PB0 not
+// driven LOW).
 #include <cstdint>
 #include <map>
 #include <vector>
@@ -45,6 +48,14 @@ class SimGpio final : public knd::hal::IGpio {
     }
     const auto& ir = pins[key(knd::board::kIrRxEnN)];
     if (ir.mode == knd::hal::PinMode::kOutputPushPull) ++pb10_violations;
+    // Modular carrier: the I2C2 pull-ups hang on KOLED_VCC, which Q_OLED only
+    // switches on while PB0 is driven LOW.
+    const auto& oled_en = pins[key(knd::board::kOledEnN)];
+    const bool oled_powered = oled_en.mode == knd::hal::PinMode::kOutputPushPull && !oled_en.level;
+    if (!oled_powered && (pins[key(knd::board::kOledScl2)].mode != knd::hal::PinMode::kAnalog ||
+                          pins[key(knd::board::kOledSda2)].mode != knd::hal::PinMode::kAnalog)) {
+      ++oled_park_violations;
+    }
     if (comms_on) ++comms_on_events;
   }
 
@@ -53,6 +64,7 @@ class SimGpio final : public knd::hal::IGpio {
   bool armed = false;  // enable after apply_safe_pin_state()
   int invariant2_violations = 0;
   int pb10_violations = 0;
+  int oled_park_violations = 0;
   int comms_on_events = 0;
 };
 

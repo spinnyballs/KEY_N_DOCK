@@ -29,6 +29,7 @@
 #include "knd/vault/comms_link.hpp"
 #include "knd/vault/crypto.hpp"
 #include "knd/vault/ir_link.hpp"
+#include "knd/vault/oled_port.hpp"
 #include "regs.hpp"
 #include "rtt.hpp"
 #include "stm32l431_hal.hpp"
@@ -43,9 +44,12 @@ SysTickClock g_clock;
 stm32::Flash g_flash;
 stm32::Trng g_trng;
 stm32::Battery g_batt;
-stm32::I2c1 g_i2c;
+stm32::I2c g_i2c(stm32::I2c::Instance::kI2c1);
+stm32::I2c g_i2c2(stm32::I2c::Instance::kI2c2);  // the OLED's own bus (JP_OI2C on the I2C2 side)
 drv::Rv3028 g_rtc(g_i2c);
-drv::Ssd1306 g_oled(g_i2c);
+// OLED supply (Q_OLED on PB0) and bus (JP_OI2C): found on I2C1 or I2C2.
+vault::OledPort g_oled_port({g_gpio, g_clock, g_i2c, g_i2c2});
+drv::Ssd1306 g_oled(g_oled_port);
 drv::Atecc608 g_atecc(g_i2c);
 stm32::UsartTx* g_comms_uart = nullptr;
 vault::CommsLink* g_comms = nullptr;
@@ -68,6 +72,18 @@ bool pressed(hal::PinId p) { return !g_gpio.read(p); }
 bool docked() { return !g_gpio.read(board::kHallDockN); }
 // Any byte from the host stops a running loop.
 bool host_abort() { return rtt::read_byte() >= 0; }
+
+const char* oled_bus_text() {
+  switch (g_oled_port.bus()) {
+    case vault::OledPort::Bus::kShared: return "I2C1 (shared, PB6/PB7)";
+    case vault::OledPort::Bus::kOwn:    return "I2C2 (own, PB13/PB14)";
+    case vault::OledPort::Bus::kNone:   break;
+  }
+  return "no bus";
+}
+
+// Supply on, find the module on either bus, run the panel init.
+bool oled_start() { return g_oled_port.power_on() && g_oled.init(); }
 
 void oled_lines(const char* l1, const char* l2) {
   drv::TextCanvas c;
@@ -165,9 +181,10 @@ bool selftest() {
                 sn[1], !lock_read ? "?" : (cfg[23] == 0x55U ? "UNLOCKED" : "LOCKED"));
   t.result("atecc", se && sn[0] == 0x01U && sn[1] == 0x23U, se ? d : "no wake response at 0x60");
 
-  const bool oled = g_oled.init();
+  const bool oled = oled_start();
   if (oled) oled_lines("SELFTEST", "RUNNING");
-  t.result("oled", oled, oled ? "0x3C ok" : "no ACK at 0x3C (module? pin order? JP_KOLED/Q_OLED?)");
+  std::snprintf(d, sizeof(d), "0x3C ok on %s", oled_bus_text());
+  t.result("oled", oled, oled ? d : "no ACK at 0x3C on I2C1 or I2C2 (module? pin order? JP_OI2C? Q_OLED?)");
 
   const bool stuck = pressed(board::kBtnUp) || pressed(board::kBtnSel) || pressed(board::kBtnDn);
   t.result("buttons", !stuck, stuck ? "a button reads pressed: hold none during selftest" : "all released");
@@ -243,20 +260,33 @@ void c_adc(const Args&) {
   OUTF("AAA %u mV  VDDA %u mV  (flash writes need >= 1050 mV)", aaa, g_batt.vdda_millivolts());
 }
 
-void c_i2c(const Args&) {
-  g_i2c.recover();
-  g_i2c.init();
-  (void)g_atecc.wake();  // the ATECC608B only ACKs when awake
+int i2c_scan(drv::II2c& bus) {
   int n = 0;
   for (std::uint8_t addr = 0x08; addr < 0x78; ++addr) {
-    if (g_i2c.probe(addr)) {
+    if (bus.probe(addr)) {
       const char* what = addr == 0x3C ? "SSD1306 OLED" : addr == 0x52 ? "RV-3028 RTC" : addr == 0x60 ? "ATECC608B" : "?";
       OUTF("  0x%02x  %s", addr, what);
       ++n;
     }
   }
+  return n;
+}
+
+void c_i2c(const Args&) {
+  // An unpowered OLED on the shared bus can hold SDA/SCL down (V12): say so,
+  // because the scan then shows what the bus looks like in that state.
+  if (!g_oled_port.powered()) out("note: OLED supply is off (oled pwr 1 switches it on)");
+  g_i2c.recover();
+  g_i2c.init();
+  (void)g_atecc.wake();  // the ATECC608B only ACKs when awake
+  out("I2C1 (PB6/PB7):");
+  int n = i2c_scan(g_i2c);
   (void)g_atecc.sleep();
-  OUTF("%d device(s); expect 0x3C, 0x52, 0x60", n);
+  if (g_oled_port.bus() == vault::OledPort::Bus::kOwn) {
+    out("I2C2 (PB13/PB14, OLED only):");
+    n += i2c_scan(g_i2c2);
+  }
+  OUTF("%d device(s); expect 0x3C, 0x52, 0x60 (0x3C on I2C2 with the JP_OI2C shunts on that side)", n);
 }
 
 void c_rtc(const Args& a) {
@@ -272,7 +302,19 @@ void c_rtc(const Args& a) {
   if (a.is(1, "fix")) {
     bool wrote = false;
     const bool ok = g_rtc.ensure_config(drv::Rv3028::kKeyConfig, wrote);
-    out(ok ? (wrote ? "OK EEPROM written (BSM level, TCE on 3k, CLKOUT on)" : "OK already correct") : "ERR");
+    out(ok ? (wrote ? "OK EEPROM written (BSM level, TCE on 3k, CLKOUT off)" : "OK already correct") : "ERR");
+    return;
+  }
+  if (a.is(1, "clkout")) {
+    // RAM only: back to the stored setting (off) at the RTC's next power-up
+    // or at 00:00. For bring-up R2 and for scoping PC14.
+    std::uint32_t v = 0;
+    if (!a.u32(2, v)) {
+      out("ERR rtc clkout <0|1>");
+      return;
+    }
+    out(g_rtc.set_clkout(v != 0U) ? (v != 0U ? "OK CLKOUT on, 32.768 kHz on PC14 (adds ~1.6 uA; not stored)" : "OK CLKOUT off")
+                                  : "ERR");
     return;
   }
   std::uint32_t t = 0;
@@ -289,6 +331,21 @@ void c_rtc(const Args& a) {
        (st & drv::Rv3028::kStatusBsf) ? 1 : 0, st);
   OUTF("EE backup 0x%02x (BSM %u, TCE %d, TCR %u)  clkout 0x%02x  [rtc fix writes the Key config]", bk,
        (bk >> 2) & 3U, (bk & drv::Rv3028::kBackupTce) ? 1 : 0, bk & 3U, ck);
+}
+
+void c_lse(const Args&) {
+  // R2: STM32 LSE in bypass mode from the RV-3028 CLKOUT on PC14. CLKOUT is
+  // off by default, so switch it on for the test and off again after.
+  if (!g_rtc.set_clkout(true)) {
+    out("ERR no RV-3028 at 0x52");
+    return;
+  }
+  g_clock.delay_ms(10U);
+  const bool ok = stm32::lse_bypass_start();
+  out(ok ? "OK LSE ready (bypass from RV-3028 CLKOUT)" : "FAIL LSE not ready: check RTC_CLKOUT on PC14 (module pin 2)");
+  stm32::lse_bypass_stop();
+  (void)g_rtc.set_clkout(false);
+  out("LSE stopped, CLKOUT off again");
 }
 
 void c_atecc(const Args& a) {
@@ -325,14 +382,24 @@ void c_oled(const Args& a) {
     // Modular carrier Q_OLED (PB0 = OLED_EN_N, LOW = powered). No-op on Rev A.
     std::uint32_t v = 1;
     (void)a.u32(2, v);
-    g_gpio.write(board::kOledEnN, v == 0U);
-    if (v != 0U) {
-      g_clock.delay_ms(50U);
-      (void)g_oled.init();
+    if (v == 0U) {
+      g_oled_port.power_off();
+      out("OK OLED off (PB13/PB14 Analog, then PB0 HIGH)");
+    } else if (oled_start()) {
+      oled_lines("KEY_N_DOCK", "OLED ON");
+      OUTF("OK OLED on (PB0 LOW), found on %s", oled_bus_text());
+    } else {
+      out("ERR PB0 is LOW but no ACK at 0x3C on I2C1 or I2C2");
     }
-    out("OK (PB0 OLED_EN_N; re-init after power-on)");
+  } else if (a.is(1, "bus")) {
+    // Where the JP_OI2C shunts put the module. Looks again each time, so it
+    // follows the shunts when they are moved.
+    const bool was_off = !g_oled_port.powered();
+    const bool found = g_oled_port.power_on();
+    OUTF("%s%s", found ? "OLED on " : "no OLED at 0x3C on I2C1 or I2C2", found ? oled_bus_text() : "");
+    if (was_off) out("note: this switched the OLED supply on (oled pwr 0 switches it off)");
   } else {
-    const bool ok = g_oled.init();
+    const bool ok = oled_start();
     if (ok) {
       std::uint8_t f[drv::Ssd1306::kFrameBytes];
       for (std::size_t i = 0; i < sizeof(f); ++i) f[i] = (i / 128U) % 2U ? 0xAAU : 0x55U;  // checkerboard
@@ -340,7 +407,11 @@ void c_oled(const Args& a) {
       g_clock.delay_ms(1500U);
       oled_lines("KEY_N_DOCK", "OLED OK");
     }
-    out(ok ? "OK checkerboard then text" : "ERR no ACK at 0x3C");
+    if (ok) {
+      OUTF("OK checkerboard then text, on %s", oled_bus_text());
+    } else {
+      out("ERR no ACK at 0x3C on I2C1 or I2C2");
+    }
   }
 }
 
@@ -463,14 +534,20 @@ void c_pbkdf2(const Args& a) {
 
 void c_stop2(const Args&) {
   out("STOP2 now: wake with Up/Enter, Hall or USB. Measure current now (3.1).");
-  (void)g_oled.set_on(false);
+  out("OLED: asleep, PB13/PB14 Analog, PB0 HIGH (it only keeps its supply through a closed JP_KOLED).");
+  // Display and charge pump off first: with JP_KOLED closed the module stays
+  // powered and this is its sleep state (O3 case a).
+  const bool had_oled = g_oled_port.bus() != vault::OledPort::Bus::kNone;
+  if (had_oled) (void)g_oled.set_on(false);
+  g_oled_port.power_off();
   g_gpio.write(board::kVaultLedN, true);
   g_clock.delay_ms(20U);
   const stm32::WakeSource w = stm32::enter_stop2();
   (void)stm32::Trng::enable_clock();
+  // Supply back before anything uses I2C1 again.
+  if (oled_start()) oled_lines("KEY_N_DOCK", "AWAKE");
   const char* names[] = {"none", "Up", "Enter", "Hall", "VBUS"};
   OUTF("woke: %s", names[static_cast<unsigned>(w)]);
-  (void)g_oled.set_on(true);
 }
 
 // ---- IR (Key side). IR_PWR is cut by the Hall interlock unless docked.
@@ -601,10 +678,11 @@ const bringup::Command kCmds[] = {
     {"led", "<0|1>: LED_V", c_led},
     {"btn", "[s]: show buttons and Hall live", c_btn},
     {"adc", ": AAA and VDDA in mV", c_adc},
-    {"i2c", ": scan I2C1 (expect 3C 52 60)", c_i2c},
-    {"rtc", "[set <unix>|fix]: RV-3028 time, PORF, EEPROM config", c_rtc},
+    {"i2c", ": scan I2C1, and I2C2 when the OLED is there (expect 3C 52 60)", c_i2c},
+    {"rtc", "[set <unix>|fix|clkout <0|1>]: RV-3028 time, PORF, EEPROM config, CLKOUT", c_rtc},
+    {"lse", ": R2, STM32 LSE in bypass mode from the RV-3028 CLKOUT", c_lse},
     {"atecc", "[rand]: ATECC608B revision, serial, lock state (never locks)", c_atecc},
-    {"oled", "[off|pwr <0|1>]: test pattern / sleep / modular Q_OLED gate", c_oled},
+    {"oled", "[off|pwr <0|1>|bus]: test pattern / sleep / Q_OLED supply / which I2C bus", c_oled},
     {"comms", "[on [usb]|off]: Comms rails (U7/U8) and PA9", c_comms},
     {"ping", "[n]: send n PING frames to Comms", c_ping},
     {"ble", "<slot>: Comms MODE_BLE", c_ble},
@@ -615,7 +693,7 @@ const bringup::Command kCmds[] = {
     {"trng", ": 16 random bytes", c_trng},
     {"flash", "[test [force]]: erase/program timing on page 127", c_flash},
     {"pbkdf2", "[iterations]: time the PIN KDF (V10)", c_pbkdf2},
-    {"stop2", ": sleep until a button/Hall/USB wake (3.1)", c_stop2},
+    {"stop2", ": sleep until a button/Hall/USB wake, OLED supply off (3.1)", c_stop2},
     {"ir", "...: IR calibration (type ir for the list)", c_ir},
     {"tune", "[<name> <value>]: IR timing (knd/ir_tuning.hpp)", c_tune},
 };
@@ -629,6 +707,10 @@ int main() {
   rtt::init();
   (void)stm32::Trng::enable_clock();
   g_i2c.init();
+  // OLED supply before the first I2C1 transfer: after reset PB0 is HIGH, and
+  // an unpowered module on the shared bus can hold SDA/SCL (the selftest asks
+  // the RTC and the ATECC608B before it comes to the OLED).
+  (void)g_oled_port.power_on();
 
   static stm32::UsartTx comms_uart(stm32::kUsart1Base, stm32::kCoreHz, hw::kCommsUartBaud, false);
   static vault::CommsLink comms{g_gpio, comms_uart, g_clock,

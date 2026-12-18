@@ -7,6 +7,7 @@
 #include "knd/drivers/rv3028.hpp"
 #include "knd/drivers/ssd1306.hpp"
 #include "knd/vault/hal.hpp"
+#include "knd/vault/oled_port.hpp"
 #include "knd/vault/ui/screen.hpp"
 
 namespace knd::stm32 {
@@ -53,18 +54,42 @@ class InsecureDevBinder final : public hal::IHardwareBinder {
 #endif
 
 // J_KOLED: draws a ui::Screen (portrait) on the SSD1306, only when it changed.
+// `oled` must be built on `port` (the OLED's supply switch and bus selector).
 class KeyDisplay {
  public:
-  explicit KeyDisplay(drv::Ssd1306& oled) noexcept : oled_(oled) {}
+  KeyDisplay(vault::OledPort& port, drv::Ssd1306& oled) noexcept : port_(port), oled_(oled) {}
+  // Supply on, find the module, run the panel init. false = no module (yet).
   bool init() noexcept;
+  // Draws `s` when `on`; with `on` false it only makes sure the panel is dark
+  // (it never starts a module up just to switch it off).
   void show(const ui::Screen& s, bool on) noexcept;
+  // Around STOP2. suspend(): panel asleep, I2C2 pins parked, PB0 HIGH.
+  // resume(): supply back on; the next show(.., true) sets the panel up again
+  // and redraws. Call resume() before anything else uses I2C1.
+  void suspend() noexcept;
+  void resume() noexcept;
 
  private:
+  vault::OledPort& port_;
   drv::Ssd1306& oled_;
   ui::Framebuffer fb_;
   ui::Screen last_{};
   bool have_last_ = false;
   bool ok_ = false;
 };
+
+// What main() learns from the display and the RTC at boot.
+struct BootChips {
+  bool oled_ok = false;
+  bool rtc_ok = false;
+  bool rtc_wrote = false;  // the RTC EEPROM had to be written (first boot)
+};
+
+// Starts the display, then checks the RTC configuration (Rv3028::kKeyConfig).
+// The order matters on the modular carrier: after reset the OLED has no
+// supply (PB0 HIGH), and with the JP_OI2C shunts on the shared side an
+// unpowered module can hold SDA/SCL of I2C1 through its protection diodes.
+// So the supply comes up before the first transfer to the RTC.
+BootChips start_display_and_rtc(KeyDisplay& display, drv::Rv3028& rtc) noexcept;
 
 }  // namespace knd::stm32

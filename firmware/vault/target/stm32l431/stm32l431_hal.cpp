@@ -78,6 +78,14 @@ bool lse_bypass_start() noexcept {
   return ok;
 }
 
+void lse_bypass_stop() noexcept {
+  reg(kPwrCr1) |= kPwrCr1Dbp;
+  reg(kRccBdcr) &= ~kRccBdcrLseon;
+  (void)spin_until([] { return (reg(kRccBdcr) & kRccBdcrLserdy) == 0U; });
+  reg(kRccBdcr) &= ~kRccBdcrLsebyp;  // only writable while LSE is off
+  reg(kPwrCr1) &= ~kPwrCr1Dbp;
+}
+
 std::uint32_t dev_id() noexcept { return reg(kDbgmcuIdcode) & 0xFFFU; }
 
 // ------------------------------------------------------------------ GPIO
@@ -98,14 +106,15 @@ void Gpio::configure(hal::PinId pin, hal::PinMode mode, std::uint8_t af) noexcep
     case hal::PinMode::kOutputPushPull:  moder = 1U; break;
     case hal::PinMode::kOutputOpenDrain: moder = 1U; otype = 1U; break;
     case hal::PinMode::kAltFunction:     moder = 2U; break;
+    case hal::PinMode::kAltFunctionOpenDrain: moder = 2U; otype = 1U; break;
   }
-  if (mode == hal::PinMode::kAltFunction) {
+  if (mode == hal::PinMode::kAltFunction || mode == hal::PinMode::kAltFunctionOpenDrain) {
     const std::uint32_t afr = base + (n < 8U ? kGpioAfrl : kGpioAfrh);
     const std::uint32_t sh = (n % 8U) * 4U;
     reg(afr) = (reg(afr) & ~(0xFU << sh)) | (static_cast<std::uint32_t>(af & 0xFU) << sh);
   }
   // Output type and pulls first, mode last, so the pin never glitches through
-  // a push-pull HIGH on its way to open-drain (PB10).
+  // a push-pull HIGH on its way to open-drain (PB10, the I2C2 pins).
   reg(base + kGpioOtyper) = (reg(base + kGpioOtyper) & ~(1U << n)) | (otype << n);
   reg(base + kGpioPupdr) = (reg(base + kGpioPupdr) & ~(3U << (2U * n))) | (pupd << (2U * n));
   reg(base + kGpioOspeedr) &= ~(3U << (2U * n));  // low speed: least EMI on the moat
@@ -295,118 +304,123 @@ void UsartTx::flush() noexcept {
   }
 }
 
-// ------------------------------------------------------------------ I2C1
+// ------------------------------------------------------------------ I2C1 / I2C2
 namespace {
-constexpr std::uint32_t kI2c = kI2c1Base;
-constexpr std::uint32_t kPinScl = 6U, kPinSda = 7U;  // PB6 / PB7 (board::kI2cScl/Sda)
-constexpr std::uint32_t kGpioB = kGpioABase + 0x400U;
-
-void i2c_set_timing(std::uint32_t t) noexcept {
-  reg(kI2c + kI2cCr1) &= ~kI2cCr1Pe;
-  reg(kI2c + kI2cTimingr) = t;
-  reg(kI2c + kI2cCr1) |= kI2cCr1Pe;
-}
+constexpr std::uint32_t kGpioB = kGpioABase + 0x400U;  // both buses have their pins on port B
 }  // namespace
 
-void I2c1::init() noexcept {
-  reg(kRccApb1Enr1) |= kRccApb1I2c1;
-  readback(kRccApb1Enr1);
-  // board::apply_safe_pin_state() put PB6/PB7 in AF4; I2C needs them
-  // open-drain (the 4.7k pull-ups are on the board).
-  reg(kGpioB + kGpioOtyper) |= (1U << kPinScl) | (1U << kPinSda);
-  reg(kRccCcipr) &= ~(3U << 12);  // I2C1SEL = PCLK1 (80 MHz)
-  reg(kI2c + kI2cCr1) = 0U;
-  reg(kI2c + kI2cTimingr) = kI2cTiming400k;
-  reg(kI2c + kI2cCr1) = kI2cCr1Pe;
+void I2c::set_timing(std::uint32_t t) noexcept {
+  reg(base_ + kI2cCr1) &= ~kI2cCr1Pe;
+  reg(base_ + kI2cTimingr) = t;
+  reg(base_ + kI2cCr1) |= kI2cCr1Pe;
 }
 
-void I2c1::recover() noexcept {
-  reg(kI2c + kI2cCr1) = 0U;
+void I2c::init() noexcept {
+  const bool one = which_ == Instance::kI2c1;
+  reg(kRccApb1Enr1) |= one ? kRccApb1I2c1 : kRccApb1I2c2;
+  readback(kRccApb1Enr1);
+  // The pins are already in AF4 (board::apply_safe_pin_state() for PB6/PB7,
+  // board::oled_bus_attach() for PB13/PB14). I2C needs them open-drain; the
+  // 4.7k pull-ups are on the board.
+  reg(kGpioB + kGpioOtyper) |= (1U << pin_scl_) | (1U << pin_sda_);
+  reg(kRccCcipr) &= ~(3U << (one ? 12U : 14U));  // I2CxSEL = PCLK1 (80 MHz)
+  reg(base_ + kI2cCr1) = 0U;  // PE = 0 resets the state machine and the BUSY flag
+  reg(base_ + kI2cTimingr) = kI2cTiming400k;
+  reg(base_ + kI2cCr1) = kI2cCr1Pe;
+}
+
+void I2c::deinit() noexcept {
+  reg(base_ + kI2cCr1) = 0U;
+  reg(kRccApb1Enr1) &= ~(which_ == Instance::kI2c1 ? kRccApb1I2c1 : kRccApb1I2c2);
+}
+
+void I2c::recover() noexcept {
+  reg(base_ + kI2cCr1) = 0U;
   // SCL as open-drain GPIO, clock 9 pulses so a stuck slave lets go of SDA.
   const std::uint32_t moder = reg(kGpioB + kGpioModer);
-  reg(kGpioB + kGpioBsrr) = 1U << kPinScl;
-  reg(kGpioB + kGpioModer) = (moder & ~(3U << (2U * kPinScl))) | (1U << (2U * kPinScl));
+  reg(kGpioB + kGpioBsrr) = 1U << pin_scl_;
+  reg(kGpioB + kGpioModer) = (moder & ~(3U << (2U * pin_scl_))) | (1U << (2U * pin_scl_));
   for (int i = 0; i < 9; ++i) {
-    reg(kGpioB + kGpioBsrr) = 1U << (kPinScl + 16U);
+    reg(kGpioB + kGpioBsrr) = 1U << (pin_scl_ + 16U);
     SysTickClock::delay_us(5U);
-    reg(kGpioB + kGpioBsrr) = 1U << kPinScl;
+    reg(kGpioB + kGpioBsrr) = 1U << pin_scl_;
     SysTickClock::delay_us(5U);
   }
   reg(kGpioB + kGpioModer) = moder;  // back to AF4
   init();
 }
 
-bool I2c1::wait(std::uint32_t flag) noexcept {
+bool I2c::wait(std::uint32_t flag) noexcept {
   for (std::uint32_t i = 0; i < 400000U; ++i) {  // ~ several ms at 80 MHz
-    const std::uint32_t isr = reg(kI2c + kI2cIsr);
+    const std::uint32_t isr = reg(base_ + kI2cIsr);
     if ((isr & (kI2cIsrNackf | kI2cIsrBerr | kI2cIsrArlo)) != 0U) return false;
     if ((isr & flag) != 0U) return true;
   }
   return false;
 }
 
-bool I2c1::finish() noexcept {
+bool I2c::finish() noexcept {
   // AUTOEND sends STOP after the last byte, and also after a NACK.
   bool stopped = false;
   for (std::uint32_t i = 0; i < 400000U && !stopped; ++i) {
-    stopped = (reg(kI2c + kI2cIsr) & kI2cIsrStopf) != 0U;
+    stopped = (reg(base_ + kI2cIsr) & kI2cIsrStopf) != 0U;
   }
-  const bool ok = stopped && (reg(kI2c + kI2cIsr) & (kI2cIsrNackf | kI2cIsrBerr | kI2cIsrArlo)) == 0U;
-  reg(kI2c + kI2cIcr) = kI2cIcrAll;
+  const bool ok = stopped && (reg(base_ + kI2cIsr) & (kI2cIsrNackf | kI2cIsrBerr | kI2cIsrArlo)) == 0U;
+  reg(base_ + kI2cIcr) = kI2cIcrAll;
   if (!stopped) recover();
   return ok;
 }
 
-bool I2c1::start(std::uint8_t addr, std::size_t n, bool rd, bool autoend) noexcept {
+bool I2c::start(std::uint8_t addr, std::size_t n, bool rd, bool autoend) noexcept {
   if (n > 255U) return false;
-  reg(kI2c + kI2cIcr) = kI2cIcrAll;
-  reg(kI2c + kI2cCr2) = (static_cast<std::uint32_t>(addr) << 1) | (rd ? kI2cCr2RdWrn : 0U) |
-                        (static_cast<std::uint32_t>(n) << kI2cCr2NbytesShift) |
-                        (autoend ? kI2cCr2Autoend : 0U) | kI2cCr2Start;
+  reg(base_ + kI2cIcr) = kI2cIcrAll;
+  reg(base_ + kI2cCr2) = (static_cast<std::uint32_t>(addr) << 1) | (rd ? kI2cCr2RdWrn : 0U) |
+                         (static_cast<std::uint32_t>(n) << kI2cCr2NbytesShift) |
+                         (autoend ? kI2cCr2Autoend : 0U) | kI2cCr2Start;
   return true;
 }
 
-bool I2c1::write(std::uint8_t addr, const std::uint8_t* data, std::size_t len) noexcept {
+bool I2c::write(std::uint8_t addr, const std::uint8_t* data, std::size_t len) noexcept {
   const bool wake_pulse = addr == 0x00U;
-  if (wake_pulse) i2c_set_timing(kI2cTiming100k);
+  if (wake_pulse) set_timing(kI2cTiming100k);
   bool ok = start(addr, len, false, true);
   for (std::size_t i = 0; ok && i < len; ++i) {
     ok = wait(kI2cIsrTxis);
-    if (ok) reg(kI2c + kI2cTxdr) = data[i];
+    if (ok) reg(base_ + kI2cTxdr) = data[i];
   }
   ok = finish() && ok;
-  if (wake_pulse) i2c_set_timing(kI2cTiming400k);
+  if (wake_pulse) set_timing(kI2cTiming400k);
   return ok;
 }
 
-bool I2c1::read(std::uint8_t addr, std::uint8_t* out, std::size_t len) noexcept {
+bool I2c::read(std::uint8_t addr, std::uint8_t* out, std::size_t len) noexcept {
   if (len == 0U) return false;
   bool ok = start(addr, len, true, true);
   for (std::size_t i = 0; ok && i < len; ++i) {
     ok = wait(kI2cIsrRxne);
-    if (ok) out[i] = static_cast<std::uint8_t>(reg(kI2c + kI2cRxdr));
+    if (ok) out[i] = static_cast<std::uint8_t>(reg(base_ + kI2cRxdr));
   }
   return finish() && ok;
 }
 
-bool I2c1::write_read(std::uint8_t addr, const std::uint8_t* w, std::size_t wlen, std::uint8_t* out,
-                      std::size_t rlen) noexcept {
+bool I2c::write_read(std::uint8_t addr, const std::uint8_t* w, std::size_t wlen, std::uint8_t* out,
+                     std::size_t rlen) noexcept {
   if (wlen == 0U || rlen == 0U) return false;
   bool ok = start(addr, wlen, false, false);
   for (std::size_t i = 0; ok && i < wlen; ++i) {
     ok = wait(kI2cIsrTxis);
-    if (ok) reg(kI2c + kI2cTxdr) = w[i];
+    if (ok) reg(base_ + kI2cTxdr) = w[i];
   }
   ok = ok && wait(kI2cIsrTc);
   if (!ok) {
-    reg(kI2c + kI2cCr2) |= kI2cCr2Stop;
+    reg(base_ + kI2cCr2) |= kI2cCr2Stop;
     (void)finish();
     return false;
   }
   ok = start(addr, rlen, true, true);  // repeated START
   for (std::size_t i = 0; ok && i < rlen; ++i) {
     ok = wait(kI2cIsrRxne);
-    if (ok) out[i] = static_cast<std::uint8_t>(reg(kI2c + kI2cRxdr));
+    if (ok) out[i] = static_cast<std::uint8_t>(reg(base_ + kI2cRxdr));
   }
   return finish() && ok;
 }
@@ -577,6 +591,12 @@ WakeSource enter_stop2() noexcept {
   nvic_enable(kIrqExti0);
   nvic_enable(kIrqExti1);
   nvic_enable(kIrqExti9_5);
+
+  // The OLED never stays powered through STOP2: with PB0 LOW, R_OLED_PU alone
+  // draws ~33 uA. Callers have normally done this already (and stopped I2C2
+  // first); doing the pin part here too means no image can forget it.
+  Gpio gpio;
+  board::oled_power_off(gpio);
 
   g_wake = WakeSource::kNone;
   SysTickClock::stop();

@@ -26,9 +26,9 @@ inline constexpr std::uint32_t kRccCr = kRccBase + 0x00U;
 inline constexpr std::uint32_t kRccCfgr = kRccBase + 0x08U;
 inline constexpr std::uint32_t kRccPllcfgr = kRccBase + 0x0CU;
 inline constexpr std::uint32_t kRccAhb2Enr = kRccBase + 0x4CU;   // GPIOx, ADC, RNG
-inline constexpr std::uint32_t kRccApb1Enr1 = kRccBase + 0x58U;  // PWR, I2C1, USART2
+inline constexpr std::uint32_t kRccApb1Enr1 = kRccBase + 0x58U;  // PWR, I2C1, I2C2, USART2
 inline constexpr std::uint32_t kRccApb2Enr = kRccBase + 0x60U;   // SYSCFG, USART1
-inline constexpr std::uint32_t kRccCcipr = kRccBase + 0x88U;     // CLK48SEL [27:26]
+inline constexpr std::uint32_t kRccCcipr = kRccBase + 0x88U;     // I2C1SEL [13:12], I2C2SEL [15:14], CLK48SEL [27:26]
 inline constexpr std::uint32_t kRccBdcr = kRccBase + 0x90U;
 inline constexpr std::uint32_t kRccCsr = kRccBase + 0x94U;
 inline constexpr std::uint32_t kRccCrrcr = kRccBase + 0x98U;     // HSI48ON bit0, HSI48RDY bit1
@@ -50,6 +50,7 @@ inline constexpr std::uint32_t kRccApb2Syscfg = 1U << 0;
 inline constexpr std::uint32_t kRccApb2Usart1 = 1U << 14;
 inline constexpr std::uint32_t kRccApb1Usart2 = 1U << 17;
 inline constexpr std::uint32_t kRccApb1I2c1 = 1U << 21;
+inline constexpr std::uint32_t kRccApb1I2c2 = 1U << 22;
 inline constexpr std::uint32_t kRccApb1Pwr = 1U << 28;
 inline constexpr std::uint32_t kRccBdcrLseon = 1U << 0;
 inline constexpr std::uint32_t kRccBdcrLserdy = 1U << 1;
@@ -140,8 +141,9 @@ inline constexpr std::uint32_t kUsartIsrTc = 1U << 6;
 inline constexpr std::uint32_t kUsartIsrTxe = 1U << 7;
 inline constexpr std::uint32_t kUsartIcrAll = 0x0002121FU;  // PE FE NE ORE IDLE TC CTS RTO CM
 
-// ------------------------------------------------------------------ I2C1
+// ------------------------------------------------------------------ I2C1 / I2C2
 inline constexpr std::uint32_t kI2c1Base = 0x40005400U;
+inline constexpr std::uint32_t kI2c2Base = 0x40005800U;
 inline constexpr std::uint32_t kI2cCr1 = 0x00U;
 inline constexpr std::uint32_t kI2cCr2 = 0x04U;
 inline constexpr std::uint32_t kI2cTimingr = 0x10U;

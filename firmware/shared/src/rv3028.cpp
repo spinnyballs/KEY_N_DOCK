@@ -67,6 +67,13 @@ std::uint8_t Rv3028::clkout_value(std::uint8_t cur, const Config& cfg) noexcept 
   return v;
 }
 
+bool Rv3028::set_clkout(bool on) noexcept {
+  std::uint8_t cur = 0;
+  if (!reg(kRegEeClkout, cur)) return false;
+  const Config cfg{Bsm::kDisabled, false, Tcr::k3k, on};  // only .clkout is used
+  return set(kRegEeClkout, clkout_value(cur, cfg));
+}
+
 bool Rv3028::wait_eeprom() noexcept {
   for (int i = 0; i < 100; ++i) {  // EEPROM update takes ~ 10 ms per byte, < 100 ms total
     std::uint8_t st = 0;

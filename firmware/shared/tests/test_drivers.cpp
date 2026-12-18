@@ -187,7 +187,7 @@ class SimBus final : public knd::drv::II2c {
 };
 
 void test_rv3028() {
-  // Key config: level switching + trickle 3k + CLKOUT on, EEOffset bit kept.
+  // Key config: level switching + trickle 3k, EEOffset bit kept.
   const std::uint8_t key = Rv3028::backup_value(0x80, Rv3028::kKeyConfig);
   CHECK_EQ(key, 0x80 | Rv3028::kBackupTce | Rv3028::kBackupFede | (3U << 2));
   // Dock config: never TCE, whatever the chip had before.
@@ -196,7 +196,12 @@ void test_rv3028() {
   CHECK((dock & 0x80U) != 0U);
   CHECK_EQ(dock & Rv3028::kBackupBsmMask, 3U << 2);
   CHECK_EQ(Rv3028::clkout_value(0xC0, Rv3028::kDockConfig), 0x40);
-  CHECK_EQ(Rv3028::clkout_value(0x47, Rv3028::kKeyConfig), 0xC0);
+  // Key: CLKOUT off as well. No Key image uses the STM32 LSE, and the output
+  // costs about 1.6 uA in sleep. CLKSY (bit 6) is left as it was.
+  CHECK_EQ(Rv3028::clkout_value(0xC0, Rv3028::kKeyConfig), 0x40);
+  // A config that asks for the clock gets 32.768 kHz (FD = 000).
+  const Rv3028::Config with_clock{Rv3028::Bsm::kLevel, true, Rv3028::Tcr::k3k, true};
+  CHECK_EQ(Rv3028::clkout_value(0x47, with_clock), 0xC0);
 
   SimBus bus;
   Rv3028 rtc(bus);
@@ -211,10 +216,25 @@ void test_rv3028() {
   CHECK(bus.rtc.refresh_disabled_during_update);
   CHECK((bus.rtc.regs[Rv3028::kRegCtrl1] & Rv3028::kCtrl1Eerd) == 0U);  // refresh back on
   CHECK_EQ(bus.rtc.eeprom_backup, key);
+  CHECK_EQ(bus.rtc.eeprom_clkout, 0x40);  // factory 0xC0 with CLKOE cleared
   // Second boot: nothing to write (no EEPROM wear).
   bus.rtc.power_cycle();
   CHECK(rtc.ensure_config(Rv3028::kKeyConfig, wrote));
   CHECK(!wrote);
+  CHECK_EQ(bus.rtc.eeprom_writes, 1);
+
+  // Bring-up R2 (STM32 LSE in bypass mode) needs the clock for a few minutes:
+  // set_clkout() changes the RAM mirror only. No EEPROM write, and the chip's
+  // next refresh from EEPROM (power-up, or daily at 00:00) turns it off again.
+  CHECK(rtc.set_clkout(true));
+  CHECK_EQ(bus.rtc.regs[Rv3028::kRegEeClkout], 0xC0);
+  CHECK_EQ(bus.rtc.eeprom_writes, 1);
+  CHECK_EQ(bus.rtc.eeprom_clkout, 0x40);
+  CHECK(rtc.set_clkout(false));
+  CHECK_EQ(bus.rtc.regs[Rv3028::kRegEeClkout], 0x40);
+  CHECK(rtc.set_clkout(true));
+  bus.rtc.power_cycle();
+  CHECK_EQ(bus.rtc.regs[Rv3028::kRegEeClkout], 0x40);
   CHECK_EQ(bus.rtc.eeprom_writes, 1);
 
   // A Key RTC moved onto a Dock board gets its trickle charger turned off.

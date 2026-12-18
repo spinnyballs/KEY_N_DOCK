@@ -7,6 +7,8 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "knd/drivers/bus.hpp"
+
 namespace knd::hal {
 
 // ------------------------------------------------------------------ GPIO
@@ -25,6 +27,10 @@ enum class PinMode : std::uint8_t {
   kOutputPushPull,
   kOutputOpenDrain,  // drives LOW or floats (Hi-Z) — never drives HIGH
   kAltFunction,      // peripheral owns the pin (USART TX/RX, I2C)
+  // Peripheral owns the pin and can only pull it LOW (I2C on a line whose
+  // pull-ups sit on a switched rail). Open-drain is set before the pin is
+  // handed over, so it never drives HIGH on the way.
+  kAltFunctionOpenDrain,
 };
 
 class IGpio {
@@ -36,6 +42,22 @@ class IGpio {
 
  protected:
   ~IGpio() = default;
+};
+
+// ------------------------------------------------------------------ I2C peripheral
+// An I2C bus whose peripheral can be started and stopped. The Key has two:
+// I2C1 (RTC, ATECC608B and, by default, the OLED) runs all the time; I2C2 is
+// the OLED's own bus on the modular carrier and only runs while the OLED has
+// power (knd/vault/oled_port.hpp).
+class II2cPort : public drv::II2c {
+ public:
+  // Starts (or restarts) the peripheral. Its pins must already be attached.
+  virtual void init() noexcept = 0;
+  // Stops the peripheral and its clock. The pins are left to the caller.
+  virtual void deinit() noexcept = 0;
+
+ protected:
+  ~II2cPort() = default;
 };
 
 // ------------------------------------------------------------------ Flash

@@ -110,17 +110,17 @@ The image runs a self-test at reset and shows **SELFTEST PASS** or **n FAILED** 
 | `vdda` | 3.2–3.4 V via VREFINT | boost / LDO / LM66100 path (stage 1) |
 | `aaa` | PA6 800–1650 mV (skipped on USB-only) | R_ADC/C_ADC, J_AAA polarity |
 | `trng` | two random blocks differ | HSI48 clock |
-| `rtc_cfg` | RV-3028 at 0x52, EEPROM = BSM level, trickle ON 3 kΩ, CLKOUT on (written if not) | I2C pull-ups, U11 |
+| `rtc_cfg` | RV-3028 at 0x52, EEPROM = BSM level, trickle ON 3 kΩ, CLKOUT off (written if not; the line shows clkout `0x40`) | I2C pull-ups, U11 |
 | `rtc_tick` | UNIX counter advances 1 s | crystal inside the RV-3028 |
 | `atecc` | wake, revision, serial 01 23…, lock state shown | U12 orientation; never locked by this image |
-| `oled` | SSD1306 at 0x3C | module pin order; `JP_KOLED` or `Q_OLED` (PB0 is driven LOW) |
+| `oled` | SSD1306 at 0x3C; the line names the bus it was found on (I2C1 shared, or I2C2 on `PB13`/`PB14`) | module pin order; both `JP_OI2C` shunts on the same side; `JP_KOLED` or `Q_OLED` (PB0 is driven LOW while the OLED is in use) |
 | `buttons` | none stuck | ESD resistor/cap, switch orientation |
 | `comms_off` | COMMS_EN, USB_EN, PA9 all LOW | invariant 2/3: stop and check |
 | `hall` | shows docked / not docked (info only) | |
 | `flash` | page 127 erase/program/verify + timing (V8) | |
 | `flash_ecc` | no ECC double errors since boot | |
 
-Then the interactive checks (`help` lists them): `i2c`, `btn` (press each button, put a magnet on the Hall sensor), `adc`, `rtc`, `atecc`, `oled pwr 0/1` (V12, O3), `pbkdf2` (V10: record the ms), `stop2` (sleep current 3.1 with the PPK2; run `oled pwr 0` first, or `R_OLED_PU` adds ~33 µA).
+Then the interactive checks (`help` lists them): `i2c`, `btn` (press each button, put a magnet on the Hall sensor), `adc`, `rtc`, `atecc`, `oled pwr 0/1` and `oled bus` (V12, O3), `lse` (R2), `pbkdf2` (V10: record the ms), `stop2` (sleep current 3.1 with the PPK2; it switches the OLED off by itself, `PB0` HIGH, so `R_OLED_PU` no longer adds ~33 µA).
 
 ### B4. Dock self-test (bring-up §4.6–4.7): 10 min
 
@@ -182,7 +182,7 @@ Carrier B's Key gets the real `key app` image only after its ATECC608B config is
 ## C. Things to watch on the modular set
 
 - **Dock = stock Pico**: 2 MB flash, so its builds keep data at `0x1EC000` instead of `0x3EC000`. Always pass `-Dock pico`. Its `LED_D` is on GP17; the Pico's own LED on GP25 stays on while the firmware runs. The Pico powers the Dock half through `R_JMP_D`; if you remove it to measure current, keep the meter across `JP_DOCK` while the Pico runs, or the Pico back-powers the Dock half through its GPIOs.
-- **Key OLED power gate**: `Q_OLED` is controlled by `PB0` (`OLED_EN_N`, LOW = on). All images drive it LOW at reset and keep it LOW in STOP2, so `R_OLED_PU` draws ~33 µA: run `oled pwr 0` before a sleep-current reading. If you leave `JP_KOLED` open, watch the I2C bus while the OLED is off: the module's pull-ups and ESD diodes can load SDA/SCL, which the RTC and ATECC share (V12, O3).
+- **Key OLED power gate**: `Q_OLED` is controlled by `PB0` (`OLED_EN_N`, LOW = on). Since 2026-12-18 all Key images hold it HIGH at reset and in STOP2 and drive it LOW only while the display is in use, so `R_OLED_PU` (~33 µA while `PB0` is LOW) is out of the sleep-current reading without `oled pwr 0`. The firmware finds the OLED on I2C1 or on I2C2 (`JP_OI2C`) by itself; `oled bus` shows which. With the shunts on the I2C1 side, watch the bus while the OLED is off (`oled pwr 0`): the module's pull-ups and ESD diodes can load SDA/SCL, which the RTC and ATECC share (V12, O3). The firmware avoids that case by switching the OLED on before it uses I2C1 at boot and after STOP2.
 - **U1 breakout `BOOT0` jumper `J4` stays open.** A jumper there ties `BOOT0` to 3V3 and the STM32 starts in its ROM bootloader instead of your image.
 - **U2 breakout has no USB-C port.** On the carrier, USB reaches it through the carrier's port, and only while the STM32 holds `USB_EN` on, so load its first firmware over SWD (`J4`). On a breadboard, power it with 3.3 V on pin 40 (GND on 19); for USB, wire a small USB-C adapter board to pins 18 (VBUS), 20 (D-), 21 (D+) and 19 (GND). Never feed pin 40 from outside while the board sits on the carrier (invariant 3).
 - **Breakout antenna:** keep probe leads and fingers off the U2 breakout's antenna end during BLE tests.
