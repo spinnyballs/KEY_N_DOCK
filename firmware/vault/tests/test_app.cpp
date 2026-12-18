@@ -501,6 +501,91 @@ void app_session_cap() {
   CHECK_EQ(k.a().index_size(), 0U);
 }
 
+// Roshan 2026-12-18: the millisecond clock stands still in STOP2, and the
+// time asleep comes from the RTC. If the RTC can't be read around a sleep,
+// nobody knows how long the Key was asleep, so it locks (PIN asked again; no
+// strike, no wipe).
+void app_sleep_without_clock_locks() {
+  sim::KeyRig k(8);
+  (void)setup_key(k);
+  add_entry(k, "PHRASE", "me@exampl", "BANK");
+  k.advance(App::kDisplayOffMs + 1000, 1000);  // display off: the main loop would sleep now
+  CHECK(!k.a().display_on());
+  CHECK(k.session.unlocked());
+
+  // A sleep of 20 s with a working clock: the time is handed back for the
+  // millisecond clock and the session stays open.
+  std::uint32_t slept = k.a().on_wake(5000U, 5020U);
+  CHECK_EQ(slept, 20000U);
+  k.now += slept;
+  k.a().tick(k.now);
+  CHECK(k.session.unlocked());
+
+  // The RTC does not answer after the next sleep.
+  slept = k.a().on_wake(5020U, 0U);
+  CHECK_EQ(slept, 0U);
+  CHECK(!k.session.unlocked());
+  CHECK(k.view() == View::kLocked);
+  CHECK_EQ(k.a().index_size(), 0U);  // RAM index wiped, as for any lock
+
+  // An ordinary lock: the PIN opens it, nothing was wiped, no try was used.
+  CHECK_EQ(k.strikes.outstanding(), 0U);
+  k.press(Btn::kUp);  // wake
+  unlock(k);
+  CHECK(k.view() == View::kHome);
+  CHECK_EQ(k.a().index_size(), 1U);
+
+  // The RTC did not answer before the sleep.
+  k.advance(App::kDisplayOffMs + 1000, 1000);
+  CHECK(k.session.unlocked());
+  CHECK_EQ(k.a().on_wake(0U, 5100U), 0U);
+  CHECK(!k.session.unlocked());
+  CHECK(k.view() == View::kLocked);
+
+  // The clock went backwards (the RTC lost its supply and started again).
+  k.press(Btn::kUp);
+  unlock(k);
+  k.advance(App::kDisplayOffMs + 1000, 1000);
+  CHECK(k.session.unlocked());
+  CHECK_EQ(k.a().on_wake(5200U, 40U), 0U);
+  CHECK(!k.session.unlocked());
+
+  // Already locked: nothing to do, and the PIN screen is left as it is.
+  CHECK_EQ(k.a().on_wake(0U, 0U), 0U);
+  CHECK(k.view() == View::kLocked);
+  k.press(Btn::kUp);
+  unlock(k);
+  CHECK(k.view() == View::kHome);
+}
+
+// The time asleep is capped, so a very long sleep can't wrap the 32-bit
+// millisecond clock back into "a moment ago" (49.7 days is 2^32 ms).
+void app_long_sleep_locks() {
+  for (const std::uint32_t asleep_s : {180U, 5000000U, 4294968U, 0xFFFFFFF0U}) {
+    sim::KeyRig k(9);
+    (void)setup_key(k);
+    k.advance(App::kDisplayOffMs + 1000, 1000);
+    CHECK(k.session.unlocked());
+
+    const std::uint32_t slept = k.a().on_wake(7U, 7U + asleep_s);
+    CHECK_EQ(slept, asleep_s == 180U ? 180000U : App::kMaxSleepMs);
+    CHECK(k.session.unlocked());  // a known time: the timers decide, on the next tick
+    k.now += slept;
+    k.a().tick(k.now);
+    CHECK(!k.session.unlocked());
+    CHECK(k.view() == View::kLocked);
+  }
+}
+
+// Before setup there is no session to lock: a sleep without a clock changes nothing.
+void app_sleep_without_clock_before_setup() {
+  sim::KeyRig k(10);
+  const View before = k.view();
+  CHECK(!k.store.provisioned());
+  CHECK_EQ(k.a().on_wake(0U, 0U), 0U);
+  CHECK(k.view() == before);
+}
+
 void app_change_pin_and_settings() {
   sim::KeyRig k(4);
   (void)setup_key(k);
@@ -668,6 +753,9 @@ int main() {
   app_usage_weekly();
   app_wrong_pins_wipe();
   app_session_cap();
+  app_sleep_without_clock_locks();
+  app_long_sleep_locks();
+  app_sleep_without_clock_before_setup();
   app_change_pin_and_settings();
   app_no_dead_man();
   app_words_from_lock_menu();

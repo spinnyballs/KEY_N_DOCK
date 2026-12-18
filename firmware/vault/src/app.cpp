@@ -1420,6 +1420,18 @@ void App::on_ir_frame(const IrFrame& f, std::uint32_t now_ms) noexcept {
 
 // ------------------------------------------------------------------ tick
 
+std::uint32_t App::on_wake(std::uint32_t rtc_before_s, std::uint32_t rtc_after_s) noexcept {
+  const bool known = rtc_before_s != 0U && rtc_after_s != 0U && rtc_after_s >= rtc_before_s;
+  if (!known) {
+    // Nobody knows how long the Key was asleep, so the timers in tick() can't
+    // be trusted with this session: lock it now.
+    if (d_.session.unlocked()) lock_now();
+    return 0U;
+  }
+  const std::uint32_t asleep_s = rtc_after_s - rtc_before_s;
+  return asleep_s >= kMaxSleepMs / 1000U ? kMaxSleepMs : asleep_s * 1000U;
+}
+
 void App::tick(std::uint32_t now_ms) noexcept {
   now_ms_ = now_ms;
   if (pin_wait_ && !pin_waiting(now_ms)) {

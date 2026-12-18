@@ -33,7 +33,7 @@ ctest --test-dir firmware/build --output-on-failure
 | `restore_receiver` | Key side of Restore: receives `vault.enc` into the non-live page copies, ACK/NACK, then the user types the 24 words on the Key (nothing about them comes over IR), verifies the file MAC from flash, then one commit with the new PIN |
 | `ui/screen` | What the 64×128 portrait OLED shows (title + 12 lines of 10 characters), 5×7 font, SSD1306 page layout |
 | `ui/input` | Button decoder (short, long 600 ms, Up+Down = Back), press-sequence PIN entry, binary-split text picker, password generator (rejection sampling), weekly recents counter |
-| `app` | The Key's screens and flows: setup, lock, home, entries, new password, settings (PIN asked again), Dock menu, Restore, timers (30 s lock after typing, 10 min cap), Backup reminder |
+| `app` | The Key's screens and flows: setup, lock, home, entries, new password, settings (PIN asked again), Dock menu, Restore, timers (30 s lock after typing, 10 min cap; `on_wake()` counts the time asleep and locks when the RTC can't give it), Backup reminder |
 | `board_rev_a` | U1 pin map from `docs/pin_connections_netlist.md` §A3, the safe power-on pin state, and the OLED supply and I2C2 pin steps for the modular carrier (`PB0`, `PB13`/`PB14`) |
 | `oled_port` | The OLED's supply switch and bus selector on the modular carrier: `Q_OLED` on `PB0`, and the module found on the shared I2C1 bus or on its own bus I2C2 (`JP_OI2C`) each time the supply comes on. `PB13`/`PB14` go to Analog before the supply is cut |
 | `hal.hpp` | Interfaces the core uses: GPIO, flash, TRNG, clock, UART TX, battery ADC, secure element, I2C port (start/stop) |
@@ -89,7 +89,7 @@ See `docs/firmware_toolchain.md` (`KND_TARGET=stm32l431` through
 | `stm32l431_hal.cpp` | 80 MHz clock (HSI16 + PLL, 4 WS), GPIO, flash with the ECC double-error NMI rule (torn double-word reads as zeros), TRNG, SysTick + DWT microseconds, USART1 TX to Comms, I2C1 and I2C2 (400 kHz, 100 kHz for the ATECC wake pulse, bus recovery; I2C2 on `PB13`/`PB14` is the OLED's own bus), ADC1 PA6 scaled by VREFINT and powered down between reads, USART2 IR (TXINV, RX ring, receiver only through `board::ir_rx_enable`), STOP2 with EXTI wake on PA0/PA1/PA5/PA7 (`enter_stop2()` switches the OLED supply off first, so no image sleeps with `PB0` LOW) |
 | `devices.cpp` | RV-3028 as `IRtc` (Key config: backup switchover, trickle charger 3 kΩ, CLKOUT off), ATECC608B HMAC binder (slot 2, fails closed), SSD1306 portrait display on the `oled_port` (off in STOP2, started again on wake), boot order of display and RTC |
 | `rtt.cpp` | SEGGER RTT console (decision R3), only with `KND_RTT` |
-| `main.cpp` | Safe pins first, then clocks and chips (OLED supply before the first I2C1 transfer), then `App`; STOP2 when idle with the 800 ms wake hold and the OLED off, time asleep added from the RV-3028 so auto-lock still fires |
+| `main.cpp` | Safe pins first, then clocks and chips (OLED supply before the first I2C1 transfer), then `App`; STOP2 when idle with the 800 ms wake hold and the OLED off, time asleep added from the RV-3028 so auto-lock still fires, and a lock on wake when the RV-3028 can't be read |
 
 The chip drivers themselves (`RV-3028`, `SSD1306`, `ATECC608B`) are shared
 with the Dock in `firmware/shared/` and host-tested against simulated chips.

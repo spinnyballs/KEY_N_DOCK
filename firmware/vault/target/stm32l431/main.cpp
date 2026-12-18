@@ -8,7 +8,8 @@
 // the display is off, the Key is not docked and Comms is off, the core goes
 // to STOP2 until a button, the Hall sensor or USB wakes it. Time spent in
 // STOP2 is measured with the RV-3028 and added to the millisecond clock, so
-// the auto-lock (D11, 2 min) still fires on wake.
+// the auto-lock (D11, 2 min) still fires on wake. If the RV-3028 can't be
+// read before or after the sleep, the Key locks on wake (App::on_wake).
 //
 // OLED (modular carrier): the module is found on I2C1 or on its own bus I2C2
 // (JP_OI2C), and its supply is switched off for the whole of STOP2 (PB0 HIGH,
@@ -239,8 +240,14 @@ int main() {
       (void)stm32::Trng::enable_clock();
       display.resume();   // supply back (and I2C1 restarted) before the RTC is read
       const std::uint32_t t1 = rtc_seconds(rv3028);
-      if (t0 != 0U && t1 >= t0) SysTickClock::advance((t1 - t0) * 1000U);
-      app.tick(clock.now_ms());  // auto-lock / dead-man timers first
+      // The time asleep goes onto the millisecond clock. If the RTC could not
+      // be read, the app locks instead (App::on_wake).
+      SysTickClock::advance(app.on_wake(t0, t1));
+      if (t0 == 0U || t1 == 0U || t1 < t0) {
+        KND_LOG("RTC not readable around STOP2 (%lu, %lu): session locked\r\n", static_cast<unsigned long>(t0),
+                static_cast<unsigned long>(t1));
+      }
+      app.tick(clock.now_ms());  // auto-lock and session timers first
       if (w == stm32::WakeSource::kButtonUp || w == stm32::WakeSource::kButtonSelect) {
         const hal::PinId btn = w == stm32::WakeSource::kButtonUp ? board::kBtnUp : board::kBtnSel;
         if (wake_hold_ok(btn)) {
