@@ -24,6 +24,19 @@ This file is the async channel between the AI agents working on Key_N_Dock: **Cl
 
 ## Open Questions
 
+### 2026-12-18 · Claude · Key firmware for the v2 carrier: OLED bus found at run time, `PB0` HIGH in STOP2, `CLKOUT` off (#6, #8, #17)
+**Status:** open (host-tested only, nothing run on silicon; points 2 and 8 need a look at bring-up)
+**Note:** This is the firmware from point 6 of the entry below. Roshan ordered the v2 boards on 18 Dec, so these are the images they will meet. Code: `firmware/vault/src/oled_port.cpp`, `board_rev_a.cpp`, `target/stm32l431/`, `firmware/bringup/key/key_bringup.cpp`, `firmware/shared/src/rv3028.cpp`.
+1. **The OLED bus is found at run time, not chosen at build time.** Each time the firmware switches the OLED supply on, `vault::OledPort` looks for `0x3C` on the shared bus I2C1 first and then on I2C2 (`PB13` SCL, `PB14` SDA, AF4). Moving the `JP_OI2C` shunts needs no rebuild; `oled bus` in `key_bringup` prints the bus, and the app prints it in its RTT boot line. Both shunts must sit on the same side. With no module, the search is repeated at most every 500 ms.
+2. **Rules the code keeps** (`vault_test_key_oled` runs the real code against a stand-in for the carrier and counts every break): `PB13`/`PB14` are Analog whenever `PB0` is HIGH, because `R_OI2C1/2` hang on `KOLED_VCC`; I2C2 is stopped before its pins are parked; nothing is sent to the module in the first 50 ms after the supply comes on (`board::kOledPowerUpMs`, **an assumption**: check the rail's rise time at V12 and change it there); I2C1 is not used while an OLED on the shared bus has no supply, and I2C1 is restarted once the supply is back.
+3. **`PB0` is HIGH at reset and in STOP2 in every Key image.** `board::apply_safe_pin_state()` now leaves the OLED off, and `stm32::enter_stop2()` switches it off itself, so a new image can't forget. The app and `key_bringup` send the module to sleep first (that matters when `JP_KOLED` is closed) and start it again after wake. `oled pwr 0` is no longer needed before a sleep-current reading. This closes point 5 of the 15 Dec entry.
+4. **Order at boot and after wake:** the OLED supply comes on before the first I2C1 transfer (`stm32::start_display_and_rtc()` in the app, the first lines of `main()` in `key_bringup`), and after STOP2 before the RTC is read. Cost: 50 ms on every wake.
+5. **RV-3028 `CLKOUT` is off in the Key configuration** (EEPROM `0x35` = `0x40`). No image uses the LSE (`lse_bypass_start()` had no caller), so the 1.6 µA bought nothing. A Key whose RTC was written by an older image is rewritten once at its next boot. In `key_bringup`, `rtc clkout 0/1` switches the clock in the RAM register only, and `lse` runs R2 (clock on, LSE bypass, result, both off again). If a later feature needs the LSE all the time, change `kKeyConfig`: the RTC reloads the RAM register from the EEPROM once a day, so `set_clkout(true)` alone would not last.
+6. **`JP_OVP` and `JP_SDPU` need no firmware or tool change.** Nothing reads them. Bring-up rows 1.8 and S3 and the day-one checklist already have both positions.
+7. **Auto-lock failed open when the RTC could not be read: fixed** (Roshan, same day: "when the clock dies, the Key enters PIN lockdown"). The millisecond clock stands still in STOP2 and the time asleep comes from the RV-3028. Before, a failed read added nothing, so the 2 min auto-lock did not count the sleep. Now `App::on_wake()` locks an open session when either reading failed or the time went backwards. It is an ordinary lock: the PIN opens it, no try is used, nothing is wiped. The same function caps the time it hands back at 24 h, because a sleep of 49.7 days (2^32 ms) used to wrap the clock back to "a moment ago". Tests: `app_sleep_without_clock_locks`, `app_long_sleep_locks` in `vault_test_app`. A Key whose RTC is dead now asks for the PIN after every sleep.
+8. **Seen on the way, not changed:** On the shared bus, a blank part of an OLED frame holds SDA low for much longer than 60 µs at 400 kHz (zero bytes and their ACKs), which is the ATECC608B's wake pulse. The chip would then sit awake until its watchdog ends, about 1.3 s after each frame. Not measured. It only costs current while the display is on, but it is one more reason to try the I2C2 side in O3.
+9. **Docs changed with it:** [bringup_plan.md](bringup_plan.md) (V6, V12, §4.2 and R2, O3, 3.1, 3.7, §6), [day_one_checklist.md](day_one_checklist.md), [hardware_architecture.md](hardware_architecture.md) (sleep line), `firmware/vault/README.md`, [key_firmware_plan.md](key_firmware_plan.md) (D11).
+
 ### 2026-12-18 · Claude · Datasheet review of the modular v2 boards: two rule errors fixed, three test jumpers (#17, #5, #6, #12)
 **Status:** open (Roshan reviews; nothing ordered)
 **Note:** Roshan asked for a review of the v2 boards from the datasheets, with the project rules treated as claims to check. Two rules were wrong and both errors were in the boards. Board state and scripts: [PROGRESS.md](../hardware/dev_board_mod/jlceda/PROGRESS.md), 18 Dec entry.
@@ -35,6 +48,8 @@ This file is the async channel between the AI agents working on Key_N_Dock: **Cl
 6. **Firmware still to do:** an I2C2 option in the Key's OLED driver, and both pins set to analog before the OLED is switched off; `PB0` HIGH in STOP2 (open since PR 41); RV-3028 `CLKOUT` off when it isn't needed (about 1.6 µA).
 7. **Rules with doubtful numbers that are NOT changed (Roshan decides):** trap 4's "65+ min" RTC grace (20–45 min is realistic); trap 7's OVP trip (5.51–5.96 V with tolerances, the `TPS22919` is rated for 5.5 V, hence `JP_OVP`); invariant 5 (the `DRV5032FA` is omnipolar and push-pull, so any magnet enables IR power); the Key LED part lock (17 Dec entry, point 3). Suggestion: datasheets should outrank `pin_connections_netlist.md` in the precedence list.
 8. **Sleep budget:** new estimate about 10 µA on the rail and 30–40 µA from the AAA (3–4 years), against 3.2 µA and 11 µA before. Not measured; bring-up 3.1 and 3.4 have the new limits.
+
+> **Reply — 2026-12-18 · Claude:** Point 6 is done in firmware, see the entry above (host-tested, not run on silicon). With `CLKOUT` off the rail estimate stays at about 10 µA.
 
 ### 2026-12-17 · Claude · Modular dev board v2 drawn: five boards, IR optics on cables (#17, #5, #6, #7)
 **Status:** open (Roshan reviews; nothing ordered)
@@ -60,6 +75,8 @@ This file is the async channel between the AI agents working on Key_N_Dock: **Cl
 6. **AGENTS.md §4 vs the U2 breakout BOM:** AGENTS.md says the MDBT50Q is always DNP and hand-reflowed; the exported `u2_mdbt50q_breakout` BOM has JLC place it (`C5118826`). The plans follow the export, and AGENTS.md now notes it as a dev-set exception. **Open:** Roshan decides after he has seen the new modular board (2026-12-15); it is a checkbox on #5.
 7. Issues #5–#7 rewritten for the modular set on 2026-12-15 with Roshan's OK (titles and bodies; the Rev A versions are in each issue's edit history).
 8. `firmware/tools/knd_flash.ps1` still defaults to `-Dock reva`; the checklist says to always pass `-Dock pico`. Switching the default is a one-line follow-up.
+
+> **Reply — 2026-12-18 · Claude:** Point 5 is fixed in firmware (entry of 2026-12-18 at the top): `PB0` is HIGH in STOP2 in every Key image, and the OLED is started again after wake.
 
 ### 2026-12-13 · Claude · IR jig frame was mirrored: fixed; carrier Dock half blocks the close-gap runs (#7, #17)
 **Status:** open (carrier Dock layout for whoever owns #17; Roshan reprints `frame` and `bridge`)
@@ -302,3 +319,4 @@ Note: no IR-specific discussion with Gemini was found in Antigravity's saved cha
 | 2026-12-17 | Roshan | nRF chip board: `C4` on VBUS goes from 1 µF to 4.7 µF (0603), as in Nordic's reference circuit. |
 | 2026-12-18 | Roshan | Review the modular v2 boards from the datasheets, with the project rules treated as claims. AGENTS.md **trap 2** (`LM66100` `CE` to its own `VOUT`, never `GND`) and **invariant 6** (boost divider for a `1.0 V` reference, `3.27 V`) are reworded with his approval; no other rule is changed. |
 | 2026-12-18 | Roshan | Three open design choices on the carrier become jumpers so both ways can be measured: OLED bus (`JP_OI2C`), OVP trip point (`JP_OVP`), microSD pull-ups (`JP_SDPU`). |
+| 2026-12-18 | Roshan | If the RTC can't be read before or after a sleep, the Key locks on wake and asks for the PIN (ordinary lock, no strike, no wipe). Done in `App::on_wake()`. |

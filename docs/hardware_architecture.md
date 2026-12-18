@@ -80,7 +80,7 @@ flowchart LR
 
 | Operating State | Vault Domain | Comms Domain | Total @ 3.3 V | Est. AAA Draw @ 1.2 V (~80% eff.) |
 | :--- | ---: | ---: | ---: | ---: |
-| **Deep Sleep (Locked)** | `~10 µA` (`STM32L431` STOP2 ~1.3 µA + `TPS61099` 1.0 µA + its `FB` divider 4.5 µA + `2× LM66100` 0.3 µA + `DRV5032FA` 1.6 µA + `TS3USB221E` ~1 µA + `RV-3028` 0.05 µA, plus ~1.6 µA while its `CLKOUT` stays on). Datasheet typical values, recalculated 2026-12-18 (the earlier `~2.8 µA` left out the divider, the USB switch and `CLKOUT`); not measured yet | `0.00 µA` (`0.00 V`) | **`~10–11 µA`** | **`~30–40 µA`** (roughly 3–4 years on one AAA; bring-up 3.4 measures it) |
+| **Deep Sleep (Locked)** | `~10 µA` (`STM32L431` STOP2 ~1.3 µA + `TPS61099` 1.0 µA + its `FB` divider 4.5 µA + `2× LM66100` 0.3 µA + `DRV5032FA` 1.6 µA + `TS3USB221E` ~1 µA + `RV-3028` 0.05 µA; its `CLKOUT` would add ~1.6 µA, the Key firmware keeps it off since 2026-12-18). Datasheet typical values, recalculated 2026-12-18 (the earlier `~2.8 µA` left out the divider, the USB switch and `CLKOUT`); not measured yet | `0.00 µA` (`0.00 V`) | **`~10–11 µA`** | **`~30–40 µA`** (roughly 3–4 years on one AAA; bring-up 3.4 measures it) |
 | **UI Browsing (OLED On)** | `~12 mA` (`STM32L431` @ 16 MHz + `0.96"` OLED ~25% lit) | `0.00 µA` | `~12 mA` | `~41 mA` |
 | **BLE HID Injection** | `~10 mA` | `~9 mA` (`nRF52840` DCDC on) | `~19 mA` | `~65 mA` |
 | **Flash Write (25 ms)** | `~6 mA` (OLED paused, Comms OFF) | `0.00 µA` | `~6 mA` | `~21 mA` (`88 µF` MLCC rides through > 15 ms cell bounce) |

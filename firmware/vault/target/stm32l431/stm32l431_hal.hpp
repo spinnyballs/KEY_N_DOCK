@@ -20,7 +20,10 @@ void clock_init_80mhz() noexcept;
 // PLL back.
 void clock_restore_after_stop() noexcept;
 // Feeds LSE from the RV-3028 CLKOUT (PC14, bypass mode). Bring-up test R2.
+// The RV-3028's CLKOUT is off by default now (drv::Rv3028::kKeyConfig): switch
+// it on with Rv3028::set_clkout(true) first, or LSE never becomes ready.
 [[nodiscard]] bool lse_bypass_start() noexcept;
+void lse_bypass_stop() noexcept;
 std::uint32_t dev_id() noexcept;  // DBGMCU_IDCODE DEV_ID, expect 0x435 (V1)
 
 class Gpio final : public hal::IGpio {
@@ -82,12 +85,26 @@ class UsartTx final : public hal::IUartTx {
   std::uint32_t base_;
 };
 
-// ------------------------------------------------------------------ I2C1 (V6)
-// PB6 SCL / PB7 SDA, 400 kHz. A write to address 0x00 (the ATECC608B wake
-// pulse) is sent at 100 kHz so SDA stays low for 80 us (>= 60 us tWLO).
-class I2c1 final : public drv::II2c {
+// ------------------------------------------------------------------ I2C1 / I2C2 (V6)
+// 400 kHz master. A write to address 0x00 (the ATECC608B wake pulse) is sent
+// at 100 kHz so SDA stays low for 80 us (>= 60 us tWLO).
+//   kI2c1: PB6 SCL / PB7 SDA. RTC, ATECC608B and (default JP_OI2C position)
+//          the OLED. Pins are attached by board::apply_safe_pin_state();
+//          started once in main() and never stopped.
+//   kI2c2: PB13 SCL / PB14 SDA. The OLED's own bus on the modular carrier
+//          (JP_OI2C on the I2C2 side). Its pull-ups hang on the switched
+//          KOLED_VCC rail, so vault::OledPort attaches the pins, calls
+//          init(), and calls deinit() before it parks them again.
+class I2c final : public hal::II2cPort {
  public:
-  void init() noexcept;
+  enum class Instance : std::uint8_t { kI2c1, kI2c2 };
+  explicit constexpr I2c(Instance which) noexcept
+      : base_(which == Instance::kI2c1 ? 0x40005400U : 0x40005800U),
+        pin_scl_(which == Instance::kI2c1 ? 6U : 13U),
+        pin_sda_(which == Instance::kI2c1 ? 7U : 14U),
+        which_(which) {}
+  void init() noexcept override;
+  void deinit() noexcept override;
   bool write(std::uint8_t addr, const std::uint8_t* data, std::size_t len) noexcept override;
   bool read(std::uint8_t addr, std::uint8_t* out, std::size_t len) noexcept override;
   bool write_read(std::uint8_t addr, const std::uint8_t* wdata, std::size_t wlen, std::uint8_t* out,
@@ -100,6 +117,11 @@ class I2c1 final : public drv::II2c {
   bool start(std::uint8_t addr, std::size_t n, bool rd, bool autoend) noexcept;
   bool wait(std::uint32_t flag) noexcept;
   bool finish() noexcept;
+  void set_timing(std::uint32_t t) noexcept;
+  std::uint32_t base_;     // kI2c1Base / kI2c2Base
+  std::uint32_t pin_scl_;  // both on port B
+  std::uint32_t pin_sda_;
+  Instance which_;
 };
 
 // ------------------------------------------------------------------ ADC1 on PA6 (V4)
@@ -144,6 +166,10 @@ class IrPort final : public hal::IIrPort {
 // ------------------------------------------------------------------ STOP2 (3.1, 3.6)
 // Wake sources: PA0 (Up) and PA1 (Select) falling, PA7 (Hall) both edges,
 // PA5 (VBUS_SENSE) both edges. Returns after wake with clocks restored.
+// The OLED is never powered in STOP2: on entry PB13/PB14 go to Analog and PB0
+// HIGH (board::oled_power_off), whatever the caller did before. Callers stop
+// the display properly first (KeyDisplay::suspend / OledPort::power_off) and
+// power it again after wake, before I2C1 is used.
 enum class WakeSource : std::uint8_t { kNone, kButtonUp, kButtonSelect, kHall, kVbus };
 WakeSource enter_stop2() noexcept;
 

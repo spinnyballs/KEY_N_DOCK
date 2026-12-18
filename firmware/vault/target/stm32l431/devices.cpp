@@ -38,19 +38,35 @@ bool InsecureDevBinder::bind(const std::uint8_t in[32], std::uint8_t out[32]) no
 #endif
 
 bool KeyDisplay::init() noexcept {
-  ok_ = oled_.init();
+  ok_ = port_.power_on() && oled_.init();
+  have_last_ = false;
   return ok_;
 }
 
+void KeyDisplay::suspend() noexcept {
+  // With JP_KOLED bridged the module keeps its supply through STOP2, so put
+  // it to sleep (display and charge pump off) before the supply switch.
+  if (ok_ && oled_.is_on()) (void)oled_.set_on(false);
+  port_.power_off();
+  ok_ = false;  // the module lost its settings and its picture
+  have_last_ = false;
+}
+
+void KeyDisplay::resume() noexcept {
+  // Supply back on right away, whether or not the display will be used: a
+  // module on the shared bus must not sit unpowered on I2C1 while the RTC
+  // and the ATECC608B are in use. The panel itself is set up by show().
+  (void)port_.power_on();
+}
+
 void KeyDisplay::show(const ui::Screen& s, bool on) noexcept {
-  if (!ok_) {
-    ok_ = oled_.init();  // module plugged in late, or a NACK at boot
-    if (!ok_) return;
-    have_last_ = false;
-  }
   if (!on) {
-    if (oled_.is_on()) (void)oled_.set_on(false);
+    if (ok_ && oled_.is_on()) (void)oled_.set_on(false);
     return;
+  }
+  if (!ok_) {
+    // First use after a wake, a module plugged in late, or a NACK at boot.
+    if (!init()) return;
   }
   if (!have_last_ || std::memcmp(&s, &last_, sizeof(s)) != 0) {
     ui::render(s, fb_);
@@ -59,6 +75,13 @@ void KeyDisplay::show(const ui::Screen& s, bool on) noexcept {
     have_last_ = ok_;
   }
   if (ok_ && !oled_.is_on()) ok_ = oled_.set_on(true);
+}
+
+BootChips start_display_and_rtc(KeyDisplay& display, drv::Rv3028& rtc) noexcept {
+  BootChips r;
+  r.oled_ok = display.init();
+  r.rtc_ok = rtc.ensure_config(drv::Rv3028::kKeyConfig, r.rtc_wrote);
+  return r;
 }
 
 }  // namespace knd::stm32

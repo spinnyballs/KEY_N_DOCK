@@ -35,11 +35,26 @@ inline constexpr PinId kI2cSda       {Port::B, 7};   // I2C1_SDA (AF4), 4.7k PU
 // --- Clock / status
 inline constexpr PinId kRtcClkout    {Port::C, 14};  // OSC32_IN bypass from RV-3028 CLKOUT (optional)
 inline constexpr PinId kVaultLedN    {Port::B, 12};  // active-LOW status LED
-// Modular dev board only (#17 carrier): PB0 = OLED_EN_N, gate of Q_OLED
-// (AO3401A, 100k pull-up R_OLED_PU), which switches the Key OLED's 3V3 unless
-// JP_KOLED is bridged. LOW = OLED powered. Unconnected on Rev A, so driving it
-// is harmless there.
+
+// --- Key OLED power and bus, modular dev board only (#17 carrier). None of
+// these pins is connected on Rev A, so driving them is harmless there.
+// PB0 = OLED_EN_N, gate of Q_OLED (AO3401A, 100k pull-up R_OLED_PU), which
+// switches the OLED's supply KOLED_VCC unless JP_KOLED is bridged. LOW = OLED
+// powered. While PB0 is LOW, R_OLED_PU alone draws ~33 uA, so PB0 is HIGH
+// whenever the OLED is not needed, and always in STOP2.
 inline constexpr PinId kOledEnN      {Port::B, 0};
+// JP_OI2C (2x3 selector, v2 fix list 2026-12-18) puts the module either on
+// the shared I2C1 bus above (shunts on pins 1-3 and 2-4, the default) or on
+// its own bus I2C2 (shunts on 3-5 and 4-6). The I2C2 pull-ups R_OI2C1/2
+// (4.7k) go to KOLED_VCC, not VAULT_3V3: both pins MUST be Analog whenever
+// PB0 is HIGH, or they sit as inputs on a rail that is at 0 V.
+inline constexpr PinId kOledScl2     {Port::B, 13};  // I2C2_SCL (AF4)
+inline constexpr PinId kOledSda2     {Port::B, 14};  // I2C2_SDA (AF4)
+// KOLED_VCC rise plus the module's own reset RC, before the first I2C byte.
+// ASSUMPTION until bring-up V12 measures it.
+inline constexpr std::uint32_t kOledPowerUpMs = 50U;
+// With no module in the socket, how often the firmware looks for one.
+inline constexpr std::uint32_t kOledRetryMs = 500U;
 
 // --- Dock / optical (security invariant 5)
 inline constexpr PinId kHallDockN    {Port::A, 7};   // DRV5032 OUT, LOW when seated on Dock (also gates Q4 -> IR_PWR)
@@ -55,6 +70,7 @@ inline constexpr PinId kSwclk        {Port::A, 14};
 inline constexpr std::uint8_t kAfUsart1 = 7U;
 inline constexpr std::uint8_t kAfUsart2 = 7U;
 inline constexpr std::uint8_t kAfI2c1   = 4U;
+inline constexpr std::uint8_t kAfI2c2   = 4U;
 
 // Applies the safe power-on pin state. Called first thing after reset, before
 // any peripheral is enabled. Order matters:
@@ -62,7 +78,20 @@ inline constexpr std::uint8_t kAfI2c1   = 4U;
 //   2. COMMS_EN / USB_EN driven LOW (the 100k pull-downs already hold them low).
 //   3. PB10 open-drain released (Hi-Z) so it can never back-power IR_PWR.
 //   4. PA3 Analog because IR_RX_PWR is 0 V until docked AND IR_RX_EN_N is pulled low.
+//   5. OLED off: PB13/PB14 Analog, then PB0 HIGH. vault::OledPort switches it on.
 void apply_safe_pin_state(hal::IGpio& gpio) noexcept;
+
+// Key OLED supply and its own I2C2 pins. vault::OledPort calls these in the
+// right order together with the I2C peripherals; use that, not these, unless
+// you only need the pins (enter_stop2() does).
+//   on:     PB0 LOW. Wait kOledPowerUpMs before the first transfer.
+//   attach: PB13/PB14 to I2C2 (AF4, open-drain). Only while PB0 is LOW.
+//   park:   PB13/PB14 back to Analog.
+//   off:    park FIRST, then PB0 HIGH.
+void oled_power_on(hal::IGpio& gpio) noexcept;
+void oled_bus_attach(hal::IGpio& gpio) noexcept;
+void oled_bus_park(hal::IGpio& gpio) noexcept;
+void oled_power_off(hal::IGpio& gpio) noexcept;
 
 // Enable / disable the Key's IR receiver (Restore and Check-in flows only).
 // Enabling requires HALL_DOCK_N == LOW (docked) or it returns false.

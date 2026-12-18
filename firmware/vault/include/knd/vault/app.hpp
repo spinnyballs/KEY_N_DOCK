@@ -14,7 +14,8 @@
 //      BACKUP! when the last Backup is over 30 days old. The 24 words on the
 //      lock menu still open the vault (forgotten PIN).
 //   D11 display off 30 s, auto-lock 2 min, Comms off 60 s after the last
-//      inject, long-press Enter in menus locks at once
+//      inject, long-press Enter in menus locks at once. A sleep whose length
+//      is not known (RTC not readable) locks too: see on_wake()
 //   Security D1 (2026-12-13, security_report.md F1): the PIN is asked again
 //      before Settings (new PIN, output, host pairing, wipe) and before a
 //      Backup; the Key locks 30 s after a password or code is typed; an
@@ -85,6 +86,22 @@ class App {
   void on_dock(bool docked, std::uint32_t now_ms) noexcept;
   void on_ir_frame(const IrFrame& f, std::uint32_t now_ms) noexcept;
   void tick(std::uint32_t now_ms) noexcept;
+
+  // After a sleep in STOP2, where the millisecond clock stood still.
+  // `rtc_before_s` and `rtc_after_s` are the RTC's seconds counter, read just
+  // before and just after the sleep; 0 means the RTC could not be read.
+  // Returns the time asleep in ms for the caller to add to its millisecond
+  // clock before the next tick(): that is how the D11 and D1 timers count
+  // the sleep. The value is capped at kMaxSleepMs (longer than every timer
+  // here), so a sleep of weeks can't wrap the 32-bit clock back to "a moment
+  // ago".
+  // If the time asleep is not known (a failed read, or a clock that went
+  // backwards), an open session is locked at once and 0 is returned (Roshan,
+  // 2026-12-18). It is an ordinary lock: the PIN opens it, no try is used and
+  // nothing is wiped. The PIN wait of security D2 does not move, which is the
+  // safe side.
+  static constexpr std::uint32_t kMaxSleepMs = 86400000U;  // 24 h
+  [[nodiscard]] std::uint32_t on_wake(std::uint32_t rtc_before_s, std::uint32_t rtc_after_s) noexcept;
 
   const ui::Screen& screen() const noexcept { return scr_; }
   bool display_on() const noexcept { return display_on_; }

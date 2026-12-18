@@ -8,7 +8,12 @@
 // the display is off, the Key is not docked and Comms is off, the core goes
 // to STOP2 until a button, the Hall sensor or USB wakes it. Time spent in
 // STOP2 is measured with the RV-3028 and added to the millisecond clock, so
-// the auto-lock (D11, 2 min) still fires on wake.
+// the auto-lock (D11, 2 min) still fires on wake. If the RV-3028 can't be
+// read before or after the sleep, the Key locks on wake (App::on_wake).
+//
+// OLED (modular carrier): the module is found on I2C1 or on its own bus I2C2
+// (JP_OI2C), and its supply is switched off for the whole of STOP2 (PB0 HIGH,
+// I2C2 pins Analog). See knd/vault/oled_port.hpp.
 //
 // UNTESTED ON SILICON. Bring-up order: docs/bringup_plan.md §4.1.
 
@@ -25,6 +30,7 @@
 #include "knd/vault/app.hpp"
 #include "knd/vault/board_rev_a.hpp"
 #include "knd/vault/ir_link.hpp"
+#include "knd/vault/oled_port.hpp"
 #include "knd/vault/release_check.hpp"
 #include "regs.hpp"
 #include "stm32l431_hal.hpp"
@@ -111,17 +117,19 @@ int main() {
   static stm32::Trng trng;
   const bool trng_ok = stm32::Trng::enable_clock();
   static stm32::Battery battery;
-  static stm32::I2c1 i2c;
+  static stm32::I2c i2c(stm32::I2c::Instance::kI2c1);
   i2c.init();
+  // The OLED's own bus (JP_OI2C on the I2C2 side). OledPort starts it only
+  // when the module answers there.
+  static stm32::I2c i2c2(stm32::I2c::Instance::kI2c2);
 
   static drv::Rv3028 rv3028(i2c);
-  bool rtc_wrote = false;
-  const bool rtc_ok = rv3028.ensure_config(drv::Rv3028::kKeyConfig, rtc_wrote);
   static stm32::RtcClock rtc(rv3028);
-
-  static drv::Ssd1306 oled(i2c);
-  static stm32::KeyDisplay display(oled);
-  const bool oled_ok = display.init();
+  static vault::OledPort oled_port({g_gpio, clock, i2c, i2c2});
+  static drv::Ssd1306 oled(oled_port);
+  static stm32::KeyDisplay display(oled_port, oled);
+  // OLED supply first, then the RTC: see start_display_and_rtc().
+  const stm32::BootChips chips = stm32::start_display_and_rtc(display, rv3028);
 
 #if defined(KND_RELEASE)
   // Security D3: never run the vault on a chip that is not locked down.
@@ -156,11 +164,14 @@ int main() {
   static stm32::UsartTx comms_uart(stm32::kUsart1Base, stm32::kCoreHz, hw::kCommsUartBaud, false);
   static stm32::IrPort ir(g_gpio, stm32::kCoreHz);
 
-  KND_LOG("TRNG %d  RTC %d (eeprom %s)  OLED %d  AAA %u mV\r\n", trng_ok ? 1 : 0, rtc_ok ? 1 : 0,
-          rtc_wrote ? "written" : "ok", oled_ok ? 1 : 0, static_cast<unsigned>(battery.aaa_millivolts()));
+  KND_LOG("TRNG %d  RTC %d (eeprom %s)  OLED %d (%s)  AAA %u mV\r\n", trng_ok ? 1 : 0, chips.rtc_ok ? 1 : 0,
+          chips.rtc_wrote ? "written" : "ok", chips.oled_ok ? 1 : 0,
+          oled_port.bus() == vault::OledPort::Bus::kOwn      ? "I2C2"
+          : oled_port.bus() == vault::OledPort::Bus::kShared ? "I2C1"
+                                                             : "none",
+          static_cast<unsigned>(battery.aaa_millivolts()));
   (void)trng_ok;
-  (void)rtc_ok;
-  (void)oled_ok;
+  (void)chips;
 
   // 4. Vault core and app (same wiring as vault/tests/sim_app.hpp).
   static vault::VaultStore store{flash, battery, trng};
@@ -221,12 +232,22 @@ int main() {
     // STOP2 when idle. Comms must be off (its rail is cut by COMMS_EN = 0).
     if (!app.display_on() && !docked && !comms.powered() && !up && !dn && !sel) {
       g_gpio.write(board::kVaultLedN, true);
+      // RTC first, while the OLED still has its supply: on the shared bus an
+      // unpowered module can pull I2C1 down.
       const std::uint32_t t0 = rtc_seconds(rv3028);
+      display.suspend();  // panel asleep, PB13/PB14 Analog, PB0 HIGH until wake
       const stm32::WakeSource w = stm32::enter_stop2();
       (void)stm32::Trng::enable_clock();
+      display.resume();   // supply back (and I2C1 restarted) before the RTC is read
       const std::uint32_t t1 = rtc_seconds(rv3028);
-      if (t0 != 0U && t1 >= t0) SysTickClock::advance((t1 - t0) * 1000U);
-      app.tick(clock.now_ms());  // auto-lock / dead-man timers first
+      // The time asleep goes onto the millisecond clock. If the RTC could not
+      // be read, the app locks instead (App::on_wake).
+      SysTickClock::advance(app.on_wake(t0, t1));
+      if (t0 == 0U || t1 == 0U || t1 < t0) {
+        KND_LOG("RTC not readable around STOP2 (%lu, %lu): session locked\r\n", static_cast<unsigned long>(t0),
+                static_cast<unsigned long>(t1));
+      }
+      app.tick(clock.now_ms());  // auto-lock and session timers first
       if (w == stm32::WakeSource::kButtonUp || w == stm32::WakeSource::kButtonSelect) {
         const hal::PinId btn = w == stm32::WakeSource::kButtonUp ? board::kBtnUp : board::kBtnSel;
         if (wake_hold_ok(btn)) {

@@ -27,6 +27,7 @@ add_library(knd_vault_core STATIC
   src/ui/input.cpp
   src/app.cpp
   src/board_rev_a.cpp
+  src/oled_port.cpp
 )
 target_include_directories(knd_vault_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
 target_link_libraries(knd_vault_core PUBLIC knd_shared knd_crypto)
@@ -134,4 +135,10 @@ if(KND_BUILD_HOST_TESTS)
     target_link_libraries(vault_${t} PRIVATE knd_vault_core)
     add_test(NAME vault_${t} COMMAND vault_${t})
   endforeach()
+  # OLED power gate and bus selector, with the Key's display adapter
+  # (target/stm32l431/devices.cpp is plain C++, no registers).
+  add_executable(vault_test_key_oled tests/test_key_oled.cpp target/stm32l431/devices.cpp)
+  target_include_directories(vault_test_key_oled PRIVATE tests target/stm32l431)
+  target_link_libraries(vault_test_key_oled PRIVATE knd_vault_core knd_drivers)
+  add_test(NAME vault_test_key_oled COMMAND vault_test_key_oled)
 endif()

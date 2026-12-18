@@ -7,13 +7,20 @@
 // Backup supply (docs/bringup_plan.md §4.2): from the factory the chip
 // has backup switchover DISABLED (BSM = 00) and the trickle charger OFF. The
 // firmware must write the EEPROM backup register once:
-//   Key  U11: BSM = level switching, TCE = 1, TCR = 3 kOhm (charges C_VB1..4)
+//   Key  U11: BSM = level switching, TCE = 1, TCR = 3 kOhm (charges C_VB1..4),
+//              CLKOUT off (see below)
 //   Dock U104: BSM = level switching, TCE = 0 (CR2032 is a primary cell: never
 //              charge it), CLKOUT off (pin not connected on the Dock)
 // ensure_config() reads the RAM mirrors (refreshed from EEPROM at power-up),
 // and writes the EEPROM only when a bit differs, so it is safe at every boot
 // and costs no EEPROM wear once set. Bit 7 of 0x37 (EEOffset bit 0, factory
 // calibration) is always preserved.
+//
+// CLKOUT (Key: wired to STM32 PC14 for an optional LSE in bypass mode): the
+// factory setting is ON at 32.768 kHz, which costs about 1.6 uA in sleep. No
+// Key image uses the LSE, so the Key config turns it off (the pin then stays
+// LOW). set_clkout(true) switches it back on for as long as it is needed
+// (bring-up R2) without touching the EEPROM.
 //
 // UNTESTED ON SILICON (#6 R1). Register map: RV-3028-C7 Application Manual.
 
@@ -69,9 +76,9 @@ class Rv3028 {
     Bsm bsm;
     bool trickle;   // TCE: must be false on the Dock (CR2032)
     Tcr tcr;
-    bool clkout;    // CLKOUT enabled at 32.768 kHz (Key: feeds STM32 PC14)
+    bool clkout;    // CLKOUT enabled at 32.768 kHz (Key: would feed STM32 PC14)
   };
-  static constexpr Config kKeyConfig{Bsm::kLevel, true, Tcr::k3k, true};
+  static constexpr Config kKeyConfig{Bsm::kLevel, true, Tcr::k3k, false};
   static constexpr Config kDockConfig{Bsm::kLevel, false, Tcr::k3k, false};
 
   explicit Rv3028(II2c& bus) noexcept : bus_(bus) {}
@@ -89,6 +96,12 @@ class Rv3028 {
   // Checks the backup/trickle/CLKOUT EEPROM settings and writes them if
   // needed. `wrote` reports whether an EEPROM write happened.
   [[nodiscard]] bool ensure_config(const Config& cfg, bool& wrote) noexcept;
+
+  // Switches CLKOUT (32.768 kHz) on or off in the configuration RAM only, so
+  // it takes effect at once and costs no EEPROM write. The chip reloads the
+  // RAM from EEPROM at power-up and once a day at 00:00, which puts CLKOUT
+  // back to what ensure_config() stored.
+  [[nodiscard]] bool set_clkout(bool on) noexcept;
 
   // Pure helpers (unit-tested): new register values for a config.
   static std::uint8_t backup_value(std::uint8_t current, const Config& cfg) noexcept;
