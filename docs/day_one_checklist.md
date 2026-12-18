@@ -54,7 +54,8 @@ To solder by hand, per set (carrier, both breakouts, both IR boards). All can be
 | 1×8 male header | `C492407` | 2 | `J_LA_K`, `J_LA_D` |
 | 1×5 male header | `C492404` | 2 | SWD: U1 `J3`, U2 `J4` |
 | 1×4 male header | `C2691448` | 1 | `J_LA_C` |
-| 1×2 male header + a few jumper caps | `C492401` | 4 | `JP_VAULT`, `JP_COMMS`, `JP_KOLED`, `JP_DOCK` |
+| 1×2 male header + a few jumper caps | `C492401` | 6 | `JP_VAULT`, `JP_COMMS`, `JP_KOLED`, `JP_DOCK`, `JP_OVP`, `JP_SDPU` |
+| 2×3 male header, 2.54 mm, + 2 jumper caps (two 1×3 strips side by side also fit) | `C492420` | 1 | `JP_OI2C` (OLED bus selector) |
 | 1×1 male header | `C492400` | 9 | `TP_*` |
 | JST-PH 2-pin, upright (`B2B-PH-K-S`) | `C131337` | 1 | `J_AAA` |
 | JST-PH 4-pin, upright (`B4B-PH-K-S`) | `C131334` | 2 | `J_KIR`, `J_DIR` |

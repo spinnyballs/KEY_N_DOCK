@@ -27,7 +27,7 @@ How it decides a bit: the collector sits at `V = Vcc − I_c × R_LD`. The compa
 - **On margin:** signal + the lowest ambient must stay well above 0.83 mA.
 - **Speed:** the phototransistor's edges slow down as `R_LD` grows. Falling (LED on) edges are fast; rising (LED off) edges are slower, which stretches every "0" bit.
 
-The three knobs: `R_LD` (gain and speed), the `R_TH1/R_TH2` ratio (where the threshold sits), and `R_IR` (LED current; ~20 mA now, `(3.28 − ~1.3 V) / 100 Ω`). Check each LED's datasheet pulse rating before going below ~47 Ω.
+The three knobs: `R_LD` (gain and speed), the `R_TH1/R_TH2` ratio (where the threshold sits), and `R_IR` (LED current; ~20 mA now, `(3.27 − ~1.3 V) / 100 Ω`). Check each LED's datasheet pulse rating before going below ~47 Ω.
 
 Known risk: `TLV3201` has only a very small built-in hysteresis, so slow edges plus noise can make the output chatter at each transition (extra short pulses). If that shows up, the bench fix is a ~1 MΩ resistor from `OUT` to `IN+` (adds hysteresis); if needed, add the footprint on #12/#13.
 

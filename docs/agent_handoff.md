@@ -24,6 +24,18 @@ This file is the async channel between the AI agents working on Key_N_Dock: **Cl
 
 ## Open Questions
 
+### 2026-12-18 · Claude · Datasheet review of the modular v2 boards: two rule errors fixed, three test jumpers (#17, #5, #6, #12)
+**Status:** open (Roshan reviews; nothing ordered)
+**Note:** Roshan asked for a review of the v2 boards from the datasheets, with the project rules treated as claims to check. Two rules were wrong and both errors were in the boards. Board state and scripts: [PROGRESS.md](../hardware/dev_board_mod/jlceda/PROGRESS.md), 18 Dec entry.
+1. **The boost made 4.1 V, not 3.28 V.** The `TPS61099` feedback reference is `1.0 V` (TI datasheet); the documents assumed `0.8 V`. New divider: `470 kΩ + 30 kΩ` over `220 kΩ` = `3.27 V`, 4.5 µA. AGENTS.md invariant 6, [pin_connections_netlist.md](pin_connections_netlist.md) and [hardware_architecture.md](hardware_architecture.md) are corrected (Roshan approved the rewording). `3.27 V` is Claude's pick; `100 kΩ + 100 kΩ` over `100 kΩ` = `3.0 V` is the alternative if USB should always take over from the AAA.
+2. **`LM66100` `CE` on `GND` never blocks reverse current** (old trap 2). On the AAA alone, `U6` fed the rail back into the LDO and `USB_5V` (about 2.8 V), so `VBUS_SENSE` read about 1.4 V with no cable. `CE` now goes to the chip's own `VOUT` on `U5` and `U6`, as TI's reverse-blocking circuit shows. Side effect: the source that was there first keeps the load unless the other one is 0.08–0.25 V higher (bring-up 1.3, 1.6, 1.7).
+3. **The Rev A KiCad files in `hardware/dev_board/` still have both errors.** Rev A is not ordered. Don't order it, and don't copy its power section to the final Key (#12), without these two fixes.
+4. **Three test jumpers on the carrier** (Roshan: test both ways instead of deciding on paper). `JP_OI2C` (2×3): OLED on the shared I2C1 bus or on its own pins `PB13`/`PB14` (I2C2, AF4) with pull-ups to `KOLED_VCC`. `JP_OVP`: trip at 5.73 V (open) or 5.51 V (closed, 68 kΩ across `R_OVP1A`). `JP_SDPU`: 47 kΩ pull-ups on the unused microSD `DAT1`/`DAT2`. Bring-up rows 1.8, V12, O3 and S3 use them.
+5. **Smaller additions:** nRF board `C4` 4.7 µF; 100 nF at the Hall sensor `U13`; 1 µF at the inputs of `U7` and `U8`; 100 kΩ pull-down on `KEY_IR_TX_G`; unfitted 1 MΩ hysteresis pads on `U14` and `U105`; `C_U9` moved next to `U9`.
+6. **Firmware still to do:** an I2C2 option in the Key's OLED driver, and both pins set to analog before the OLED is switched off; `PB0` HIGH in STOP2 (open since PR 41); RV-3028 `CLKOUT` off when it isn't needed (about 1.6 µA).
+7. **Rules with doubtful numbers that are NOT changed (Roshan decides):** trap 4's "65+ min" RTC grace (20–45 min is realistic); trap 7's OVP trip (5.51–5.96 V with tolerances, the `TPS22919` is rated for 5.5 V, hence `JP_OVP`); invariant 5 (the `DRV5032FA` is omnipolar and push-pull, so any magnet enables IR power); the Key LED part lock (17 Dec entry, point 3). Suggestion: datasheets should outrank `pin_connections_netlist.md` in the precedence list.
+8. **Sleep budget:** new estimate about 10 µA on the rail and 30–40 µA from the AAA (3–4 years), against 3.2 µA and 11 µA before. Not measured; bring-up 3.1 and 3.4 have the new limits.
+
 ### 2026-12-17 · Claude · Modular dev board v2 drawn: five boards, IR optics on cables (#17, #5, #6, #7)
 **Status:** open (Roshan reviews; nothing ordered)
 **Note:** v2 of the modular set is drawn, routed and checked in JLC EDA. Details, pinouts and scripts: [PROGRESS.md](../hardware/dev_board_mod/jlceda/PROGRESS.md); pictures in `hardware/dev_board_mod/exports/`.
@@ -287,3 +299,6 @@ Note: no IR-specific discussion with Gemini was found in Antigravity's saved cha
 | 2026-12-17 | Roshan | The IR boards are held by a printed three-sided frame instead of screws: optics on the open side, wires out through an opening at the back, optionally a top plate with screws so the thickness doesn't matter (#7). |
 | 2026-12-17 | Roshan | The nRF chip board gets **no USB-C port of its own**; USB goes through the header pins to the carrier's port, and a small USB connector board does the job on a breadboard. The board stays 21 × 51 mm (#17). |
 | 2026-12-17 | Roshan | Order in three: the carrier, the STM32 and nRF boards joined into one board (green), and the two IR boards joined into one board (black), each joined pair with break-off tabs, to use JLC's coupons. If the order page doesn't take the coupon for a joined board, order the boards separately (#5, #17). |
+| 2026-12-17 | Roshan | nRF chip board: `C4` on VBUS goes from 1 µF to 4.7 µF (0603), as in Nordic's reference circuit. |
+| 2026-12-18 | Roshan | Review the modular v2 boards from the datasheets, with the project rules treated as claims. AGENTS.md **trap 2** (`LM66100` `CE` to its own `VOUT`, never `GND`) and **invariant 6** (boost divider for a `1.0 V` reference, `3.27 V`) are reworded with his approval; no other rule is changed. |
+| 2026-12-18 | Roshan | Three open design choices on the carrier become jumpers so both ways can be measured: OLED bus (`JP_OI2C`), OVP trip point (`JP_OVP`), microSD pull-ups (`JP_SDPU`). |

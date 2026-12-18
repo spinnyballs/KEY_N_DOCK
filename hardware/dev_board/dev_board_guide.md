@@ -1,5 +1,7 @@
 # Key_N_Dock Rev A — Unified `100 × 100 mm` Snap-Apart Dev Board Guide
 
+> **Warning (2026-12-18):** a datasheet review found two errors in this board's power section, and they are **not fixed in these KiCad files**. The boost feedback divider (`310 kΩ / 100 kΩ`) gives `4.1 V`, not `3.28 V`, because the `TPS61099` reference is `1.0 V`. Both `LM66100` have `CE` on `GND`, which never blocks reverse current. Rev A is not being ordered. Don't order it or copy its power section without the fixes in [pin_connections_netlist.md](../../docs/pin_connections_netlist.md).
+
 This single **`100.0 × 100.0 mm` 4-layer PCB** (`JLC04161H-7628`, `1.6 mm` FR4, **`ENIG`**, **Matte Black** soldermask) puts **both** the Pocket Key Dev Half (`100 × 53 mm`) and the Optical Dock Dev Half (`100 × 45 mm`) onto one **JLCPCB Economic Single-Sided (`F.Cu`) PCBA** order — paying bare-PCB, setup, stencil, and shared Extended feeder fees (`RV-3028-C7`, `TLV3201`, `TYPE-C-31-M-12`, `ETA7014S2G`) **only once**.
 
 ---
