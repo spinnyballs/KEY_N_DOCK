@@ -1,10 +1,10 @@
 # 940 nm IR Link Calibration Plan (#7)
 
-Status: **plan, not run yet.** Written 2026-12-11 for the Rev A board, retargeted 2026-12-15 to the modular set (#17), the only dev board being ordered. Needs a modular set that passed stages 0–3 of [bringup_plan.md](bringup_plan.md), plus the cabled IR modules in §1a (planned, not designed yet).
+Status: **plan, not run yet.** Written 2026-12-11 for the Rev A board, retargeted 2026-12-15 to the modular set (#17), the only dev board being ordered, and updated 2026-12-17 for its v2, which moves the optics onto two small cabled IR boards (§1a, drawn, not ordered yet). Needs a modular set that passed stages 0–3 of [bringup_plan.md](bringup_plan.md).
 
 Goal: prove the Key ↔ Dock IR link works with margin in every realistic condition, pick the final threshold/load/LED resistor values for #12/#13, and decide whether IR message layout V0 ([protocols.md](protocols.md) §3.1a, decision D8) can stay as it is.
 
-What changed with the modular set: the carrier's Key half can't be brought closer than about 9.5 mm to the Dock optics (its U1 breakout lands on the Pico, see [mechanical/printed/README.md](../mechanical/printed/README.md) "Known limits"), and Rev A, which could go down to 0.5 mm, is not ordered. So the link is measured on small **cabled IR modules** (§1a) that hold the same optical parts. They give the circuit values (resistors, LED current, threshold, lens dye level). The spacing on the real boards (lowest gap, reflections off the boards and mask, the cradle window) is confirmed later on the final Key and Dock boards (#12/#13) and the cradle (#14); see [bringup_plan.md](bringup_plan.md#deferred-to-the-final-boards).
+What changed with the modular set: on the v1 carrier (12 Dec) the Key half couldn't be brought closer than about 9.5 mm to the Dock optics. The v2 carrier has **no optics of its own**: it ends in two 4-pin plugs, `J_KIR` and `J_DIR`, and the LED and receiver of each side sit on a small board on a cable (§1a), so they can face each other at any gap. That gives the circuit values (resistors, LED current, threshold, lens dye level). The spacing on the real boards (lowest gap, reflections off the boards and mask, the cradle window) is confirmed later on the final Key and Dock boards (#12/#13) and the cradle (#14); see [bringup_plan.md](bringup_plan.md#deferred-to-the-final-boards).
 
 ---
 
@@ -14,8 +14,9 @@ Both ends are the same circuit (netlist §A3, §B2; the carrier was generated fr
 
 | | Key half | Dock half |
 | :--- | :--- | :--- |
-| Emitter | `D1` `XYC-IR26C-LX4` (side-looking), anode via `R_KIR` 100 Ω to `IR_PWR`, switched by `Q2` `BSS138` from `PA2` (`USART2_TX`, `TXINV = 1`) | `D101` `VSMY2940GX01` (top view, ±10°), `R_DIR` 100 Ω to `DOCK_3V3`, `Q102` from GP0 (UART0 TX, output inverted) |
-| Detector | `Q1` `VEMT2023SLX01` collector = `KEY_IR_ANA` (`TP_KIRA`), `R_KLD` 2 kΩ to `IR_RX_PWR` | `Q101` `VEMT2020X01` collector = `DOCK_IR_ANA` (`TP_DIRA`), `R_DLD` 2 kΩ to `DOCK_3V3` |
+| Emitter | `D1` on the Key IR board, one of three to compare (§1b); anode via `R_KIR` 100 Ω to `IR_PWR`, switched by `Q2` `BSS138` from `PA2` (`USART2_TX`, `TXINV = 1`) | `D101` `VSMY2940GX01` (top view, ±10°) on the Dock IR board, `R_DIR` 100 Ω to `DOCK_3V3`, `Q102` from GP0 (UART0 TX, output inverted) |
+| Detector | `Q1` `VEMT2023SLX01` (side view, ±35°) collector = `KEY_IR_ANA` (`TP_KIRA`), `R_KLD` 2 kΩ to `IR_RX_PWR` | `Q101` `VEMT2020X01` (top view, ±15°) collector = `DOCK_IR_ANA` (`TP_DIRA`), `R_DLD` 2 kΩ to `DOCK_3V3` |
+| On the IR board | Only `D1` and `Q1` (and the plug); everything else in this table stays on the carrier | Only `D101` and `Q101` (and the plug) |
 | Comparator | `U14` `TLV3201`: `IN+` = `KEY_IR_ANA`, `IN−` = `KEY_IR_VREF` (`R_KTH1/2` 10k/10k ⇒ 1.65 V), out → `PA3` | `U105`: same, `R_DTH1/2`, out → GP1 |
 | Power gating | `IR_PWR` only with the magnet on `U13` (`Q4`); `IR_RX_PWR` only when `PB10` pulls `Q5` on | Always on (Dock power isn't limited). On the modular set `DOCK_3V3` comes from the Pico's switching regulator. |
 | Scope ground | `TP_KGND_IR` next to `TP_KIRA` | `TP_DGND_IR` next to `TP_DIRA` |
@@ -26,45 +27,80 @@ How it decides a bit: the collector sits at `V = Vcc − I_c × R_LD`. The compa
 - **On margin:** signal + the lowest ambient must stay well above 0.83 mA.
 - **Speed:** the phototransistor's edges slow down as `R_LD` grows. Falling (LED on) edges are fast; rising (LED off) edges are slower, which stretches every "0" bit.
 
-The three knobs: `R_LD` (gain and speed), the `R_TH1/R_TH2` ratio (where the threshold sits), and `R_IR` (LED current; ~20 mA now, `(3.28 − ~1.3 V) / 100 Ω`). Check each LED's datasheet pulse rating before going below ~47 Ω.
+The three knobs: `R_LD` (gain and speed), the `R_TH1/R_TH2` ratio (where the threshold sits), and `R_IR` (LED current; ~20 mA now, `(3.27 − ~1.3 V) / 100 Ω`). Check each LED's datasheet pulse rating before going below ~47 Ω.
 
 Known risk: `TLV3201` has only a very small built-in hysteresis, so slow edges plus noise can make the output chatter at each transition (extra short pulses). If that shows up, the bench fix is a ~1 MΩ resistor from `OUT` to `IN+` (adds hysteresis); if needed, add the footprint on #12/#13.
 
 ---
 
-## 1a. Cabled IR modules (planned, not designed yet)
+## 1a. The two IR boards (v2, drawn 2026-12-17)
 
-**Plan (2026-12-15):** move the optics off the carrier onto small modules on short cables, so the Key and Dock optics can face each other at any gap without the carrier halves getting in the way. They still need to be drawn in JLC EDA on Roshan's PC (UwU), so details may change; update this section when they exist.
+Roshan's idea (14 Dec): make the IR part modular too, on wires, so the two sides can come into close contact. Settled 17 Dec: the LED and the receiver of one side sit **on the same board**, 15.00 mm apart as in the cradle, so there is one board and one cable per side. Both are native JLC EDA designs in `hardware/dev_board_mod/` (exports in `exports/ir_key/` and `exports/ir_dock/`).
 
-- **Per side, two modules:** an LED module and a receiver module, each on its own **10–20 cm cable**, with GND twisted with each signal. Four modules per set: Key LED, Key receiver, Dock LED, Dock receiver.
-- **What stays on the carrier:** the LED driver transistor and its resistor (`Q2` + `R_KIR`, `Q102` + `R_DIR`), so the knobs in §1 are still swapped on the carrier.
-- **What goes on the modules:** the LED (LED module); the phototransistor and the receiver's decoupling cap (receiver module). Which of `R_LD`, `R_TH1/2` and the comparator sit on the receiver module is settled when it is drawn. If the analog collector node runs down the cable, check its noise in §5.1.
-- **How they attach to the carrier** (a connector, or wires on the `D1`/`Q1`/`D101`/`Q101` pads with those parts left off) is decided with the module design. If the carrier needs a change for it, that change has to happen before the order.
+| | Key IR board `ir_key_module` | Dock IR board `ir_dock_module` |
+| :--- | :--- | :--- |
+| Size | 40 × 26 mm, 2 layers, black mask | same |
+| Optics | At the edge opposite the cable, looking **sideways out of that edge**, like the final Key | In the middle of the board, looking **straight up**, like the final Dock |
+| LED | `D1`: two SMD LEDs share the same pads, plus holes for a 3 mm LED (§1b). Fit **one** | `D101` `VSMY2940GX01` |
+| Receiver | `Q1` `VEMT2023SLX01`, or a 3 mm `PT204-6B` in the holes `Q1_TH`. Fit **one** | `Q101` `VEMT2020X01` |
+| Plug | `J_IR`, JST-PH 4-pin side entry (`S4B-PH-K-S`), in the middle of the cable edge | same |
+| To the carrier | `J_KIR` (upright `B4B-PH-K-S`), Key half only | `J_DIR`, Dock half only |
 
-What the modules should keep so the numbers carry over to #12/#13:
+**The boards are passive.** LED driver, LED resistor, load resistor and comparator stay on the carrier, so every knob in §1 is swapped there. (The 15 Dec plan had a decoupling cap on the receiver board; nothing on these boards needs a supply, so there is none.)
 
-| Keep | Why |
-| :--- | :--- |
-| The same parts and orientation as the final boards: Key LED and receiver side-looking at a board edge, Dock LED and receiver facing up | Beam angle and acceptance angle set the margins |
-| Black solder mask around the optics | Same reflections and stray light as the final boards (decided black for #12/#13) |
-| A way to hold them in the jig at the 15.00 mm pitch, with the divider rib between LED and receiver | Same geometry as the cradle; see §2 |
-| Separate LED and receiver cables, run apart | The LED's 20 mA edges must not couple into the receiver wire (checked in §5.4) |
+**One 4-wire cable per side, 10–20 cm.** The pins carry the same letters on every board:
 
-What the modules can't tell (moved to #12/#13/#14): the lowest gap with the optics on their real boards, reflections off the boards, the housing windows and the cradle, and so the final cradle window. §6 says what to repeat there.
+| Pin | Letter | Wire |
+| ---: | :---: | :--- |
+| 1 | `S` | Receiver signal (phototransistor collector, `KEY_IR_ANA` / `DOCK_IR_ANA`) |
+| 2 | `G` | Ground of that side (it also sits between the signal and the LED wires) |
+| 3 | `K` | LED cathode (switched) |
+| 4 | `A` | LED anode (through the 100 Ω on the carrier) |
 
-The Hall interlock (`U13`, `Q4`) stays on the carrier, away from the modules. Tape a magnet on `U13` for the link runs; the interlock itself is tested by hand in §3 step 1.
+**Check the cable against the letters before soldering `J_KIR` / `J_DIR`.** Ready-made PH cables come in two kinds: with the ribs of both plugs on the same side the cable is crossed (1 ↔ 4), with the ribs on opposite sides it is straight. A crossed cable damages nothing (100 Ω and 2 kΩ are in series) but the link is dead. The fix is to solder the carrier plug turned by 180°; there is room on both sides of its pins.
+
+**Clamping (Roshan's idea, 17 Dec):** a printed three-sided frame holds the board instead of screws, the optics face the open side, the cable leaves through an opening in the opposite wall, and a top plate with screws presses it down so the exact thickness doesn't matter. For that each IR board has:
+- 7 mm strips at the left and right with no parts and no solder joints on either face, marked `CLAMP`. The frame and the top plate may only press there.
+- A half-round notch, 3 mm wide and 2.5 mm deep, in one side edge (Key: left, Dock: right), 10 mm from the cable edge, for a locating pin. It also stops the board going in the wrong way round.
+- Four M3 holes at the corners (33 × 19 mm apart) in case screws turn out handier.
+
+The frame is drawn and ready to print: [`mechanical/printed/`](../mechanical/printed/README.md#ir-frame-for-the-cabled-ir-boards).
+
+What the IR boards can't tell (moved to #12/#13/#14): the lowest gap with the optics on their real boards, reflections off those boards, the housing windows and the cradle, and so the final cradle window. §6 says what to repeat there.
+
+The Hall interlock (`U13`, `Q4`) stays on the carrier, away from the IR boards. Tape a magnet on `U13` for the link runs (the spot is marked `MAGNET` on the back of the carrier); the interlock itself is tested by hand in §3 step 1.
+
+### 1b. Which Key LED (open, Roshan wants to compare them)
+
+The locked Key LED `XYC-IR26C-LX4` is called side-looking in our documents, but its datasheet (page 7) shows the lens on **top**: soldered flat it shines out of the face of the board, not out of the edge. The Key IR board takes all three options so they can be measured against each other. The AGENTS.md part lock and the final boards stay as they are until Roshan decides on the results.
+
+| | `XYC-IR26C-LX4` (locked part) | `VSMB2943SLX01` | `IR204C-A-L`, 3 mm through-hole |
+| :--- | :--- | :--- | :--- |
+| LCSC | `C2693592` | `C511094` | `C98863` |
+| Looks | Out of the board face (top lens) | Out of the edge (side view, made to match `VEMT2023SLX01`) | Wherever it is bent; the printed frame holds it at the right angle |
+| Intensity (datasheet, typical) | 10 mW/sr at 20 mA | 20 mW/sr at 100 mA, so about 4 at 20 mA | 7.8 mW/sr at 20 mA |
+| Beam | see datasheet curve | ±25° | ±20° |
+| On the board | `D1_ALT`, same pads as `D1` | `D1` (in the BOM) | `D1_TH` |
+
+- **Polarity.** The pads and holes are marked with `K` (cathode) and `A` (anode), `C` (collector) and `E` (emitter). With the 3 mm parts the **long lead goes into `A` for the LED but into `E` for the receiver** (Everlight datasheets: the flat side of the rim is the LED's cathode and the receiver's collector).
+- The two SMD LEDs share pads, so comparing them means desoldering one, or building two Key IR boards (recommended: five bare boards come in one order anyway).
+- Test the locked LED twice: once flat, the way it would sit in the Key (its beam then goes past the Dock), and once with its board turned by 90° so the lens faces the Dock. The first run shows whether the final Key could work with it at all, the second compares the parts fairly.
+- The 3 mm parts are for the bench only: they are too tall for the final Key.
 
 ---
 
 ## 2. Equipment and fixtures
 
 - Everything in [bringup_plan.md](bringup_plan.md) §1, especially the scope (10× probes, short ground springs on `TP_KIRA`/`TP_KGND_IR` and `TP_DIRA`/`TP_DGND_IR`) and the logic analyzer on `J_LA_K` 6–7 and `J_LA_D` 1–2.
-- **The cabled IR modules** (§1a), two sets of cables if you want to compare 10 and 20 cm.
-- **Alignment jig** (3D-printed, decision I3, [`mechanical/printed/`](../mechanical/printed/README.md)). It was built to hold a snapped Key half over the Dock half's optics, which the carrier can't do below ~9.5 mm. For the modules it needs a **module holder**, to be designed together with the modules: for example the Dock modules on a plate where the Dock half's optics sat (y = 29 mm line, 15.00 mm pitch, under the existing bridge with its rib and lens slot), and the Key modules on a plate that screws into the frame in place of the Key half. Then the jig's existing settings still work:
-  - gap 0 / 1 / 2 / 3 / 5 / 8 mm (spacer shims),
-  - lateral offset ±0.5 / ±1 / ±2 mm and tilt 0 / 5 / 10°,
-  - a slot for lens coupons in the light path, and a matte-black divider rib between TX and RX like the final cradle.
-- **Lens coupons** (decision I2): 21.7 × 12.2 mm (or two 10.1 mm halves with an air gap at the divider rib) to fit the jig's bridge; clear SLA, 1.0 and 1.2 mm, and smoked with 2–3 dye levels (inside-dyed, never carbon black, AGENTS.md §4). Make two of each so the path can have both the Key window and the Dock window.
+- **The two IR boards** (§1a) with their 4-wire cables; two cable lengths if you want to compare 10 and 20 cm.
+- **The printed IR frame** ([README](../mechanical/printed/README.md#ir-frame-for-the-cabled-ir-boards)): the Key board lies flat in a three-sided holder, the Dock board stands upright in front of it, both pressed down by a top plate. It gives:
+  - gap 0 / 1 / 2 / 3 / 5 / 8 mm (Key edge to the Dock's lens tips) with marked gap bars,
+  - sideways offset ±0.5 / ±1 / ±2 mm with strips, and 5° or 10° tilt to either side with a tilt bar (always at a 5 mm gap in the middle, so compare it with the straight 5 mm run). Tilt is around the vertical axis only,
+  - a top plate with slots that hold the 3 mm LED and receiver flat and square,
+  - an upright holder for the LED with its lens on top, from a 5 mm gap up (closer, the two cable plugs touch),
+  - a second Dock plate with a pocket for one or two lens coupons (gap 2 mm and up with one 1.2 mm coupon, 3 mm and up with two), and a divider rib between LED and receiver on both sides.
+  The older alignment jig (decision I3) was built for a snapped Key half and doesn't fit these boards.
+- **Lens coupons** (decision I2): 21.7 × 12.2 mm (or two 10.1 mm halves with an air gap at the divider rib) to fit the existing jig's bridge; clear SLA, 1.0 and 1.2 mm, and smoked with 2–3 dye levels (inside-dyed, never carbon black, AGENTS.md §4). Make two of each so the path can have both the Key window and the Dock window.
 - Light sources: dark box (cardboard box lined black), office ceiling light (LED, note its flicker), incandescent or halogen desk lamp (strong 940 nm), a window with direct sun, a phone flashlight. A lux meter or phone app to note visible light (it doesn't measure 940 nm, so the TP readings are what count).
 - A TV remote (940 nm, 38 kHz bursts) and a phone camera that shows IR: quick checks that a receiver or LED works before the jig is ready.
 - N52 magnet and tape for `U13`.
@@ -77,12 +113,12 @@ The Hall interlock (`U13`, `Q4`) stays on the carrier, away from the modules. Ta
 Each end on its own first:
 
 1. **Hall interlock** (#7 item 1, invariant 5), on the carrier: no magnet ⇒ `IR_PWR` < 10 mV, `HALL_DOCK_N` high. Bring a magnet to `U13` from both faces and both poles; note the trip distance and release distance for each. Then `PB10` low ⇒ `IR_RX_PWR` ≈ `IR_PWR`; `PB10` released (open-drain, Hi-Z) ⇒ `IR_RX_PWR` < 10 mV. Also check nothing trips from a phone, a laptop lid magnet or a magnetic bag clasp at a few cm (note the distances; a false trip only powers IR, but it costs battery).
-2. **Cables:** continuity and pinout of each module cable; no short between a signal and GND; the right module on the right side (Key modules on the Key half, Dock modules on the Dock half: the two halves have separate grounds).
-3. **Emitters:** `ir tx pattern` on each side; the phone camera sees the module's LED blink. Scope the `R_KIR`/`R_DIR` voltage to measure LED current (`V / 100 Ω`), and check `VAULT_3V3` droop during Key TX at 0.90 V AAA input.
-4. **Detectors:** point the TV remote at each receiver module; `TP_KIRA`/`TP_DIRA` show the 38 kHz bursts and the comparator output toggles. Record dark and room-light DC levels on each. If the collector node runs down the cable, compare the waveform at the module end with the carrier end once (pickup, edge speed).
-5. **No snapping.** The carrier stays whole: the modules carry the optics, so decision I1 (snap board A) no longer applies.
+2. **Cables:** with the cable plugged in, check letter to letter from the IR board to the carrier (`S`, `G`, `K`, `A`); no short between `S` and `G`. The Key IR board goes to the Key half and the Dock IR board to the Dock half: the two halves have separate grounds, and nothing may connect them.
+3. **Emitters:** `ir tx pattern` on each side; the phone camera sees the IR board's LED blink. Scope the `R_KIR`/`R_DIR` voltage to measure LED current (`V / 100 Ω`), and check `VAULT_3V3` droop during Key TX at 0.90 V AAA input.
+4. **Detectors:** point the TV remote at each receiver; `TP_KIRA`/`TP_DIRA` show the 38 kHz bursts and the comparator output toggles. Record dark and room-light DC levels on each. The collector node (`S`) runs down the cable, so compare the waveform at the IR board's plug with the carrier end once (pickup, edge speed).
+5. **No snapping.** The v2 carrier is one solid board; decision I1 (snap board A) no longer applies.
 
-**If the modules are late:** the carrier's own optics still allow steps 1, 3 and 4. A link test with them needs the carrier snapped and the Key half held at least ~10 mm above the Dock optics (past the jig's 8.5 mm shim range, so print extra shims or hold it by hand). That gives a rough "the link works" check only; snapping can't be undone, so ask Roshan before doing it.
+Without the IR boards only step 1 can be done: the carrier has no optics of its own.
 
 ---
 
@@ -106,9 +142,9 @@ Baud rates to try: **9600** (the spec), 19200, 38400, 57600, 115200. Higher rate
 
 ---
 
-## 5. Procedure (modules in the jig's module holder)
+## 5. Procedure (IR boards in their frames)
 
-Run each direction: **Key → Dock** (Backup, Check-In request) and **Dock → Key** (Restore, Check-In response). Fill one row of the results table (§7) per combination. The gap is measured from the Key module's optics to the top of the Dock module's optics, as on the boards.
+Run each direction: **Key → Dock** (Backup, Check-In request) and **Dock → Key** (Restore, Check-In response). Fill one row of the results table (§7) per combination. The gap is measured from the Key IR board's optics to the top of the Dock IR board's optics.
 
 ### 5.1 Analog levels at the nominal position (gap 2 mm, aligned, no lens)
 
@@ -144,9 +180,10 @@ For each condition below, run `ir tx prbs 9600 120` and log `ir rx stats`. **Pas
 | Windows in the path | none, 1 clear, 2 clear, 1 smoked (each dye level), 2 smoked |
 | Key supply | AAA at 0.90, 1.20, 1.50 V (via the bench PSU) |
 | Cable length | 10 and 20 cm (if both were made), at the nominal and the worst-case position |
+| Key LED (§1b) | `VSMB2943SLX01`, `XYC-IR26C-LX4`, 3 mm `IR204C-A-L`; Key → Dock only, at the nominal position, then each one's largest gap, offset and tilt |
 | Baud | 9600, then the higher rates at the nominal position and the worst-case position |
 
-Record the **edges of the working region**: the largest gap, offset and tilt that still pass, for each lens. These are module numbers: the cradle design (#14) takes them as a first guess and confirms them on the final boards (§6).
+Record the **edges of the working region**: the largest gap, offset and tilt that still pass, for each lens. These are numbers from the IR boards: the cradle design (#14) takes them as a first guess and confirms them on the final boards (§6).
 
 **Shared ground check:** the Key and Dock halves have separate grounds on the carrier, but the debug probe and the Pico's USB both tie them to the PC. Run one 2-minute PRBS pass Dock → Key with the Key on the AAA and its probe unplugged, and read the totals on the Key's OLED, to make sure the link doesn't rely on the shared ground.
 
@@ -158,7 +195,7 @@ Record the **edges of the working region**: the largest gap, offset and tilt tha
 
 `ir echo 9600` on each side, docked, with and without lenses. Half-duplex is assumed: if the receiver sees its own transmission, the firmware must ignore received bytes while it is sending and for a short guard time after (record how long the echo lasts after the last stop bit). Black solder mask and the divider rib should keep it low; record whether any bytes come back at all.
 
-Then repeat `ir echo` with the receiver module **covered** (an opaque cap or black tape over the phototransistor). Any byte that still comes back is electrical crosstalk between the cables, not light: separate the cables and repeat. Crosstalk is a bench artefact (the final boards have no cables), so it must be gone before the optical echo numbers count.
+Then repeat `ir echo` with the receiver **covered** (an opaque cap or black tape over the phototransistor). Any byte that still comes back is electrical crosstalk, not light. The LED and receiver wires share one cable with the ground wire between them, so this is worth checking: with the LED switching about 20 mA, shorten the cable, or twist `S` with `G` and `K` with `A`, and repeat. Crosstalk is a bench artefact (the final boards have no cables), so it must be gone before the optical echo numbers count.
 
 ### 5.5 Restore round-trip timing
 
@@ -178,7 +215,7 @@ If any pass limit fails at the nominal position, change one part at a time and r
 | On margin too small (weak signal, e.g. 2 smoked windows) | Lower `R_IR` (100 → 68 Ω, check LED rating) or raise `R_LD` / move `VREF` up | More light or more gain |
 | Pulse stretching > 15 %, or chatter | Lower `R_LD`; add ~1 MΩ `OUT`→`IN+` hysteresis | Faster edges; hysteresis stops chatter |
 | Noise on the Dock collector node that follows the Pico's regulator ripple | Drive the Pico's GP23 HIGH (its regulator's power-save pin: forces PWM mode, much lower ripple at light load; firmware change, not in the images yet) | A modular-set artefact: the final Dock (#13) has its own regulator |
-| Noise on a collector node that runs down a cable | Move the comparator (or at least `R_LD`) onto the receiver module; separate the LED and receiver cables | Keeps the high-impedance node short |
+| Noise on a collector node that comes from the cable | Shorter cable; twist `S` with `G`; keep it away from the Pico's USB and the boost coil | The collector node is the only sensitive wire in the cable |
 | Echo bytes | Firmware guard time first; then cradle rib/baffle | Cheaper than a hardware change |
 
 Then repeat on set B with the chosen values to confirm part-to-part spread.
@@ -198,19 +235,19 @@ Layout V0 is frozen (D8) and changes only if calibration shows a need. Decision 
 | The Key's receiver needs time after `PB10` switches it on before it reads correctly | Add a minimum wait before the Dock's first frame (HELLO repeat already covers Restore; Check-In response needs a check). |
 | Large margin at 38400+ | Still keep 9600: invariant 4 names `9600 8N1`, and Roshan said backup speed doesn't matter. Only revisit if Roshan asks. |
 
-Hardware results go to **#12/#13** (final Key/Dock boards): final `R_KLD`, `R_DLD`, `R_KTH1/2`, `R_DTH1/2`, `R_KIR`, `R_DIR` values, whether a hysteresis footprint is needed, the lens dye level that passes, and the module gap/offset/tilt window as the starting point for the cradle (#14). Record them in `docs/ir_calibration_results.md` (create it from the template in §7 when the first measurement is taken) and add one line to the Decisions Log in [agent_handoff.md](agent_handoff.md). That closes gap 6 of the 2026-12-09 IR handoff entry.
+Hardware results go to **#12/#13** (final Key/Dock boards): final `R_KLD`, `R_DLD`, `R_KTH1/2`, `R_DTH1/2`, `R_KIR`, `R_DIR` values, whether a hysteresis footprint is needed, **which Key LED** (§1b; a change means updating the AGENTS.md part lock, `docs/bom.csv` and #12), the lens dye level that passes, and the gap/offset/tilt window as the starting point for the cradle (#14). Record them in `docs/ir_calibration_results.md` (create it from the template in §7 when the first measurement is taken) and add one line to the Decisions Log in [agent_handoff.md](agent_handoff.md). That closes gap 6 of the 2026-12-09 IR handoff entry.
 
-**Still to do on the final boards** (the modules can't): with the optics on the real Key and Dock boards, repeat §5.2 gap/offset/tilt with 2 smoked windows, §5.3 and §5.4, and pick the cradle gap (I4) from that window, before the cradle (#14) is frozen.
+**Still to do on the final boards** (the IR boards can't): with the optics on the real Key and Dock boards, repeat §5.2 gap/offset/tilt with 2 smoked windows, §5.3 and §5.4, and pick the cradle gap (I4) from that window, before the cradle (#14) is frozen.
 
 ---
 
 ## 7. Results template (copy into `docs/ir_calibration_results.md`)
 
-Set, setup (modules + cable length, or "final boards"), direction and part values (`R_LD`, `R_TH1/R_TH2`, `R_IR`) on every row.
+Set, setup (IR boards + cable length, or "final boards"), Key LED, direction and part values (`R_LD`, `R_TH1/R_TH2`, `R_IR`) on every row.
 
 | Set | Setup | Dir | Gap mm | Offset mm | Tilt ° | Windows | Ambient | AAA V | Baud | `V_dark` | `V_amb` | `V_on` | `t_f` / `t_r` µs | PW dist % | Frames ok / bad | Bit err | Pass |
 | :--- | :--- | :--- | ---: | ---: | ---: | :--- | :--- | ---: | ---: | ---: | ---: | ---: | :--- | ---: | :--- | ---: | :--- |
-| A | modules, 20 cm | K→D | 2 | 0 | 0 | none | dark | 1.20 | 9600 | | | | | | | | |
+| A | IR boards, 20 cm, `VSMB2943SLX01` | K→D | 2 | 0 | 0 | none | dark | 1.20 | 9600 | | | | | | | | |
 
 Summary table: Hall trip/release distances, LED current each side, idle junk bytes/min per ambient, echo yes/no + duration, cable crosstalk yes/no, Restore RTT min/median/max, full image times, chosen resistor values.
 
@@ -220,13 +257,17 @@ Summary table: Hall trip/release distances, LED current each side, idle junk byt
 
 **Decided by Roshan, 2026-12-12:** I1, I4 and I5 as recommended. I2: yes, clear and smoked SLA coupons from JLC3DP with the PCB order (STLs in [`mechanical/printed/stl/lens_coupons_sla/`](../mechanical/printed/stl/lens_coupons_sla/)). I3: yes, printed locally in black PETG; design, STLs and how to set gap/offset/tilt in [`mechanical/printed/README.md`](../mechanical/printed/README.md).
 
-**Changed 2026-12-15** (only the modular set is ordered): I1 no longer applies, since the carrier isn't snapped for the IR tests. The jig (I3) needs a module holder. The link is calibrated on cabled IR modules (M1), and the cradle gap (I4) is confirmed on the final boards.
+**Changed 2026-12-15** (only the modular set is ordered): I1 no longer applies, since the carrier isn't snapped for the IR tests. The link is calibrated on cabled IR boards (M1), and the cradle gap (I4) is confirmed on the final boards.
+
+**Decided by Roshan, 2026-12-17:** LED and receiver on the same board, one board per side (M1). Test the old and the new Key LED, and 3 mm through-hole parts, against each other (M2). Hold the boards in a printed three-sided frame with a top plate instead of screws (M3).
 
 | # | Question | Recommendation |
 | :--- | :--- | :--- |
-| I1 | ~~Snap board A for IR tests and keep board B whole until A passes?~~ | Superseded 2026-12-15: the modules carry the optics; the carrier stays whole. |
+| I1 | ~~Snap board A for IR tests and keep board B whole until A passes?~~ | Superseded 2026-12-15: the IR boards carry the optics; the carrier is one solid board. |
 | I2 | Order SLA lens coupons (clear + 2–3 smoke dye levels, 1.0/1.2 mm) from JLC3DP with the PCB order, so they arrive together? | Yes; small cost, and #7 can't finish without them. |
-| I3 | Print the alignment jig (adjustable gap, offset, tilt, lens slot, magnet pockets)? Locally or JLC3DP? | Done (printed locally). Add a module holder once the modules are drawn. |
-| I4 | Nominal Key-to-Dock gap in the final cradle: not specified anywhere yet. | Test 0–8 mm on the modules, then pick the cradle gap (#14) from the middle of the passing window measured on the final boards. |
+| I3 | Print the alignment jig (adjustable gap, offset, tilt, lens slot, magnet pockets)? Locally or JLC3DP? | Done (printed locally), but built for a snapped board. The IR boards get their own frames (M3). |
+| I4 | Nominal Key-to-Dock gap in the final cradle: not specified anywhere yet. | Test 0–8 mm on the IR boards, then pick the cradle gap (#14) from the middle of the passing window measured on the final boards. |
 | I5 | Bit rate stays at 9600 even if the link has margin for more? | Yes (invariant 4 and your "speed doesn't matter"); higher rates are measured only as margin. |
-| M1 | Cabled IR modules (§1a): LED and receiver modules on 10–20 cm cables, driver on the carrier. | Planned 2026-12-15; to be designed in JLC EDA on the UwU PC, together with how they attach to the carrier and the jig's module holder. |
+| M1 | IR parts on cables instead of on the carrier? | Done: `ir_key_module` and `ir_dock_module` (§1a), one 4-wire cable each, driver and comparator on the carrier. |
+| M2 | Which Key LED goes on the final Key? | **Open**, decided on the §5.2 results (§1b). Until then the part lock in AGENTS.md stands. |
+| M3 | Printed frame for the IR boards (three-sided, cable opening at the back, top plate). | Drawn 2026-12-17, not printed yet ([README](../mechanical/printed/README.md#ir-frame-for-the-cabled-ir-boards)). |

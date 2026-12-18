@@ -218,8 +218,8 @@
   },
   {
    "des": "R_FB1",
-   "lcsc": "C25803",
-   "value": "100k",
+   "lcsc": "C23178",
+   "value": "470k",
    "dnp": false,
    "half": "key",
    "nets": {
@@ -229,8 +229,8 @@
   },
   {
    "des": "R_FB2",
-   "lcsc": "C25803",
-   "value": "100k",
+   "lcsc": "C22984",
+   "value": "30k",
    "dnp": false,
    "half": "key",
    "nets": {
@@ -240,8 +240,8 @@
   },
   {
    "des": "R_FB3",
-   "lcsc": "C25803",
-   "value": "100k",
+   "lcsc": "C21189",
+   "value": "0R",
    "dnp": false,
    "half": "key",
    "nets": {
@@ -251,8 +251,8 @@
   },
   {
    "des": "R_FB4",
-   "lcsc": "C25804",
-   "value": "10k",
+   "lcsc": "C21189",
+   "value": "0R",
    "dnp": false,
    "half": "key",
    "nets": {
@@ -262,8 +262,8 @@
   },
   {
    "des": "R_FB5",
-   "lcsc": "C25803",
-   "value": "100k",
+   "lcsc": "C22961",
+   "value": "220k",
    "dnp": false,
    "half": "key",
    "nets": {
@@ -394,7 +394,7 @@
    "nets": {
     "1": "BOOST_3V3",
     "2": "GND",
-    "3": "GND",
+    "3": "VAULT_3V3_PRE",
     "6": "VAULT_3V3_PRE"
    }
   },
@@ -407,7 +407,7 @@
    "nets": {
     "1": "USB_LDO_3V3",
     "2": "GND",
-    "3": "GND",
+    "3": "VAULT_3V3_PRE",
     "6": "VAULT_3V3_PRE"
    }
   },
@@ -537,27 +537,16 @@
    }
   },
   {
-   "des": "D1",
-   "lcsc": "C2693592",
-   "value": "XYC-IR26C-LX4",
-   "dnp": false,
-   "half": "key",
-   "nets": {
-    "1": "KEY_IR_LED_A",
-    "2": "KEY_IR_LED_K"
-   }
-  },
-  {
    "des": "J_KOLED",
-   "lcsc": "C2691448",
+   "lcsc": "C5116530",
    "value": "KEY_OLED_I2C",
    "dnp": true,
    "half": "key",
    "nets": {
     "1": "GND",
     "2": "KOLED_VCC",
-    "3": "K_I2C_SCL",
-    "4": "K_I2C_SDA"
+    "3": "KOLED_SCL",
+    "4": "KOLED_SDA"
    }
   },
   {
@@ -586,17 +575,6 @@
    "nets": {
     "1": "VAULT_LED_A",
     "2": "VAULT_LED_N"
-   }
-  },
-  {
-   "des": "Q1",
-   "lcsc": "C2843576",
-   "value": "VEMT2023SLX01",
-   "dnp": false,
-   "half": "key",
-   "nets": {
-    "1": "KEY_IR_ANA",
-    "2": "GND"
    }
   },
   {
@@ -1185,29 +1163,20 @@
    }
   },
   {
-   "des": "D101",
-   "lcsc": "C3202699",
-   "value": "VSMY2940GX01",
-   "dnp": false,
-   "half": "dock",
-   "nets": {
-    "1": "DOCK_IR_LED_A",
-    "2": "DOCK_IR_LED_K"
-   }
-  },
-  {
    "des": "J102",
    "lcsc": "C428492",
    "value": "Molex_503398",
    "dnp": false,
    "half": "dock",
    "nets": {
+    "1": "SD_DAT2",
     "2": "SD_CS",
     "3": "SD_MOSI",
     "4": "DOCK_3V3",
     "5": "SD_SCK",
     "6": "DOCK_GND",
     "7": "SD_MISO",
+    "8": "SD_DAT1",
     "9": "DOCK_GND",
     "10": "SD_CD_N",
     "11": "DOCK_GND"
@@ -1215,7 +1184,7 @@
   },
   {
    "des": "J_DOLED",
-   "lcsc": "C2691448",
+   "lcsc": "C5116530",
    "value": "DOCK_OLED_I2C",
    "dnp": true,
    "half": "dock",
@@ -1252,17 +1221,6 @@
    "nets": {
     "1": "DOCK_LED_A",
     "2": "DOCK_LED_N"
-   }
-  },
-  {
-   "des": "Q101",
-   "lcsc": "C129153",
-   "value": "VEMT2020X01",
-   "dnp": false,
-   "half": "dock",
-   "nets": {
-    "1": "DOCK_IR_ANA",
-    "2": "DOCK_GND"
    }
   },
   {
@@ -1476,7 +1434,7 @@
   },
   {
    "des": "J_U1L",
-   "lcsc": "C3012222",
+   "lcsc": "C22373906",
    "value": "U1 module 1-20",
    "dnp": true,
    "half": "key",
@@ -1495,17 +1453,19 @@
     "16": "COMMS_EN",
     "17": "USB_EN",
     "18": "IR_RX_EN_N",
-    "20": "GND"
+    "19": "GND"
    }
   },
   {
    "des": "J_U1R",
-   "lcsc": "C3012222",
+   "lcsc": "C22373906",
    "value": "U1 module 21-40",
    "dnp": true,
    "half": "key",
    "nets": {
     "1": "VAULT_LED_N",
+    "2": "OLED_SCL2",
+    "3": "OLED_SDA2",
     "6": "VAULT_TX",
     "10": "V_SWDIO",
     "11": "V_SWCLK",
@@ -1516,20 +1476,20 @@
   },
   {
    "des": "J_U2L",
-   "lcsc": "C3012222",
+   "lcsc": "C22373906",
    "value": "U2 module 1-20",
    "dnp": true,
    "half": "key",
    "nets": {
     "15": "COMMS_RX",
     "18": "COMMS_VBUS",
-    "19": "COMMS_USB_DM",
-    "20": "GND"
+    "19": "GND",
+    "20": "COMMS_USB_DM"
    }
   },
   {
    "des": "J_U2R",
-   "lcsc": "C3012222",
+   "lcsc": "C22373906",
    "value": "U2 module 21-40",
    "dnp": true,
    "half": "key",
@@ -1545,7 +1505,7 @@
   },
   {
    "des": "J_PICOL",
-   "lcsc": "C3012222",
+   "lcsc": "C22373906",
    "value": "Pico 1-20",
    "dnp": true,
    "half": "dock",
@@ -1568,7 +1528,7 @@
   },
   {
    "des": "J_PICOR",
-   "lcsc": "C3012222",
+   "lcsc": "C22373906",
    "value": "Pico 21-40",
    "dnp": true,
    "half": "dock",
@@ -1663,6 +1623,190 @@
    "nets": {
     "1": "DOCK_3V3",
     "2": "DOCK_GND"
+   }
+  },
+  {
+   "des": "J_KIR",
+   "lcsc": "C131334",
+   "value": "IR board cable",
+   "dnp": true,
+   "half": "key",
+   "nets": {
+    "1": "KEY_IR_ANA",
+    "2": "GND",
+    "3": "KEY_IR_LED_K",
+    "4": "KEY_IR_LED_A"
+   }
+  },
+  {
+   "des": "J_DIR",
+   "lcsc": "C131334",
+   "value": "IR board cable",
+   "dnp": true,
+   "half": "dock",
+   "nets": {
+    "1": "DOCK_IR_ANA",
+    "2": "DOCK_GND",
+    "3": "DOCK_IR_LED_K",
+    "4": "DOCK_IR_LED_A"
+   }
+  },
+  {
+   "des": "R_OVP1D",
+   "lcsc": "C23231",
+   "value": "68k",
+   "dnp": false,
+   "half": "key",
+   "nets": {
+    "1": "USB_VBUS_RAW",
+    "2": "OVP_SEL"
+   }
+  },
+  {
+   "des": "JP_OVP",
+   "lcsc": "C492401",
+   "value": "OVP 5.5V JMP",
+   "dnp": true,
+   "half": "key",
+   "nets": {
+    "1": "OVP_SEL",
+    "2": "KEY_OVP_MID"
+   }
+  },
+  {
+   "des": "JP_OI2C",
+   "lcsc": "C492420",
+   "value": "OLED bus I2C1/I2C2",
+   "dnp": true,
+   "half": "key",
+   "nets": {
+    "1": "K_I2C_SCL",
+    "2": "K_I2C_SDA",
+    "3": "KOLED_SCL",
+    "4": "KOLED_SDA",
+    "5": "OLED_SCL2",
+    "6": "OLED_SDA2"
+   }
+  },
+  {
+   "des": "R_OI2C1",
+   "lcsc": "C23162",
+   "value": "4.7k",
+   "dnp": false,
+   "half": "key",
+   "nets": {
+    "1": "OLED_SCL2",
+    "2": "KOLED_VCC"
+   }
+  },
+  {
+   "des": "R_OI2C2",
+   "lcsc": "C23162",
+   "value": "4.7k",
+   "dnp": false,
+   "half": "key",
+   "nets": {
+    "1": "OLED_SDA2",
+    "2": "KOLED_VCC"
+   }
+  },
+  {
+   "des": "C_U13",
+   "lcsc": "C14663",
+   "value": "100nF",
+   "dnp": false,
+   "half": "key",
+   "nets": {
+    "1": "VAULT_3V3",
+    "2": "GND"
+   }
+  },
+  {
+   "des": "R_KIRPD",
+   "lcsc": "C25803",
+   "value": "100k",
+   "dnp": false,
+   "half": "key",
+   "nets": {
+    "1": "KEY_IR_TX_G",
+    "2": "GND"
+   }
+  },
+  {
+   "des": "R_KHYS",
+   "lcsc": "C22935",
+   "value": "1M",
+   "dnp": true,
+   "half": "key",
+   "nets": {
+    "1": "KEY_IR_RX_CMP",
+    "2": "KEY_IR_ANA"
+   }
+  },
+  {
+   "des": "C_U8IN",
+   "lcsc": "C15849",
+   "value": "1uF",
+   "dnp": false,
+   "half": "key",
+   "nets": {
+    "1": "USB_5V",
+    "2": "GND"
+   }
+  },
+  {
+   "des": "C_U7IN",
+   "lcsc": "C15849",
+   "value": "1uF",
+   "dnp": false,
+   "half": "key",
+   "nets": {
+    "1": "VAULT_3V3",
+    "2": "GND"
+   }
+  },
+  {
+   "des": "R_SDD1",
+   "lcsc": "C25819",
+   "value": "47k",
+   "dnp": false,
+   "half": "dock",
+   "nets": {
+    "1": "SD_DAT1",
+    "2": "SD_PU"
+   }
+  },
+  {
+   "des": "R_SDD2",
+   "lcsc": "C25819",
+   "value": "47k",
+   "dnp": false,
+   "half": "dock",
+   "nets": {
+    "1": "SD_DAT2",
+    "2": "SD_PU"
+   }
+  },
+  {
+   "des": "JP_SDPU",
+   "lcsc": "C492401",
+   "value": "SD pull-up JMP",
+   "dnp": true,
+   "half": "dock",
+   "nets": {
+    "1": "DOCK_3V3",
+    "2": "SD_PU"
+   }
+  },
+  {
+   "des": "R_DHYS",
+   "lcsc": "C22935",
+   "value": "1M",
+   "dnp": true,
+   "half": "dock",
+   "nets": {
+    "1": "DOCK_IR_RX_CMP",
+    "2": "DOCK_IR_ANA"
    }
   }
  ]

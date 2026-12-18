@@ -2,10 +2,13 @@
 
 Use this guide directly when wiring the **`100 × 100 mm` Snap-Apart Dev Board** (or final miniature Key & Dock) in **EasyEDA Pro** or **KiCad**. Always connect by **symbol pin name** on the official LCSC `Cxxxxx` symbol (EasyEDA Pro imports factory-verified pin numbers automatically when you search each `Cxxxxx` code).
 
+> [!WARNING]
+> **Corrected 2026-12-18 after a datasheet review (Roshan approved):** the `TPS61099` feedback reference is `1.0 V`, not `0.8 V`, and `LM66100` `CE` goes to the chip's own `VOUT`, not to `GND`. The rows for `U3`, `U5` and `U6` below carry the corrected values. The modular carrier (`hardware/dev_board_mod/`) has them since 2026-12-18. **The Rev A KiCad files in `hardware/dev_board/` still carry the old values** (`4.1 V` boost, no reverse blocking) and must not be ordered without the same fixes. Where this file and a manufacturer's datasheet disagree, the datasheet wins.
+
 > [!IMPORTANT]
 > **7 Critical "Don't Miss" Schematic Traps:**
 > 1. **`TPS22919` (`U7`, `U8`):** You **must** tie **`QOD` (Pin 5) directly to `VOUT` (Pin 6)** — leaving `QOD` floating disables the `24 Ω` active discharge and breaks the `0.00 V` idle invariant!
-> 2. **`LM66100` (`U5`, `U6`):** Tie **`CE` (Pin 3) to `GND`** on both chips so they act as automatic highest-voltage ideal diodes with instant reverse-current blocking.
+> 2. **`LM66100` (`U5`, `U6`):** Tie **`CE` (Pin 3) to the chip's own `VOUT` (Pin 6, `VAULT_3V3_PRE`)** on both chips so each one blocks reverse current. Never tie `CE` to `GND`: per TI that is the always-on setup with no reverse blocking.
 > 3. **`MDBT50Q-1MV2` (`U2`):** Tie **both `VDD` (Pin 28) AND `VDDH` (Pin 30)** together to `COMMS_3V3` (Normal 3.3 V mode). Leave `nRF52840` UART TX unconnected.
 > 4. **`STM32L431CCT6` (`U1`):** Pull **`BOOT0` to `GND` via `10 kΩ`**; connect **`VDDA` and `VBAT` to `VAULT_3V3`** (`+ 100 nF` & `1 µF` decoupling). Keep `VBACKUP_RTC` (`C_VB1..4`) **exclusively** for `U11 RV-3028-C7` (`45 nA`) so your AAA-swap grace window stays `~65+ min` instead of draining through STM32 `VBAT`.
 > 5. **`RP2040` (`U101`):** Connect **`VREG_VOUT` (1.1 V) → all `DVDD` pins + `1 µF` + `2× 100 nF`**; connect `USB_DM`/`USB_DP` through **`27 Ω` series resistors (`R104A/B`)**; connect `BOOTSEL` button via **`1 kΩ` to `QSPI_SS` (`U102` `W25Q32JVSSIQ` `C82344` CS#)** so holding it during power-up enters USB UF2 flashing mode.
@@ -28,21 +31,21 @@ Use this guide directly when wiring the **`100 × 100 mm` Snap-Apart Dev Board**
 | | `EN` (4) | `AAA_VIN` | Always enabled (auto `400 nA` PFM sleep!) |
 | | `GND` (1) + `EP` (7) | `GND` | Solid ground pour + thermal vias |
 | | `VOUT` (2) | `BOOST_3V3` | + `C_BOUT` (`10 µF` to `GND`) |
-| | `FB` (3) | `BOOST_FB` | Top branch: `R_FB1+R_FB2+R_FB3+R_FB4` (`3×100k + 10k = 310 kΩ`) from `BOOST_3V3` → `BOOST_FB`; Bottom branch: `R_FB5` (`100 kΩ`) from `BOOST_FB` → `GND` ⇒ **`VOUT = 0.8 × (1 + 310/100) = 3.28 V`** |
+| | `FB` (3) | `BOOST_FB` | Top branch: `R_FB1+R_FB2` (`470k + 30k = 500 kΩ`; `R_FB3` and `R_FB4` are `0 Ω`) from `BOOST_3V3` → `BOOST_FB`; Bottom branch: `R_FB5` (`220 kΩ`) from `BOOST_FB` → `GND` ⇒ **`VOUT = 1.0 × (1 + 500/220) = 3.27 V`** (TI's `FB` reference is `1.0 V`; the earlier `310 kΩ / 100 kΩ` gave `4.10 V`) |
 | **`J1` USB-C** (`C165948`) | `VBUS` (all) | `USB_VBUS_RAW` | Goes straight to `U15 ETA7014` `IN` (+ `100 nF 50 V` `C_OVP1` to `GND`) |
 | | `GND` / `SHIELD` | `GND` | Tie shield to `GND` |
 | | `CC1`, `CC2` | `R_CC1` (`5.1 kΩ` → `GND`), `R_CC2` (`5.1 kΩ` → `GND`) | Mandatory for USB-C hosts to supply 5 V |
 | | `D+` (A6+B6), `D-` (A7+B7) | `USB_CONN_DP`, `USB_CONN_DM` | Through **`D2` `SRV05-4-P-T7`** (`C85364`, Preferred `±15 kV` ESD) → `90 Ω` diff pair straight to `U10` (`TS3USB221`) |
 | **`U15` `ETA7014S2G`** (`C7465500`, `SOT-23-6`) | `IN` (5) + `VCC` (6) + `EN` (2) | `USB_VBUS_RAW` (`+ C_OVP1 100 nF 50 V`) | **`36 V` Active OVP Cutoff** (`< 0.1 µs` trip; survives `9–28 V` rogue chargers & hot-plug spikes!) |
 | | `GND` (4) | `GND` | — |
-| | `FB` (1) | `R_OVP1A/B` (`5.1 kΩ + 2 kΩ`) from `USB_VBUS_RAW` → `FB`; `R_OVP1C` (`2 kΩ`) from `FB` → `GND` | **`V_OVP = 1.26 × (1 + 7.1/2.0) = 5.73 V`** (safely below `TPS22919` `6.0 V` & `nRF52840` `5.8 V`) |
+| | `FB` (1) | `R_OVP1A/B` (`5.1 kΩ + 2 kΩ`) from `USB_VBUS_RAW` → `FB`; `R_OVP1C` (`2 kΩ`) from `FB` → `GND` | **`V_OVP = 1.26 × (1 + 7.1/2.0) = 5.73 V`** nominal (below `TPS22919` `6.0 V` abs max; the `1.21–1.31 V` reference tolerance spans `5.51–5.96 V`, so the corner can pass the `nRF52840` `5.8 V` limit: the modular carrier's `JP_OVP` puts `R_OVP1D` (`68 kΩ`) across `R_OVP1A` for a `5.51 V` setting) |
 | | `OUT` (3) | **`USB_5V`** (protected `≤ 5.73 V`) | Feeds `U4` LDO, `U8` VBUS gate, `VBUS_SENSE` divider, & `D2` (`SRV05-4`) Pin 5 (`VDD`) ONLY |
 | **`D2` `SRV05-4-P-T7`** (`C85364`, `SOT-23-6`) | `I/O1` (1), `I/O2` (3), `GND` (2), `VDD` (5) | `USB_CONN_DP`, `USB_CONN_DM`, `GND`, **`USB_5V`** (post-OVP!) | `±15 kV` USB ESD array (`$0` Preferred; `I/O3/4` pins 4,6 unused or parallel) |
 | **`U4` `XC6206P332MR-G`** (`C5446`) | `VIN`, `GND`, `VOUT` | `USB_5V`, `GND`, `USB_LDO_3V3` | + `1 µF` input cap & `C_LDO1` (`1 µF`) output cap |
-| **`U5` `LM66100DCKR`** (`C2869734`) | `VIN` (1), `GND` (2), `CE` (3) | `BOOST_3V3`, `GND`, `GND` | AAA boost ideal diode; `NC` (4) & `ST` (5) float |
+| **`U5` `LM66100DCKR`** (`C2869734`) | `VIN` (1), `GND` (2), `CE` (3) | `BOOST_3V3`, `GND`, **`VAULT_3V3_PRE`** | AAA boost ideal diode; `CE` on its own `VOUT` = reverse-current blocking; `NC` (4) & `ST` (5) float |
 | | `VOUT` (6) | `VAULT_3V3_PRE` | Tied to `U6 VOUT` |
-| **`U6` `LM66100DCKR`** (`C2869734`) | `VIN` (1), `GND` (2), `CE` (3) | `USB_LDO_3V3`, `GND`, `GND` | USB fallback ideal diode; `NC` (4) & `ST` (5) float |
-| | `VOUT` (6) | `VAULT_3V3_PRE` | Automatic highest-voltage OR with `U5` |
+| **`U6` `LM66100DCKR`** (`C2869734`) | `VIN` (1), `GND` (2), `CE` (3) | `USB_LDO_3V3`, `GND`, **`VAULT_3V3_PRE`** | USB fallback ideal diode; `CE` on its own `VOUT` = reverse-current blocking; `NC` (4) & `ST` (5) float |
+| | `VOUT` (6) | `VAULT_3V3_PRE` | Tied to `U5 VOUT`; the source that was there first keeps the load unless the other is `≥ 0.25 V` higher |
 | **`JP_VAULT` + `R_JMP_V`** (`0 Ω`) | `1`, `2` | `VAULT_3V3_PRE` → **`VAULT_3V3`** | Parallel `0 Ω` + `1×2` header; remove `R_JMP_V` to measure `µA` sleep |
 | **`C_H1..C_H4`** (`4× 22 µF`, `C45783`) | `1`, `2` | `VAULT_3V3`, `GND` | `88 µF` flash-write ride-through hold-up bank + `TP_V33` / `TP_KGND` |
 

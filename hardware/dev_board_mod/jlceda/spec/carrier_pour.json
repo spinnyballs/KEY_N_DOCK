@@ -1,0 +1,10 @@
+{"board":"carrier_100x100","pours":[
+ {"name": "GND_L1_KEY", "net": "GND", "layer": 1, "rect": [0, 47.7, 100, 100]},
+ {"name": "GND_L2_KEY", "net": "GND", "layer": 2, "rect": [0, 47.7, 100, 100]},
+ {"name": "GND_IN1_KEY", "net": "GND", "layer": 15, "rect": [0, 47.7, 100, 100]},
+ {"name": "GND_L16_KEY", "net": "GND", "layer": 16, "rect": [0, 47.7, 100, 100]},
+ {"name": "GND_L1_DOCK", "net": "DOCK_GND", "layer": 1, "rect": [0, 0, 100, 44.3]},
+ {"name": "GND_L2_DOCK", "net": "DOCK_GND", "layer": 2, "rect": [0, 0, 100, 44.3]},
+ {"name": "GND_IN1_DOCK", "net": "DOCK_GND", "layer": 15, "rect": [0, 0, 100, 44.3]},
+ {"name": "GND_L16_DOCK", "net": "DOCK_GND", "layer": 16, "rect": [0, 0, 100, 44.3]}
+]}

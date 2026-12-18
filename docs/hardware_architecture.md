@@ -9,7 +9,7 @@ This document locks down the exact physical components, electrical invariants, p
 | Trap / Upgrade | Resolution (Locked — Rev 0.3) | Why |
 | :--- | :--- | :--- |
 | **STM32 stock, TRNG & `VBAT`** | **`STM32L431CCT6`** (`C486681`, `LQFP-48`, `7.0 × 7.0 × 1.4 mm`, 4.5k in stock; alt `UFQFPN-48` `C915967`) | `STM32U083CCU6` was Global Sourcing (qty 1). `STM32L431CCT6` is plentiful in JLCPCB Shenzhen stock (`$2.44`), delivers Cortex-M4 80 MHz, 256 KB Flash (`2 KB` pages), 64 KB SRAM, NIST HW TRNG, `USART TXINV/RXINV`, BOR, and **physically has NO USB peripheral** (reinforcing Invariant #1). Tie `U1 VBAT` to `VAULT_3V3` so `U11 RV-3028-C7` owns `VBACKUP_RTC` exclusively. Constant-time ChaCha20-Poly1305 / AES-256-GCM on 128 B runs in `< 0.1 ms` at 80 MHz. |
-| **AAA Boost availability** | **`TPS61099DRVR`** (`C2842395`, `WSON-6`, `2.0 × 2.0 × 0.8 mm`) + **`XC6206P332MR-G`** (`C5446`, **Basic `$0`**) | `TPS610986DSER` is not in JLCPCB stock. `TPS61099DRVR` gives `400 nA` Iq, `0.7–5.5 V` VIN, `0.8 A` peak switch (2.3× stronger than `TPS610986`), and automatic PFM/PWM transition (removing the `MODE` GPIO completely). Configured to `3.28 V` using only Basic `0402` resistors (`3× 100 kΩ + 10 kΩ` / `100 kΩ`). |
+| **AAA Boost availability** | **`TPS61099DRVR`** (`C2842395`, `WSON-6`, `2.0 × 2.0 × 0.8 mm`) + **`XC6206P332MR-G`** (`C5446`, **Basic `$0`**) | `TPS610986DSER` is not in JLCPCB stock. `TPS61099DRVR` gives `400 nA` Iq, `0.7–5.5 V` VIN, `0.8 A` peak switch (2.3× stronger than `TPS610986`), and automatic PFM/PWM transition (removing the `MODE` GPIO completely). Configured to `3.27 V` with `500 kΩ` (`470 kΩ + 30 kΩ`) over `220 kΩ`; the `FB` reference is `1.0 V` (corrected 2026-12-18: the earlier `310 kΩ / 100 kΩ` assumed `0.8 V` and gives `4.1 V`). |
 | **940 nm IR viewing axis & stock** | **Key (Side-Looking):** `XYC-IR26C-LX4` (`C2693592`, 3.2k) + `VEMT2023SLX01` (`C2843576`, 170)<br>**Dock (Top-View):** `VSMY2940GX01` (`C3202699`, 1.1k) + `VEMT2020X01` (`C129153`, 2.6k) | Vertical Key PCB requires side-looking optics facing down (`-Y`) into the horizontal Dock's top-view baffles. All 4 optical parts are verified in JLCPCB Shenzhen stock. |
 | **`nRF52840` USB `VBUS` vs. 0.0 V idle** | Dedicated **`TPS22919DCKR`** (`C2149796`, 51k) load switch gating USB `5 V VBUS` → `MDBT50Q VBUS` | `nRF52840` native USB PHY requires `4.35–5.5 V` on `VBUS` to enumerate and `GND` when unused. `TPS22919` (`2 nA` off, `24 Ω` Quick Output Discharge) pulls `COMMS_VBUS` and `COMMS_3V3` actively to `0.00 V` whenever idle. |
 | **True 100% Single-Sided Soldering (`B.Cu` Only)** | **All soldered Key components — including `MDBT50Q-1MV2` (`U2`, DNP/hand-reflow) — sit on `B.Cu`.** `F.Cu` has **0 SMT parts**: only the bare `0.96"` OLED glass (`DISP1`) + flat ENIG `OLED_FPC` landing pads. | Eliminates double-sided PCBA surcharges (`$30–60+`) AND leaves `F.Cu` 100% flat so the entire board can sit flush on a hot plate for single-pass reflow OR safe post-PCBA hand-reflow of `MDBT50Q-1MV2` using **low-temperature `138 °C` `Sn42/Bi58` solder paste** (peak `~165–172 °C`, a **45 °C safety margin** below JLCPCB's `217 °C` SAC305 solder — zero bottom SMT parts shift or detach). Net Z-thickness change = **`0.00 mm`** (still `19.70 mm`). |
@@ -25,7 +25,7 @@ The following protections and schematic traps were locked during the Dec 3 Rev A
 | :--- | :--- | :--- |
 | **USB-C `36 V` OVP + ESD (Key `J1` & Dock `J101`)** | **`ETA7014S2G`** (`U15`, `U106`, `C7465500`, `SOT-23-6`) placed **first** on raw `VBUS` (`+ 100 nF 50 V` `C_OVP1`/`C_OVP2`), set via `5.1 kΩ + 2 kΩ` / `2 kΩ` (`R_OVP1A..C`, `R_OVP2A..C`) to **`5.73 V`** trip (`< 0.1 µs`). Wire **`SRV05-4-P-T7`** (`D2`, `D102`, `C85364`, `$0` Preferred, `±15 kV` ESD) Pin 5 (`VDD`) **only** to the protected post-OVP rail (`USB_5V` / `DOCK_5V`). | Survives rogue `9–28 V` GaN/QC chargers and hot-plug voltage ringing safely below `TPS22919` (`6.0 V`) and `nRF52840` (`5.8 V`) abs max; keeping `SRV05-4` post-OVP prevents a `12 V` charger from burning out the `5 V` ESD clamp. |
 | **Exclusive `VBACKUP_RTC` Isolation** | Tie `STM32L431CCT6` (`U1`) **`VBAT` directly to `VAULT_3V3`** — never to `VBACKUP_RTC`. Reserve `C_VB1..4` (`4× 22 µF`, `C45783`) exclusively for `U11 RV-3028-C7` `VBACKUP`. | Preserves `U11`'s `45 nA` draw for **`~65+ min`** of AAA-swap grace instead of draining the hold-up bank through STM32 `VBAT`. |
-| **Load Switch & Ideal-Diode Pin Strapping** | On **`TPS22919DCKR`** (`U7`, `U8`, `C2149796`), tie **`QOD` (Pin 5) directly to `VOUT` (Pin 6)**. On **`LM66100DCKR`** (`U5`, `U6`, `C2869734`), tie **`CE` (Pin 3) to `GND`**. | Floating `QOD` disables `24 Ω` active discharge and breaks the `0.00 V` Comms idle invariant; `CE = GND` enables automatic highest-voltage ideal-diode OR-ing with reverse blocking. |
+| **Load Switch & Ideal-Diode Pin Strapping** | On **`TPS22919DCKR`** (`U7`, `U8`, `C2149796`), tie **`QOD` (Pin 5) directly to `VOUT` (Pin 6)**. On **`LM66100DCKR`** (`U5`, `U6`, `C2869734`), tie **`CE` (Pin 3) to the chip's own `VOUT` (Pin 6)**. | Floating `QOD` disables `24 Ω` active discharge and breaks the `0.00 V` Comms idle invariant; `CE` on `VOUT` gives reverse-current blocking, while `CE = GND` is TI's always-on setup with no reverse blocking (corrected 2026-12-18). |
 | **`TLV3201` Non-Inverted IR Polarity** | On both `U14` (Key) and `U105` (Dock) `TLV3201AIDCKR` (`C130037`): wire **`IN+` (Pin 3) = phototransistor collector (`KEY_IR_ANA`/`DOCK_IR_ANA`)** and **`IN-` (Pin 4) = `VREF` (`1.65 V`, `10 kΩ / 10 kΩ`)**. | IR-OFF idle keeps collector HIGH (`> VREF`) ⇒ comparator outputs **HIGH** (standard non-inverted UART idle); IR-ON pulls collector LOW ⇒ **LOW** (standard UART start bit). |
 | **Anti-Back-Powering GPIOs (`PB10`, `PA3`)** | Configure **`PB10` (`IR_RX_EN_N`) as Open-Drain** (Hi-Z when undocked; `100 kΩ` pull-up on `Q5 AO3401A` gate goes to `IR_PWR`). Configure **`PA3` (`USART2_RX`) as Analog (no internal pull-up)** whenever `IR_RX_PWR = 0 V`. | Prevents STM32 GPIOs from sourcing parasitic current into unpowered `IR_PWR` or `U14 TLV3201` when undocked or during 1-way Backup Export. |
 | **AAA ADC Fault Protection** | Insert **`10 kΩ` series resistor (`R_ADC`, `C25804`)** + `100 nF` (`C_ADC`) between `AAA_VIN` and `U1 PA6` (`ADC1_IN11`). | Limits fault/reverse-polarity current into `PA6` ESD diodes while maintaining accurate pre-flash-write AAA voltage sampling. |
@@ -41,12 +41,12 @@ The following protections and schematic traps were locked during the Dec 3 Rev A
 
 ```mermaid
 flowchart LR
-  AAA["1x AAA Cell<br/>0.9–1.5 V<br/>(PAD_BATT+ / PAD_BATT-)"] --> BOOST["TPS61099DRVR (C2842395)<br/>3.28 V Auto-PFM/PWM (400 nA Iq)"]
-  BOOST --> OR1["LM66100 #1 (C2869734)<br/>Ideal Diode (CE=GND, 150 nA)"]
+  AAA["1x AAA Cell<br/>0.9–1.5 V<br/>(PAD_BATT+ / PAD_BATT-)"] --> BOOST["TPS61099DRVR (C2842395)<br/>3.27 V Auto-PFM/PWM (400 nA Iq)"]
+  BOOST --> OR1["LM66100 #1 (C2869734)<br/>Ideal Diode (CE=VOUT, 150 nA)"]
   USBC_VBUS["USB-C Raw VBUS<br/>(CC1/CC2 5.1k Basic)"] --> OVP["ETA7014S2G (C7465500)<br/>36 V OVP Cutoff @ 5.73 V"]
   OVP --> USB5V["USB_5V (≤ 5.73 V)<br/>+ Post-OVP SRV05-4-P-T7 (C85364)"]
   USB5V --> LDO["XC6206P332MR-G (C5446)<br/>3.3 V Basic LDO (1 uA Iq)"]
-  LDO --> OR2["LM66100 #2 (C2869734)<br/>Ideal Diode (CE=GND, 150 nA)"]
+  LDO --> OR2["LM66100 #2 (C2869734)<br/>Ideal Diode (CE=VOUT, 150 nA)"]
 
   OR1 --> V33["VAULT_3V3<br/>+ 4x22 uF Basic MLCC (88 uF)"]
   OR2 --> V33
@@ -80,7 +80,7 @@ flowchart LR
 
 | Operating State | Vault Domain | Comms Domain | Total @ 3.3 V | Est. AAA Draw @ 1.2 V (~80% eff.) |
 | :--- | ---: | ---: | ---: | ---: |
-| **Deep Sleep (Locked)** | `~2.8 µA` (`STM32L431` STOP2 ~1.5 µA + `TPS61099` 0.4 µA + `2× LM66100` 0.3 µA + `DRV5032` 0.54 µA + `RV-3028` 0.05 µA) | `0.00 µA` (`0.00 V`) | **`~3.2 µA`** | **`~11 µA`** (> 6 years shelf!) |
+| **Deep Sleep (Locked)** | `~10 µA` (`STM32L431` STOP2 ~1.3 µA + `TPS61099` 1.0 µA + its `FB` divider 4.5 µA + `2× LM66100` 0.3 µA + `DRV5032FA` 1.6 µA + `TS3USB221E` ~1 µA + `RV-3028` 0.05 µA, plus ~1.6 µA while its `CLKOUT` stays on). Datasheet typical values, recalculated 2026-12-18 (the earlier `~2.8 µA` left out the divider, the USB switch and `CLKOUT`); not measured yet | `0.00 µA` (`0.00 V`) | **`~10–11 µA`** | **`~30–40 µA`** (roughly 3–4 years on one AAA; bring-up 3.4 measures it) |
 | **UI Browsing (OLED On)** | `~12 mA` (`STM32L431` @ 16 MHz + `0.96"` OLED ~25% lit) | `0.00 µA` | `~12 mA` | `~41 mA` |
 | **BLE HID Injection** | `~10 mA` | `~9 mA` (`nRF52840` DCDC on) | `~19 mA` | `~65 mA` |
 | **Flash Write (25 ms)** | `~6 mA` (OLED paused, Comms OFF) | `0.00 µA` | `~6 mA` | `~21 mA` (`88 µF` MLCC rides through > 15 ms cell bounce) |
@@ -172,7 +172,7 @@ The Dock PCB (**`62.0 × 40.0 × 1.6 mm`**, 4-layer FR4, 100% Economic single-si
 | **USB Gate (`USB_EN`)** | `PB2` | GPIO Out (100k Basic PD) | Controls `TPS22919 #2` (`COMMS_VBUS`, `QOD` tied to `VOUT`) and `TS3USB221` (`OE#` inverted via `BSS138`). |
 | **USB VBUS Sense** | `PA5` | GPIO In (`EXTI`) | Reads `100 kΩ / 100 kΩ` divider from protected post-OVP **`USB_5V`** (`~2.5 V` when USB-C plugged). |
 | **AAA Battery ADC** | `PA6` | `ADC1_IN11` | Measures `AAA_VIN` (`0.9–1.5 V`) via **`10 kΩ` series `R_ADC` + `100 nF` `C_ADC`** prior to flash writes. |
-| **Hall Dock Sense** | `PA7` | GPIO In (`EXTI`) | Reads `DRV5032FADBZR` (`C140921`) open-drain output (active-LOW when seated in Dock; drives `Q4 AO3401A` gate). |
+| **Hall Dock Sense** | `PA7` | GPIO In (`EXTI`) | Reads `DRV5032FADBZR` (`C140921`) push-pull output (active-LOW when seated in Dock; drives `Q4 AO3401A` gate). The `FA` version is omnipolar: either pole of any magnet above about `4 mT` switches it. |
 | **IR RX Power Gate (`IR_RX_EN_N`)** | `PB10` | **GPIO Out (Open-Drain!)** | Drives `Q5 AO3401A` gate (`100 kΩ` PU to `IR_PWR`). **Must be Open-Drain** (Hi-Z when undocked so `PB10` never back-powers `IR_PWR = 0 V`). |
 | **Vault Status LED** | `PB12` | GPIO Out (PWM/TIM) | Drives `KT-0603R` Basic status LED (`C2286`) via `1 kΩ` Basic resistor. |
 | **32.768 kHz Clock In** | `PC14` | `OSC32_IN` (Bypass) | Optional `CLKOUT` from `RV-3028-C7` (eliminates standalone crystal; `RV-3028` is authoritative RTC). |

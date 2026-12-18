@@ -1,0 +1,1 @@
+{"board": "u1_stm32l431_breakout", "pours": [{"name": "GND_TOP", "net": "GND", "layer": 1, "rect": [0, 0, 21, 51]}, {"name": "GND_BOT", "net": "GND", "layer": 2, "rect": [0, 0, 21, 51]}]}

@@ -1,0 +1,14 @@
+{
+  "board": "ir_key_module",
+  "schematic": "irk_sch",
+  "page": "P1",
+  "notes": "Key-side IR board (v2). Optics look out of the bottom edge. Fit ONE LED and ONE receiver; every option is wired in parallel: D1 = side-looking SMD (datasheet-checked), D1_ALT = XYC-IR26C-LX4 on the same pads (its datasheet shows the lens on TOP, so it shines out of the board face), D1_TH / Q1_TH = 3 mm through-hole parts bent 90 deg in a printed housing (bench only). Passive: LED drive, load resistor and comparator stay on the carrier. One 4-wire cable to J_KIR.",
+  "parts": [
+    {"des": "D1", "lcsc": "C511094", "value": "VSMB2943SLX01", "nets": {"1": "LED_K", "2": "LED_A"}},
+    {"des": "D1_ALT", "lcsc": "C2693592", "value": "XYC-IR26C-LX4", "nets": {"1": "LED_A", "2": "LED_K"}, "dnp": true},
+    {"des": "D1_TH", "lcsc": "C98863", "value": "IR204C-A-L 3mm", "nets": {"1": "LED_A", "2": "LED_K"}, "dnp": true},
+    {"des": "Q1", "lcsc": "C2843576", "value": "VEMT2023SLX01", "nets": {"1": "ANA", "2": "GND"}},
+    {"des": "Q1_TH", "lcsc": "C5133", "value": "PT204-6B 3mm", "nets": {"1": "GND", "2": "ANA"}, "dnp": true},
+    {"des": "J_IR", "lcsc": "C157926", "value": "IR board cable", "nets": {"1": "ANA", "2": "GND", "3": "LED_K", "4": "LED_A"}}
+  ]
+}

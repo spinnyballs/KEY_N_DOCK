@@ -1,0 +1,11 @@
+{
+  "board": "ir_dock_module",
+  "schematic": "ird_sch",
+  "page": "P1",
+  "notes": "Dock-side IR board (v2). Optics look straight up out of the board face. Passive: LED drive, load resistor and comparator stay on the carrier. One 4-wire cable to J_DIR, same pin order as the Key-side IR board.",
+  "parts": [
+    {"des": "D101", "lcsc": "C3202699", "value": "VSMY2940GX01", "nets": {"1": "LED_A", "2": "LED_K"}},
+    {"des": "Q101", "lcsc": "C129153", "value": "VEMT2020X01", "nets": {"1": "ANA", "2": "GND"}},
+    {"des": "J_IR", "lcsc": "C157926", "value": "IR board cable", "nets": {"1": "ANA", "2": "GND", "3": "LED_K", "4": "LED_A"}}
+  ]
+}

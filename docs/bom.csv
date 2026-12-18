@@ -1,7 +1,7 @@
 Board,RefDes,Qty,Category,PartNumber,LCSC Part #,JLC_Tier,Side,Manufacturer,Package,Size_LxWxH_mm,KeySpec,Notes
 KEY,U1,1,MCU_Vault,STM32L431CCT6,C486681,Extended,Bottom,STMicroelectronics,LQFP-48,7.0x7.0x1.40,"Cortex-M4 80MHz 256KB Flash 64KB RAM HW-TRNG VBAT NO-USB","Trusted Vault MCU (no USB peripheral strengthens Invariant #1; alt UFQFPN-48 C915967)"
 KEY,U2,1,MCU_Comms,MDBT50Q-1MV2,DNP,DNP/Hand-Reflow,Bottom,Raytac,Module-61,15.5x10.5x2.05,"Pre-certified nRF52840 BLE5 + USB HID chip antenna","DNP / Hand-reflow on Bottom (B.Cu) with 138C Sn42/Bi58 low-temp paste (45C margin below SAC305); 100% single-sided soldering; antenna overhangs AAA"
-KEY,U3,1,PMIC_Boost,TPS61099DRVR,C2842395,Extended,Bottom,Texas Instruments,WSON-6-EP,2.0x2.0x0.80,"0.7-5.5V VIN 400nA Iq 0.8A sync boost (set 3.28V via Basic R)","Primary 1xAAA boost; auto-PFM/PWM removes MODE GPIO"
+KEY,U3,1,PMIC_Boost,TPS61099DRVR,C2842395,Extended,Bottom,Texas Instruments,WSON-6-EP,2.0x2.0x0.80,"0.7-5.5V VIN 400nA Iq 0.8A sync boost (set 3.27V via Basic R; FB reference 1.0 V)","Primary 1xAAA boost; auto-PFM/PWM removes MODE GPIO"
 KEY,U4,1,PMIC_LDO,XC6206P332MR-G,C5446,Basic,Bottom,Torex,SOT-23-3L,2.9x1.6x1.10,"3.3V 200mA 1uA Iq LDO ($0 Basic)","USB-C 5V fallback rail (never feeds boost VIN)"
 KEY,U5-U6,2,PMIC_IdealDiode,LM66100DCKR,C2869734,Extended,Bottom,Texas Instruments,SC70-6,2.0x1.25x1.10,"1.5-5.5V 1.5A 150nA Iq ideal diode","Dual OR-ing of AAA boost and USB 3.3V LDO"
 KEY,U7-U8,2,PMIC_LoadSwitch,TPS22919DCKR,C2149796,Extended,Bottom,Texas Instruments,SC70-6,2.0x1.25x1.10,"1.6-5.5V 1.5A 2nA off 24ohm QOD","U7 gates COMMS_3V3 (0.00V idle); U8 gates COMMS_VBUS (0.00V idle)"
@@ -26,7 +26,7 @@ KEY,C_100N,10,Capacitor,CL05B104KO5NNNC,C1525,Basic,Bottom,Samsung,0402-SMD,1.0x
 KEY,R_1K,4,Resistor,0402WGF1001TCE,C11702,Basic,Bottom,UNI-ROYAL,0402-SMD,1.0x0.5x0.35,"1k ohm 1% ($0 Basic)","LED current limit & VBACKUP trickle"
 KEY,R_5K1,2,Resistor,0402WGF5101TCE,C25905,Basic,Bottom,UNI-ROYAL,0402-SMD,1.0x0.5x0.35,"5.1k ohm 1% ($0 Basic)","USB-C CC1/CC2 5V host sink pull-downs"
 KEY,R_10K,4,Resistor,0402WGF1002TCE,C25744,Basic,Bottom,UNI-ROYAL,0402-SMD,1.0x0.5x0.35,"10k ohm 1% ($0 Basic)","I2C pull-ups & TPS61099 FB fine trim (with 3x100k)"
-KEY,R_100K,10,Resistor,0402WGF1003TCE,C25741,Basic,Bottom,UNI-ROYAL,0402-SMD,1.0x0.5x0.35,"100k ohm 1% ($0 Basic)","Safe-off pull-downs, TPS61099 3.28V FB divider, comparator bias"
+KEY,R_100K,10,Resistor,0402WGF1003TCE,C25741,Basic,Bottom,UNI-ROYAL,0402-SMD,1.0x0.5x0.35,"100k ohm 1% ($0 Basic)","Safe-off pull-downs, TPS61099 FB divider (old 0.8 V-reference values; recalculate for the 1.0 V reference in #12), comparator bias"
 KEY,DISP1,1,Display,OLED-096-128x64-FPC,DNP,DNP/Hand-Solder,Top,Generic_SSD1306,Bare-Glass-FPC,19.26x26.70x1.45,"0.96in 128x64 I2C monochrome portrait","DNP / Hand-Solder: stick flat on Top (F.Cu) on 0.3mm foam; direct-solder FPC onto flat F.Cu ENIG OLED_FPC pads (no ZIF)"
 KEY,OLED_FPC,1,Pad_FPC,ENIG-FPC-14P-0.7mm,DNP,DNP/Bare-Pads,Top,PCB-Feature,ENIG-14P-0.7mm,10.5x2.7x0.00,"Flat bare-copper ENIG direct-solder OLED FPC landing strip (0.42x2.50mm pads)","DNP / PCB pads only on F.Cu at (11.25,48.15) below OLED glass (0 SMT parts on Top; removes ZIF)"
 KEY,PAD_BATT+,1,Pad_Power,ENIG-PAD-3.0x2.5mm,DNP,DNP/Bare-Pads,Bottom,PCB-Feature,ENIG-Pad,3.0x2.5x0.00,"Stout ENIG AAA positive battery wire solder pad","DNP / PCB pad on B.Cu at (2.80,20.10) facing rear AAA tray directly north of L1/U3 boost input"
