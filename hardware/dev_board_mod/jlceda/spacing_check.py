@@ -26,7 +26,7 @@ def body(d):
     p = pads[d]; xs, ys = [q[5] for q in p], [q[6] for q in p]
     b = lambda dx, dy: (min(xs) - dx, min(ys) - dy, max(xs) + dx, max(ys) + dy)
     c = part[d]["lcsc"]; cx, cy = (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2
-    if c in ("C22465880", "C22373906", "C5116530", "C492400", "C492401", "C492404", "C492407", "C2691448", "C492425"): return b(1.27, 1.27)
+    if c in ("C22465880", "C22373906", "C5116530", "C492400", "C492401", "C492404", "C492407", "C2691448", "C492420", "C492425"): return b(1.27, 1.27)
     if c in ("C131334", "C131337"): return b(1.95, 2.8) if max(xs) - min(xs) > max(ys) - min(ys) else b(2.8, 1.95)      # JST-PH upright, 4.5 deep
     if c == "C318884": return (cx - 2.6, cy - 2.6, cx + 2.6, cy + 2.6)
     if c == "C165948": return b(.4, .9)                      # USB-C shell with its side tabs

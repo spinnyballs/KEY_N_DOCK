@@ -47,9 +47,12 @@ T("GND", 40.4, 56.57); T("IR S", 43.4, 56.57)
 T("GND", 47, 36.05); T("IR S", 44, 36.05)
 T("3V3", 32.4, 59.65); T("GND", 35.4, 59.65)
 T("VAULT mA", 36, 64.2, rot=90)
-T("VAULT", 34.85, 70, .9)
+T("VAULT", 34.6, 71, .9)   # one line higher than before: C_U13 and its name sit below it
 T("MAGNET", 30.73, 66.75, .9)
 T("OLED ON", 41.35, 69.2, rot=90)
+# OLED bus selector: a shunt per row from the middle pin to the I2C1 end (shared bus, as before) or to the I2C2 end (PB13/PB14)
+T("I2C1", xy("JP_OI2C", 1)[0], xy("JP_OI2C", 2)[1] + 2.18); T("I2C2", xy("JP_OI2C", 5)[0], xy("JP_OI2C", 2)[1] + 2.18)
+T("OVP open 5.7V", 4.6, 83.6); T("closed 5.5V", 4.6, 82.2)
 
 # Sockets: orientation and the warning that matters (a USB-powered Pico here would put 5 V on the 3.3 V pin 40)
 for cx, name, end in ((55.6, "U1 STM32", "SWD PLUG THIS END"), (83.3, "U2 nRF52840", "ANTENNA THIS END")):
@@ -78,6 +81,7 @@ for p, s in enumerate(("GND", "VCC", "SCL", "SDA"), 1):
     T(s, xy("J_DOLED", p)[0], 39.85)
 T("DOCK OLED", 91.4, 42, 1.2)
 T("DOCK mA", 10, 41.1)
+T("SD PULL-UPS", 54, 42.75)
 T("DOCK", 63.3, 29.1)
 T("RESTORE", 66.5, 7.05); T("USB DRIVE", 75, 7.05)
 T("CR2032 3V", 82.5, 15.9, 1.5); top[-1]["over"] = ["BT101"]
@@ -88,7 +92,7 @@ NET = json.load(open("spec/carrier.json", encoding="utf8"))["parts"]
 NET = {p["des"]: p["nets"] for p in NET}
 short = {"VAULT_3V3": "V_3V3", "COMMS_3V3": "C_3V3", "COMMS_VBUS": "C_VBUS", "DOCK_GND": "GND", "KEY_IR_RX_CMP": "IR_RX", "KEY_IR_TX_G": "IR_TX", "DOCK_IR_RX_CMP": "IR_RX", "DOCK_IR_TX_G": "IR_TX",
          "VAULT_LED_N": "LED", "COMMS_LED_N": "LED", "COMMS_USB_DM": "USB_DM", "COMMS_USB_DP": "USB_DP", "HALL_DOCK_N": "HALL", "K_I2C_SCL": "SCL", "K_I2C_SDA": "SDA", "D_I2C_SCL": "SCL", "D_I2C_SDA": "SDA",
-         "DOCK_LED_N": "LED", "PICO_3V3": "PICO_3V3", "IR_RX_EN_N": "RX_EN_N"}
+         "DOCK_LED_N": "LED", "PICO_3V3": "PICO_3V3", "IR_RX_EN_N": "RX_EN_N", "OLED_SCL2": "SCL2", "OLED_SDA2": "SDA2"}
 for des, side in (("J_U1L", 1), ("J_U1R", -1), ("J_U2L", 1), ("J_U2R", -1)):
     for pin in range(1, 21):
         n = NET[des].get(str(pin)) or ""
@@ -114,13 +118,16 @@ for p, s in enumerate(("3V3", "5V", "RX", "GND"), 1):
     T(s, xy("J_LA_C", p)[0] - 1.2, xy("J_LA_C", p)[1], align=2, layer=4)
 for pin, n in NET["J_LA_D"].items():
     T(short.get(n, n), xy("J_LA_D", pin)[0], xy("J_LA_D", pin)[1] - 1.2, rot=90, align=8, layer=4)
+for pin, name in ((1, "I2C1"), (3, "OLED"), (5, "I2C2")):
+    T(name, xy("JP_OI2C", pin)[0], xy("JP_OI2C", 2)[1] + 2.03, .9, layer=4)
+T("SCL", xy("JP_OI2C", 1)[0] - 1.2, xy("JP_OI2C", 1)[1], align=2, layer=4); T("SDA", xy("JP_OI2C", 2)[0] - 1.2, xy("JP_OI2C", 2)[1], align=2, layer=4)
 # Hall sensor: a 5 mm magnet can go on either side of the board
 mx, my = 30.6, 69.2
 silk.append({"w": .2, "layer": 4, "pts": [[round(mx + 2.6 * math.cos(math.radians(a)), 3), round(my + 2.6 * math.sin(math.radians(a)), 3)] for a in range(0, 361, 15)]})
 T("MAGNET", mx, my + 3.4, layer=4)
 json.dump({"board": "carrier_100x100", "text": top + bot, "silk": silk,
            "hide": ["J_U1L", "J_U1R", "J_U2L", "J_U2R", "J_PICOL", "J_PICOR", "SW_UP", "SW_SEL", "SW_DN", "TP_KIRA", "TP_KGND_IR", "TP_KGND", "TP_V33", "TP_CGND", "TP_CVB", "TP_C33", "TP_DIRA", "TP_DGND_IR", "J_KIR", "J_DIR"],
-           "at": {"D2": [8.35, 60, 0]},
+           "at": {"D2": [8.35, 60, 0], "C_U14": [38.85, 60.94, 90]},   # C_U14: beside the name of R_KHYS, which needs the left half of this strip
            "bottom": ["J1", "J_AAA", "J_KOLED", "J_LA_K", "JP_KOLED", "JP_VAULT", "TP_V33", "TP_KGND", "TP_KGND_IR", "TP_KIRA", "J_KIR", "J_LA_C", "JP_COMMS", "TP_C33", "TP_CVB", "TP_CGND",
-                      "JP_DOCK", "J_LA_D", "TP_DIRA", "TP_DGND_IR", "J_DIR", "J_DOLED"]},
+                      "JP_DOCK", "J_LA_D", "TP_DIRA", "TP_DGND_IR", "J_DIR", "J_DOLED", "JP_OI2C", "JP_OVP", "JP_SDPU"]},
           open("spec/carrier_labels.json", "w", newline="\n"), indent=0)

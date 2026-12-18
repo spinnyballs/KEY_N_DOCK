@@ -1,5 +1,5 @@
 // Edit an existing schematic page without rebuilding it (parts keep their identity, so the PCB keeps its placement).
-// Args: {schematic, page, remove:[DES...], swap:[{des, lcsc}], repin:[{des, nets:{pin: net | null}}]}  (null = No-Connect)
+// Args: {schematic, page, remove:[DES...], swap:[{des, lcsc, value?}], repin:[{des, nets:{pin: net | null}}]}  (null = No-Connect)
 // swap puts another part on the same symbol and keeps the wires; run sch_dnp.js afterwards (the new part comes in as "in BOM").
 const a = __CLI__.args; const STUB = 20;
 const projectId = (await eda.dmt_Project.getCurrentProjectInfo()).uuid;
@@ -11,10 +11,16 @@ for (const des of a.remove || []) {
   for (const pin of must(await eda.sch_SourcePin.getGeometry({ ...id, primitiveId: pid }), 'pins ' + des)) must(await eda.sch_SourcePrimitiveWire.removePinWires({ ...id, primitiveId: pid, pinId: pin.pinId }), `wires ${des}.${pin.pinNumber}`);
   must(await eda.sch_SourcePrimitiveComponent.remove({ ...id, primitiveId: pid }), 'remove ' + des); out.push('removed ' + des);
 }
-for (const { des, lcsc } of a.swap || []) {
+const INTERNAL = new Set(['Symbol', 'SymbolName', 'Device', 'DeviceName', 'Devices', 'Footprint', 'FootprintName', 'Footprints', 'Unique ID']);
+for (const { des, lcsc, value } of a.swap || []) {
   const r = await eda.lib_Device.getByLcscIds(lcsc); const d = Array.isArray(r) ? r[0] : r; if (!d) throw new Error('LCSC not found ' + lcsc);
   must(await eda.sch_SourcePrimitiveComponent.replace({ ...id, primitiveId: await find(des), libraryUuid: d.libraryUuid, name: d.name }), `swap ${des} to ${lcsc}`);
-  out.push(`${des} = ${d.name} (${lcsc})`);
+  const g = must(await eda.sch_SourcePrimitiveComponent.get({ ...id, designator: des }), 'get ' + des);
+  if (value !== undefined && g.properties.Value !== value) {   // the library's own value text (e.g. 470kΩ) -> the spec's
+    const keep = Object.fromEntries(Object.entries(g.properties).filter(([k]) => !INTERNAL.has(k))); keep.Value = value;
+    must(await eda.sch_SourcePrimitiveComponent.update({ ...id, primitiveId: g.primitiveId, properties: keep }), 'value ' + des);
+  }
+  out.push(`${des} = ${d.name} (${lcsc})${value !== undefined ? ' value ' + value : ''}`);
 }
 for (const { des, nets } of a.repin || []) {
   const pid = await find(des); const pins = must(await eda.sch_SourcePin.getGeometry({ ...id, primitiveId: pid }), 'pins ' + des);

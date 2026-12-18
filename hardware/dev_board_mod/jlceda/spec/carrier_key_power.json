@@ -218,8 +218,8 @@
   },
   {
    "des": "R_FB1",
-   "lcsc": "C25803",
-   "value": "100k",
+   "lcsc": "C23178",
+   "value": "470k",
    "dnp": false,
    "half": "key",
    "nets": {
@@ -229,8 +229,8 @@
   },
   {
    "des": "R_FB2",
-   "lcsc": "C25803",
-   "value": "100k",
+   "lcsc": "C22984",
+   "value": "30k",
    "dnp": false,
    "half": "key",
    "nets": {
@@ -240,8 +240,8 @@
   },
   {
    "des": "R_FB3",
-   "lcsc": "C25803",
-   "value": "100k",
+   "lcsc": "C21189",
+   "value": "0R",
    "dnp": false,
    "half": "key",
    "nets": {
@@ -251,8 +251,8 @@
   },
   {
    "des": "R_FB4",
-   "lcsc": "C25804",
-   "value": "10k",
+   "lcsc": "C21189",
+   "value": "0R",
    "dnp": false,
    "half": "key",
    "nets": {
@@ -262,8 +262,8 @@
   },
   {
    "des": "R_FB5",
-   "lcsc": "C25803",
-   "value": "100k",
+   "lcsc": "C22961",
+   "value": "220k",
    "dnp": false,
    "half": "key",
    "nets": {
@@ -394,7 +394,7 @@
    "nets": {
     "1": "BOOST_3V3",
     "2": "GND",
-    "3": "GND",
+    "3": "VAULT_3V3_PRE",
     "6": "VAULT_3V3_PRE"
    }
   },
@@ -407,7 +407,7 @@
    "nets": {
     "1": "USB_LDO_3V3",
     "2": "GND",
-    "3": "GND",
+    "3": "VAULT_3V3_PRE",
     "6": "VAULT_3V3_PRE"
    }
   },
@@ -424,6 +424,28 @@
     "4": "USB_VBUS_RAW",
     "5": "USB_VBUS_RAW",
     "6": "GND"
+   }
+  },
+  {
+   "des": "R_OVP1D",
+   "lcsc": "C23231",
+   "value": "68k",
+   "dnp": false,
+   "half": "key",
+   "nets": {
+    "1": "USB_VBUS_RAW",
+    "2": "OVP_SEL"
+   }
+  },
+  {
+   "des": "JP_OVP",
+   "lcsc": "C492401",
+   "value": "OVP 5.5V JMP",
+   "dnp": true,
+   "half": "key",
+   "nets": {
+    "1": "OVP_SEL",
+    "2": "KEY_OVP_MID"
    }
   }
  ]

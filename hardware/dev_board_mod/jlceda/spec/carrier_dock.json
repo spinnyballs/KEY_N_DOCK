@@ -88,12 +88,14 @@
    "dnp": false,
    "half": "dock",
    "nets": {
+    "1": "SD_DAT2",
     "2": "SD_CS",
     "3": "SD_MOSI",
     "4": "DOCK_3V3",
     "5": "SD_SCK",
     "6": "DOCK_GND",
     "7": "SD_MISO",
+    "8": "SD_DAT1",
     "9": "DOCK_GND",
     "10": "SD_CD_N",
     "11": "DOCK_GND"
@@ -440,6 +442,50 @@
     "2": "DOCK_GND",
     "3": "DOCK_IR_LED_K",
     "4": "DOCK_IR_LED_A"
+   }
+  },
+  {
+   "des": "R_SDD1",
+   "lcsc": "C25819",
+   "value": "47k",
+   "dnp": false,
+   "half": "dock",
+   "nets": {
+    "1": "SD_DAT1",
+    "2": "SD_PU"
+   }
+  },
+  {
+   "des": "R_SDD2",
+   "lcsc": "C25819",
+   "value": "47k",
+   "dnp": false,
+   "half": "dock",
+   "nets": {
+    "1": "SD_DAT2",
+    "2": "SD_PU"
+   }
+  },
+  {
+   "des": "JP_SDPU",
+   "lcsc": "C492401",
+   "value": "SD pull-up JMP",
+   "dnp": true,
+   "half": "dock",
+   "nets": {
+    "1": "DOCK_3V3",
+    "2": "SD_PU"
+   }
+  },
+  {
+   "des": "R_DHYS",
+   "lcsc": "C22935",
+   "value": "1M",
+   "dnp": true,
+   "half": "dock",
+   "nets": {
+    "1": "DOCK_IR_RX_CMP",
+    "2": "DOCK_IR_ANA"
    }
   }
  ]

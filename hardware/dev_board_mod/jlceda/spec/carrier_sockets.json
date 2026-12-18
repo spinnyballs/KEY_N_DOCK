@@ -36,6 +36,8 @@
    "half": "key",
    "nets": {
     "1": "VAULT_LED_N",
+    "2": "OLED_SCL2",
+    "3": "OLED_SDA2",
     "6": "VAULT_TX",
     "10": "V_SWDIO",
     "11": "V_SWCLK",

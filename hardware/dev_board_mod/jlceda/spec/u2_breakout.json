@@ -14,7 +14,7 @@
     {"des":"C1","lcsc":"C15849","value":"1uF","nets":{"1":"3V3","2":"GND"}},
     {"des":"C2","lcsc":"C14663","value":"100nF","nets":{"1":"3V3","2":"GND"}},
     {"des":"C3","lcsc":"C19702","value":"10uF","nets":{"1":"3V3","2":"GND"}},
-    {"des":"C4","lcsc":"C15849","value":"1uF","nets":{"1":"VBUS","2":"GND"}},
+    {"des":"C4","lcsc":"C19666","value":"4.7uF","nets":{"1":"VBUS","2":"GND"}},
     {"des":"C5","lcsc":"C14663","value":"100nF","nets":{"1":"P0.18","2":"GND"}},
     {"des":"Y1","lcsc":"C280830","value":"32.768kHz","dnp":true,"nets":{"1":"P0.00","2":"P0.01"}},
     {"des":"C6","lcsc":"C1634","value":"10pF","dnp":true,"nets":{"1":"P0.00","2":"GND"}},

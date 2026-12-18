@@ -123,8 +123,8 @@
    "nets": {
     "1": "GND",
     "2": "KOLED_VCC",
-    "3": "K_I2C_SCL",
-    "4": "K_I2C_SDA"
+    "3": "KOLED_SCL",
+    "4": "KOLED_SDA"
    }
   },
   {
@@ -481,6 +481,76 @@
     "2": "GND",
     "3": "KEY_IR_LED_K",
     "4": "KEY_IR_LED_A"
+   }
+  },
+  {
+   "des": "JP_OI2C",
+   "lcsc": "C492420",
+   "value": "OLED bus I2C1/I2C2",
+   "dnp": true,
+   "half": "key",
+   "nets": {
+    "1": "K_I2C_SCL",
+    "2": "K_I2C_SDA",
+    "3": "KOLED_SCL",
+    "4": "KOLED_SDA",
+    "5": "OLED_SCL2",
+    "6": "OLED_SDA2"
+   }
+  },
+  {
+   "des": "R_OI2C1",
+   "lcsc": "C23162",
+   "value": "4.7k",
+   "dnp": false,
+   "half": "key",
+   "nets": {
+    "1": "OLED_SCL2",
+    "2": "KOLED_VCC"
+   }
+  },
+  {
+   "des": "R_OI2C2",
+   "lcsc": "C23162",
+   "value": "4.7k",
+   "dnp": false,
+   "half": "key",
+   "nets": {
+    "1": "OLED_SDA2",
+    "2": "KOLED_VCC"
+   }
+  },
+  {
+   "des": "C_U13",
+   "lcsc": "C14663",
+   "value": "100nF",
+   "dnp": false,
+   "half": "key",
+   "nets": {
+    "1": "VAULT_3V3",
+    "2": "GND"
+   }
+  },
+  {
+   "des": "R_KIRPD",
+   "lcsc": "C25803",
+   "value": "100k",
+   "dnp": false,
+   "half": "key",
+   "nets": {
+    "1": "KEY_IR_TX_G",
+    "2": "GND"
+   }
+  },
+  {
+   "des": "R_KHYS",
+   "lcsc": "C22935",
+   "value": "1M",
+   "dnp": true,
+   "half": "key",
+   "nets": {
+    "1": "KEY_IR_RX_CMP",
+    "2": "KEY_IR_ANA"
    }
   }
  ]

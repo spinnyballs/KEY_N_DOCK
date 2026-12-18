@@ -238,6 +238,28 @@
     "9": "GND",
     "10": "VAULT_3V3"
    }
+  },
+  {
+   "des": "C_U8IN",
+   "lcsc": "C15849",
+   "value": "1uF",
+   "dnp": false,
+   "half": "key",
+   "nets": {
+    "1": "USB_5V",
+    "2": "GND"
+   }
+  },
+  {
+   "des": "C_U7IN",
+   "lcsc": "C15849",
+   "value": "1uF",
+   "dnp": false,
+   "half": "key",
+   "nets": {
+    "1": "VAULT_3V3",
+    "2": "GND"
+   }
   }
  ]
 }

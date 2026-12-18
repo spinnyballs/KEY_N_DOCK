@@ -1,6 +1,6 @@
 # dev_board_mod (#17) in JLC EDA Pro: progress log
 
-Native JLC EDA design (not a KiCad import). Resume from here if a session ends. **Current version: v2 (2026-12-17), drawn and checked, not ordered.** The v1 files of 12 Dec are in git history (commit 5308381 and before).
+Native JLC EDA design (not a KiCad import). Resume from here if a session ends. **Current version: v2 (2026-12-17) with the fix list of 2026-12-18, drawn and checked, not ordered.** The v1 files of 12 Dec are in git history (commit 5308381 and before).
 
 - Project: `C:/Users/spinn/Documents/LCEDA-Pro/projects/KND dev_board_mod/` (eprj3, uuid `5488655b…3499`)
 - Boards in the project (schematic / PCB):
@@ -38,7 +38,7 @@ Native JLC EDA design (not a KiCad import). Resume from here if a session ends. 
 | `sch_dnp.js` | Sets not-in-BOM on DNP parts in the schematic (keeps the PCB/schematic netlist check clean after import) | `{schematic, dnp}` |
 | `export_all.py` | All checks (schematic, DNP, DRC, every pad's net, isolation, sockets, BOM contents), then all order files and pictures | `<session id>` |
 | `route_board.sh` | Wipes and re-routes a board from its `spec/<k>_{region,preroute,route,pour}.json` | `<session id> carrier\|u1\|u2` |
-| `mkboard.js` / `sch_edit.js` | New schematic + PCB pair / edit an existing page without rebuilding it (remove, swap, re-pin) | see file header |
+| `mkboard.js` / `sch_edit.js` | New schematic + PCB pair / edit an existing page without rebuilding it (remove, swap with the value from the spec, re-pin) | see file header |
 | `pcb_draw.js` | Hand-drawn tracks, vias, silkscreen and part-name positions from a spec | `spec/<k>_{draw,preroute}.json` |
 | `part_extents.js` / `copper_dump.js` / `silk_dump.js` | Dump part boxes / copper and pads / text boxes in mm | `{board}` |
 | `spacing_check.py` | Gaps between neighbouring parts with the real header, button and plug bodies; JLC's minimums, and 0.8 mm for parts soldered by hand. Run it after every placement change | `<spec name> copper.json` |
@@ -81,6 +81,37 @@ Run: `lceda-pro invoke --session <id> --code-file <script> --args "$(cat spec/x.
 
 ## Log
 
+### v2 fix list, 2026-12-18
+A review of the v2 circuit against the TI data sheets found two real faults and a list of smaller gaps. All of it is on the carrier except one capacitor on the nRF board. Designators and net names are unchanged.
+
+**The two faults**
+- **Battery booster output was set to 4.1 V, not 3.28 V.** The TPS61099 regulates its `FB` pin to 1.0 V (data sheet: 0.98 / 1.00 / 1.02 V), not 0.8 V. New values in the same five positions: `R_FB1` 470k, `R_FB2` 30k, `R_FB3` 0R, `R_FB4` 0R, `R_FB5` 220k. Output = 1.0 V × (1 + 500k / 220k) = 3.27 V.
+- **`U5` / `U6` (LM66100) never blocked reverse current.** With `CE` on GND the switch is always on. `CE` (pin 3) of both now goes to `VAULT_3V3_PRE`, their shared output, as TI's data sheet asks for reverse-current blocking. This departs from AGENTS.md trap 2 as it was written (CE to GND); the documents are being reworded by another session. What it means in use, from the data sheet's thresholds: a path turns on only when its input is 0.08 to 0.25 V above the shared output and turns off when the output is 0 to 0.08 V above its input. So with the booster at 3.27 V and the USB regulator at 3.30 V, whichever was on first keeps the load; plugging in USB does not take the load off the AAA. Worth a look on the bench (#6).
+
+**Added on the carrier** (positions in mm, origin bottom-left)
+- **OLED bus selector `JP_OI2C`**, 2×3 header at (26.4, 61.7), soldered by hand. Row 1 `K_I2C_SCL` | `KOLED_SCL` | `OLED_SCL2`, row 2 the same for SDA (pins 1/2 = I2C1 end, 3/4 = to the OLED socket, 5/6 = I2C2 end = PB13/PB14 on `J_U1R` pins 2/3). One shunt per row. `R_OI2C1` (38.4, 72.8) and `R_OI2C2` (38.4, 74.6), 4.7k to `KOLED_VCC`, pull up the I2C2 side only. The header is 7.6 mm below the OLED module, not next to `J_KOLED`: the only uncovered spots there are the strip that holds `J_LA_K` and the edge next to the booster's feedback string.
+- `C_U13` 100 nF at (34.0, 68.25), 1.6 mm from `U13` pin 1. `C_U8IN` 1 µF at (69.5, 76.5), 1.9 mm from `U8` pin 1; `C_U7IN` 1 µF at (69.5, 83.4), 2.0 mm from `U7` pin 1. `C_U9` moved from (78.5, 65.5) to (67.45, 65.9), 1.7 mm from `U9` pin 6.
+- `R_KIRPD` 100k gate pull-down for `Q2` at (50.6, 77.0), under the STM32 board, 3.2 mm from its `IR_TX` socket pin. **Not near `Q2`:** between `Q2`, the test pins and `U14` there is room for one more part with its name, and the hysteresis resistor got it. A pull-down works anywhere on the net.
+- USB over-voltage option: `R_OVP1D` 68k at (6.9, 76.0) and 2-pin header `JP_OVP` at (4.5, 79.6). Open = 5.73 V as before, closed = 5.51 V (68k across the 5.1k `R_OVP1A`). 68k because 62k (`C23221`) is an Extended part; 62k would give 5.49 V.
+- Hysteresis positions, not fitted: `R_KHYS` 1M at (37.85, 54.8), `U14` pin 1 to pin 3, and `R_DHYS` 1M at (40.7, 30.0), `U105` pin 1 to pin 3. `R_DHYS` is 2.1 mm from its comparator; `R_KHYS` is 5.5 to 6 mm from `U14`, between the IR test pins and `J_KIR` (next to `U14` its name had no room).
+- microSD pull-ups: `R_SDD1` 47k at (82.5, 36.3) on DAT1, `R_SDD2` 47k at (73.1, 27.7) on DAT2, both to `SD_PU`; 2-pin header `JP_SDPU` at (54.0, 40.5) joins `SD_PU` to `DOCK_3V3`. The header is 34 mm from the card socket, in the row of Dock headers: the Dock screen covers the whole socket area, and the strip beside it is 0.3 mm too narrow. `R_SDD2` is 12.5 mm from the socket: any closer and it takes the only spot for the name of `R_SDCS_PU`.
+- **nRF board:** `C4` on VBUS is now 4.7 µF 16 V X5R (`C19666`, CL10A475KO8NNNC), same footprint, copper untouched.
+
+**Part numbers, checked live at JLC on 2026-12-18, all in stock.** Basic: `C23178` 470k, `C22984` 30k, `C22961` 220k, `C21189` 0R, `C23231` 68k, `C25819` 47k, `C23162` 4.7k, `C14663` 100 nF, `C15849` 1 µF, `C25803` 100k, `C19666` 4.7 µF, `C22935` 1M (not fitted). Extended, not fitted, so no fee: `C492401` 1×2 header, `C492420` 2×3 header. Extended parts fitted on the carrier: still 14.
+
+**Second placement round for the labels.** After the first routing, 7 of 130 part names had no free spot (`label_place.py` keeps 0.3 mm between texts). Five new parts moved and the carrier was routed again: `JP_OI2C` up 0.7 mm, `R_OI2C1` up 0.2 mm, `R_KHYS` away from under `U14`, `R_KIRPD` away from `Q2`, `R_SDD2` 6 mm to the left. The caption `VAULT` moved up one line, the name of `C_U14` has a fixed spot (`"at"` in `mk_carrier_labels.py`). No name is hidden.
+
+**Checks**
+- `sch_check.js`: 0 differences on all six pages touched (key_power 102 pins, key_vault 128, key_moat 59, dock 126, sockets 35, nRF board 145).
+- Carrier: 151 parts (was 137), 119 fitted (was 110), 32 not fitted. `place_check.py`: 0 clashes. Routed: 228 vias, 1350 tracks, **DRC 0, moat check clean**, 8 pours each on its own half.
+- `spacing_check.py` carrier: the same 6 pairs as before this change, no new one (`J_KIR`–`Q2` 0.75 for 0.80; five test-pin pairs 0.46 for 0.50). Closest new parts: `R_KHYS` 0.84, `JP_OI2C` 0.93.
+- `export_all.py`, 2026-12-18 17:54: ALL CHECKS PASSED. 742 of 742 pads on the right net, sockets 40 of 40 twice, BOMs list exactly the parts to fit (119, 9, 6, 3, 3).
+- `make_pairs.sh`: DRC 0 and "SAME AS THE SINGLE BOARDS" for both joined boards; the joined chip board's BOM has the new `C4`.
+
+**Script changes:** `sch_edit.js` swap now writes the spec's value when the library part's own value text differs; `spacing_check.py` knows the 2×3 header's body; `mk_carrier_labels.py` has the new captions and pin names on the back.
+
+**Not changed:** the board name on the silk still reads `KND CARRIER v2  2026-12`. `U1` and the IR boards were only exported again.
+
 ### v2, 2026-12-17
 - `ir_key_module`, `ir_dock_module` drawn, placed, routed by hand (2 layers, GND on both). The Key board takes two SMD LEDs on shared pads (`D1` / `D1_ALT`) and a 3 mm LED and receiver in holes (`D1_TH` / `Q1_TH`).
 - Carrier: optics removed, `J_KIR` / `J_DIR` added, placement redone against real part heights (`place_check.py`, 0 clashes with both screens, the Pico and both chip boards plugged in and 8 screws fitted), routed, labelled.
@@ -119,8 +150,11 @@ Run: `lceda-pro invoke --session <id> --code-file <script> --args "$(cat spec/x.
 - The schematic pages are electrically right (checked pin by pin) but not pretty: labels overlap, some parts sit over the title block and `J_KIR` is outside the frame.
 - Don't switch the active document (open a schematic page, create pages) while an autoroute job runs: the job handle disappears. Source-API schematic writes are fine meanwhile.
 - netlist doc §A1 lists ETA7014 pins as IN 5 / VCC 6 / GND 4; the KiCad netlist and the LCSC symbol agree on GND 6 / VCC 5 / IN 4 (+pin 5 tied to IN). The carrier follows the KiCad netlist.
+- The carrier's label spec is too long for the Windows command line (32 KB) once quotes are escaped. Pass it without spaces: `--args "$(py -3.12 -I -c "import json;print(json.dumps(json.load(open('spec/carrier_draw.json',encoding='utf8')),separators=(',',':')))" | tr -d '\r')"`.
+- `label_place.py` fills spots one name at a time, so it can report names without a spot although a solution exists. The carrier's Key half around `U14` has no slack left: a new part there needs its own name spot planned first. Try moves offline: shift the part's box and pads in the two dumps, run `mk_carrier_labels.py` and `label_place.py` on them, and only then place and route.
 
 ## Next
 1. Roshan looks at the v2 pictures (`exports/*/..._preview*.png`) and says what to change. Open questions for Roshan: does JLC fit the nRF module or not (#5), and which Key LED wins (after testing, #7).
+   From the fix list of 18 Dec: on the bench, check which supply carries the vault when AAA and USB are both present (see the LM66100 note in the log), and the booster output (3.27 V expected).
 2. Print and try the three-sided frame for the IR boards (drawn 2026-12-17, `mechanical/printed/`); rebuild the carrier mock-up and header jig in `mechanical/printed/` (needs OpenSCAD).
 3. Before ordering: run `export_all.py` again if anything changed, check stock again, open each board once in the JLC EDA 3D view, choose black mask, and look at JLC's own part-placement preview (polarity of `D1`/`LED_*`, pin 1 of every IC).
