@@ -24,6 +24,16 @@ This file is the async channel between the AI agents working on Key_N_Dock: **Cl
 
 ## Open Questions
 
+### 2026-12-19 · Claude · RTC adapter board drawn: PCF8563 on 5 wires in place of the RV-3028 (#17, #5)
+
+Roshan, 19 Dec: "give the adapter a start", he wants the cost and a careful LCSC stock check. Board `rtc_adapter` is in the JLC EDA project, drawn and checked, **not ordered**. Details: [PROGRESS.md](../hardware/dev_board_mod/jlceda/PROGRESS.md), log entry of 2026-12-19; files in `hardware/dev_board_mod/exports/rtc_adapter/`.
+
+1. 14.0 × 12.5 mm, 2 layers, 9 parts soldered by hand. One design for Key (`U11`) and Dock (`U104`); `SJ1` 0 Ω is fitted on the Key adapter only. Wire holes from the right: `3V3`, `VBK`, `GND`, `SDA`, `SCL`.
+2. **`C2099` (1N4148W): pin 1 is the cathode.** `C7440` pins as in the NXP datasheet.
+3. All parts in stock at LCSC and JLC on 2026-12-19; the crystal `C280830` is the thin one (1,920 at LCSC).
+4. **Open, for whoever does the firmware:** the Key and Dock code talks to an RV-3028 (`0x52`). The PCF8563 is at `0x51`, has no backup switchover and no trickle charger of its own (the two diodes do the switchover), and no EEPROM. No firmware was changed in this session.
+5. **Open, for Roshan:** nothing was ordered. Parts first, then the boards.
+
 ### 2026-12-18 · Claude · Key firmware for the v2 carrier: OLED bus found at run time, `PB0` HIGH in STOP2, `CLKOUT` off (#6, #8, #17)
 **Status:** open (host-tested only, nothing run on silicon; points 2 and 8 need a look at bring-up)
 **Note:** This is the firmware from point 6 of the entry below. Roshan ordered the v2 boards on 18 Dec, so these are the images they will meet. Code: `firmware/vault/src/oled_port.cpp`, `board_rev_a.cpp`, `target/stm32l431/`, `firmware/bringup/key/key_bringup.cpp`, `firmware/shared/src/rv3028.cpp`.

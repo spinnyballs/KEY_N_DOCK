@@ -3,5 +3,6 @@
   "u1_stm32l431_breakout": ["C8", "C9", "D1", "J1", "J2", "J3", "J4", "R2", "SW1", "Y1"],
   "u2_mdbt50q_breakout": ["C6", "C7", "D1", "J1", "J2", "J3", "J4", "R1", "SW1", "Y1"],
   "ir_key_module": ["D1_ALT", "D1_TH", "Q1_TH"],
-  "ir_dock_module": []
+  "ir_dock_module": [],
+  "rtc_adapter": ["C1B", "R2", "TP_CLK", "J1"]
 }
