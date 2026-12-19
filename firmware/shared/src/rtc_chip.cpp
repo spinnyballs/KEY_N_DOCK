@@ -48,4 +48,19 @@ bool RtcChip::set_clkout(bool on) noexcept {
   return kind_ == Kind::kRv3028 ? rv_.set_clkout(on) : pcf_.set_clkout(on);
 }
 
+bool RtcChip::wake_after(std::uint32_t seconds) noexcept {
+  if (seconds == 0U || seconds > kWakeMaxS || !found()) return false;
+  return kind_ == Kind::kRv3028 ? rv_.wake_timer_start(seconds) : pcf_.wake_timer_start(seconds);
+}
+
+bool RtcChip::wake_cancel() noexcept {
+  if (!found()) return false;
+  return kind_ == Kind::kRv3028 ? rv_.wake_timer_stop() : pcf_.wake_timer_stop();
+}
+
+bool RtcChip::wake_fired(bool& fired) noexcept {
+  if (!found()) return false;
+  return kind_ == Kind::kRv3028 ? rv_.wake_timer_fired(fired) : pcf_.wake_timer_fired(fired);
+}
+
 }  // namespace knd::drv

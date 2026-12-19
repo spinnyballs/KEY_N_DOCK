@@ -28,6 +28,7 @@ KND_WEAK_IRQ(EXTI0_IRQHandler);
 KND_WEAK_IRQ(EXTI1_IRQHandler);
 KND_WEAK_IRQ(EXTI4_IRQHandler);
 KND_WEAK_IRQ(EXTI9_5_IRQHandler);
+KND_WEAK_IRQ(EXTI15_10_IRQHandler);
 KND_WEAK_IRQ(USART1_IRQHandler);
 KND_WEAK_IRQ(USART2_IRQHandler);
 KND_WEAK_IRQ(FLASH_IRQHandler);
@@ -60,7 +61,7 @@ __attribute__((section(".isr_vector"), used)) const Handler g_vectors[16 + 84] =
     EXTI1_IRQHandler,    // 7  EXTI1  (PA1 Select)
     Default_Handler,     // 8  EXTI2
     Default_Handler,     // 9  EXTI3
-    EXTI4_IRQHandler,    // 10 EXTI4
+    EXTI4_IRQHandler,    // 10 EXTI4  (PA4 Down)
     Default_Handler, Default_Handler, Default_Handler, Default_Handler,  // 11..14 DMA1
     Default_Handler, Default_Handler, Default_Handler,                   // 15..17 DMA1
     Default_Handler,     // 18 ADC1
@@ -72,8 +73,10 @@ __attribute__((section(".isr_vector"), used)) const Handler g_vectors[16 + 84] =
     Default_Handler, Default_Handler,                                    // 35..36 SPI1/2
     USART1_IRQHandler,   // 37 USART1
     USART2_IRQHandler,   // 38 USART2 (IR)
-    // 39..83: unused here (all Default_Handler).
-    Default_Handler, Default_Handler, Default_Handler, Default_Handler, Default_Handler,
+    Default_Handler,       // 39 USART3
+    EXTI15_10_IRQHandler,  // 40 EXTI15_10 (PC13 clock INT, only when alarm wake is switched on)
+    // 41..83: unused here (all Default_Handler).
+    Default_Handler, Default_Handler, Default_Handler,
     Default_Handler, Default_Handler, Default_Handler, Default_Handler, Default_Handler,
     Default_Handler, Default_Handler, Default_Handler, Default_Handler, Default_Handler,
     Default_Handler, Default_Handler, Default_Handler, Default_Handler, Default_Handler,

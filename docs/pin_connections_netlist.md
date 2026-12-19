@@ -89,7 +89,7 @@ Use this guide directly when wiring the **`100 × 100 mm` Snap-Apart Dev Board**
 | **`PB2`** | `USB_EN` | `U8` Pin 3 (`ON`) + `Q3` Gate + `100 kΩ` PD + `J_LA_K` Pin 3 | Enables `COMMS_VBUS` + USB `D+/D-` mux |
 | **`PA5`** (`EXTI`) | `VBUS_SENSE` | Midpoint of `100 kΩ / 100 kΩ` divider from `USB_5V` to `GND` | `~2.5 V` when USB-C cable plugged in |
 | **`PA6`** (`ADC1_IN11`) | `AAA_ADC` | Via **`R_ADC` (`10 kΩ`)** from `AAA_VIN` (`+ 100 nF C_ADC` to `GND`) | Protects `PA6` against AAA fault/reverse polarity; checked `≥ 1.05 V` prior to flash write |
-| **`PA0`, `PA1`, `PA4`** | `BTN_UP`, `BTN_SEL`, `BTN_DN` | `SW_UP`, `SW_SEL`, `SW_DN` (`+ 100 nF` to `GND`) → **`1 kΩ` (`R_B1..3`)** → MCU pin | Internal pull-ups + RC debounce & `±15 kV` pocket-ESD limiting; `PA0`/`PA1` STOP2 wake |
+| **`PA0`, `PA1`, `PA4`** | `BTN_UP`, `BTN_SEL`, `BTN_DN` | `SW_UP`, `SW_SEL`, `SW_DN` (`+ 100 nF` to `GND`) → **`1 kΩ` (`R_B1..3`)** → MCU pin | Internal pull-ups + RC debounce & `±15 kV` pocket-ESD limiting; all three wake from STOP2 (EXTI) |
 | **`PB6`, `PB7`** (`I2C1`) | `K_I2C_SCL`, `K_I2C_SDA` | `R_I2C1/2` (`4.7 kΩ` → `VAULT_3V3`), `J_KOLED`, `OLED_FPC`, `U11 RV-3028` (`SCL`/`SDA`, `0x52`), `U12 ATECC608B` (`SCL`/`SDA`, `0x60`), `J_LA_K` Pins 4–5 | Shared Trusted I2C bus |
 | **`PC14`** (`OSC32_IN`) | `RTC_CLKOUT` | `U11 RV-3028` Pin 1 (`CLKOUT`, optional `32.768 kHz` bypass) | Eliminates discrete crystal |
 | **`PB12`** | `VAULT_LED_N` | `LED_V` Cathode (`Anode → 1 kΩ R_LV → VAULT_3V3`) | Active-LOW status LED |

@@ -6,7 +6,10 @@
 //
 // Main loop: Hall (docked) -> buttons -> IR bytes -> App::tick -> OLED. When
 // the display is off, the Key is not docked and Comms is off, the core goes
-// to STOP2 until a button, the Hall sensor or USB wakes it. Time spent in
+// to STOP2 until a button (any of the three), the Hall sensor or USB wakes
+// it. The clock chip's alarm can wake it too once board::kRtcAlarmWake is
+// switched on (off for now: no clock fitted, INT not wired); nothing in this
+// image starts an alarm yet, a wake from one only clears it. Time spent in
 // STOP2 is measured with the clock chip and added to the millisecond clock,
 // so the auto-lock (D11, 2 min) still fires on wake. If the chip can't be
 // read before or after the sleep, or has stopped counting, the Key locks on
@@ -252,8 +255,14 @@ int main() {
         KND_LOG("RTC is not counting (still %lu): session locked\r\n", static_cast<unsigned long>(t0));
       }
       app.tick(clock.now_ms());  // auto-lock and session timers first
-      if (w == stm32::WakeSource::kButtonUp || w == stm32::WakeSource::kButtonSelect) {
-        const hal::PinId btn = w == stm32::WakeSource::kButtonUp ? board::kBtnUp : board::kBtnSel;
+      if (w == stm32::WakeSource::kRtcAlarm) {
+        // Let go of INT and clear the flag, or the next alarm gives no edge.
+        // Nothing else to do yet: the timers above have run, and with the
+        // display still off the loop goes back to sleep.
+        (void)rtc_chip.wake_cancel();
+      }
+      hal::PinId btn = board::kBtnUp;
+      if (stm32::wake_button(w, btn)) {  // Up, Enter or Down
         if (wake_hold_ok(btn)) {
           swallow = true;
           app.on_button(ui::Btn::kUp, clock.now_ms());  // any press turns the display on

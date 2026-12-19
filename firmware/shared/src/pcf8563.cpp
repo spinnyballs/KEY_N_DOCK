@@ -148,6 +148,33 @@ bool Pcf8563::ensure_config(bool& wrote) noexcept {
   return true;
 }
 
+bool Pcf8563::wake_timer_stop() noexcept {
+  std::uint8_t c2 = 0;
+  if (!bus_.write_reg8(kAddr, kRegTimerCtrl, kTimerOff) || !bus_.read_reg(kAddr, kRegCtrl2, &c2, 1U)) return false;
+  // TF and TIE to 0 (INT released). The alarm's own bits stay as they are:
+  // AF written as 1 is "no change".
+  return bus_.write_reg8(kAddr, kRegCtrl2, static_cast<std::uint8_t>((c2 & kCtrl2Aie) | kCtrl2Af));
+}
+
+bool Pcf8563::wake_timer_start(std::uint32_t seconds) noexcept {
+  if (seconds == 0U || seconds > kWakeTimerMaxS) return false;
+  if (!wake_timer_stop()) return false;
+  std::uint8_t c2 = 0;
+  if (!bus_.write_reg8(kAddr, kRegTimer, static_cast<std::uint8_t>(seconds)) ||
+      !bus_.read_reg(kAddr, kRegCtrl2, &c2, 1U) ||
+      !bus_.write_reg8(kAddr, kRegCtrl2, static_cast<std::uint8_t>((c2 & kCtrl2Aie) | kCtrl2Af | kCtrl2Tie))) {
+    return false;
+  }
+  return bus_.write_reg8(kAddr, kRegTimerCtrl, static_cast<std::uint8_t>(kTimerTe | kTimer1Hz));
+}
+
+bool Pcf8563::wake_timer_fired(bool& fired) noexcept {
+  std::uint8_t c2 = 0;
+  if (!bus_.read_reg(kAddr, kRegCtrl2, &c2, 1U)) return false;
+  fired = (c2 & kCtrl2Tf) != 0U;
+  return true;
+}
+
 bool Pcf8563::set_clkout(bool on) noexcept {
   return bus_.write_reg8(kAddr, kRegClkout, on ? kClkoutFe : std::uint8_t{0U});  // FD = 00: 32.768 kHz
 }

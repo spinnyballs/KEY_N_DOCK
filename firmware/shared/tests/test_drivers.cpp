@@ -32,6 +32,16 @@ struct SimRv3028 {
   int eeprom_writes = 0;
   int busy_polls = 0;
   bool refresh_disabled_during_update = false;
+  // Periodic countdown timer, written from the Application Manual with plain
+  // numbers so that it does not lean on the driver's own constants:
+  // value in 0x0A/0x0B (12 bits), Control 1 (0x0F) TRPT bit 7, TE bit 2,
+  // TD bits 1:0 (4096 Hz, 64 Hz, 1 Hz, 1/60 Hz), Control 2 (0x10) TIE bit 4,
+  // Status (0x0E) TF bit 3. With TIE set the chip pulls INT LOW at the end of
+  // the count and lets go by itself 7.8 ms later.
+  int int_pulses = 0;
+  std::uint32_t countdown = 0;
+  bool counting = false;
+  std::uint32_t minute_fraction = 0;
 
   SimRv3028() {
     regs[Rv3028::kRegId] = 0x30;
@@ -41,8 +51,20 @@ struct SimRv3028 {
   }
   void write_reg(std::uint8_t r, std::uint8_t v) {
     if (r == Rv3028::kRegStatus) {
-      regs[r] = static_cast<std::uint8_t>((regs[r] & Rv3028::kStatusEeBusy) | (v & ~Rv3028::kStatusEeBusy));
+      // Flags: writing 0 clears one, writing 1 leaves it as it is. EEbusy is
+      // read-only.
+      regs[r] = static_cast<std::uint8_t>((regs[r] & Rv3028::kStatusEeBusy) | (regs[r] & v & 0x7FU));
       return;
+    }
+    if (r == 0x0FU) {
+      const bool was_on = (regs[r] & 0x04U) != 0U;
+      const bool on = (v & 0x04U) != 0U;
+      if (on && !was_on) {  // the count starts from the timer value when TE goes to 1
+        countdown = static_cast<std::uint32_t>(regs[0x0A]) | (static_cast<std::uint32_t>(regs[0x0B] & 0x0FU) << 8);
+        counting = countdown != 0U;
+        minute_fraction = 0;
+      }
+      if (!on) counting = false;
     }
     if (r == Rv3028::kRegEeCmd && v == Rv3028::kEeCmdUpdateAll) {
       refresh_disabled_during_update = (regs[Rv3028::kRegCtrl1] & Rv3028::kCtrl1Eerd) != 0U;
@@ -64,6 +86,33 @@ struct SimRv3028 {
     regs[Rv3028::kRegEeBackup] = eeprom_backup;
     regs[Rv3028::kRegEeClkout] = eeprom_clkout;
   }
+  void timer_tick() {
+    if (!counting || --countdown != 0U) return;
+    regs[0x0E] |= 0x08U;                        // TF
+    if ((regs[0x10] & 0x10U) != 0U) ++int_pulses;  // TIE: INT LOW for 7.8 ms
+    if ((regs[0x0F] & 0x80U) != 0U) {           // TRPT: start over
+      countdown = static_cast<std::uint32_t>(regs[0x0A]) | (static_cast<std::uint32_t>(regs[0x0B] & 0x0FU) << 8);
+    } else {
+      counting = false;
+    }
+  }
+  void advance(std::uint32_t seconds) {
+    for (std::uint32_t i = 0; i < seconds; ++i) {
+      std::uint32_t ticks = 0;
+      switch (regs[0x0F] & 0x03U) {
+        case 0: ticks = 4096U; break;
+        case 1: ticks = 64U; break;
+        case 2: ticks = 1U; break;
+        default:
+          if (++minute_fraction == 60U) {
+            minute_fraction = 0;
+            ticks = 1U;
+          }
+          break;
+      }
+      for (std::uint32_t k = 0; k < ticks; ++k) timer_tick();
+    }
+  }
 };
 
 // ------------------------------------------------------------------ simulated PCF8563
@@ -83,6 +132,18 @@ struct SimPcf8563 {
   std::uint8_t pointer = 0;
   int time_reads = 0;   // transfers that read a time register
   int writes = 0;       // transfers that wrote any register
+  // Countdown timer, from the data sheet with plain numbers: Timer_control
+  // (0x0E) TE bit 7, TD bits 1:0 (4096 Hz, 64 Hz, 1 Hz, 1/60 Hz), value in
+  // 0x0F. At the end of the count TF (Control_status_2 bit 2) is set and the
+  // count starts over. With TIE (bit 0) set and TI_TP (bit 4) clear, INT is
+  // LOW for as long as TF is set.
+  std::uint32_t countdown = 0;
+  std::uint32_t minute_fraction = 0;
+  bool int_low() const {
+    const bool timer = (ctrl2 & 0x04U) != 0U && (ctrl2 & 0x01U) != 0U && (ctrl2 & 0x10U) == 0U;
+    const bool alarm_int = (ctrl2 & 0x08U) != 0U && (ctrl2 & 0x02U) != 0U;
+    return timer || alarm_int;
+  }
 
   SimPcf8563() { power_on_reset(); }
 
@@ -100,6 +161,26 @@ struct SimPcf8563 {
   }
   void advance(std::uint32_t s) {
     if (has_date && (ctrl1 & Pcf8563::kCtrl1Stop) == 0U) unix += s;
+    for (std::uint32_t i = 0; i < s; ++i) {
+      if ((timer_ctrl & 0x80U) == 0U) break;
+      std::uint32_t ticks = 0;
+      switch (timer_ctrl & 0x03U) {
+        case 0: ticks = 4096U; break;
+        case 1: ticks = 64U; break;
+        case 2: ticks = 1U; break;
+        default:
+          if (++minute_fraction == 60U) {
+            minute_fraction = 0;
+            ticks = 1U;
+          }
+          break;
+      }
+      for (std::uint32_t k = 0; k < ticks; ++k) {
+        if (countdown == 0U || --countdown != 0U) continue;
+        ctrl2 |= 0x04U;     // TF
+        countdown = timer;  // and round again
+      }
+    }
   }
   void garbage() {  // registers that hold no date although VL is clear
     const std::uint8_t junk[7] = {0x7A, 0x61, 0x3F, 0x00, 0x07, 0x1F, 0xFA};
@@ -196,13 +277,22 @@ struct SimPcf8563 {
       const std::uint8_t v = d[i];
       switch (pointer) {
         case 0x00: ctrl1 = static_cast<std::uint8_t>(v & Pcf8563::kCtrl1Used); break;
-        case 0x01: ctrl2 = static_cast<std::uint8_t>(v & Pcf8563::kCtrl2Used); break;
+        case 0x01:
+          // AF (bit 3) and TF (bit 2): writing 0 clears one, writing 1 leaves it as it is.
+          ctrl2 = static_cast<std::uint8_t>((v & 0x13U) | (ctrl2 & v & 0x0CU));
+          break;
         case 0x09: alarm[0] = v; break;
         case 0x0A: alarm[1] = static_cast<std::uint8_t>(v & 0xBFU); break;
         case 0x0B: alarm[2] = static_cast<std::uint8_t>(v & 0xBFU); break;
         case 0x0C: alarm[3] = static_cast<std::uint8_t>(v & 0x87U); break;
         case 0x0D: clkout = static_cast<std::uint8_t>(v & 0x83U); break;
-        case 0x0E: timer_ctrl = static_cast<std::uint8_t>(v & 0x83U); break;
+        case 0x0E:
+          if ((v & 0x80U) != 0U && (timer_ctrl & 0x80U) == 0U) {  // TE 0 -> 1: count from the value
+            countdown = timer;
+            minute_fraction = 0;
+          }
+          timer_ctrl = static_cast<std::uint8_t>(v & 0x83U);
+          break;
         case 0x0F: timer = v; break;
         default:
           time[pointer - 2U] = v;
@@ -433,6 +523,112 @@ void test_rv3028() {
   std::uint32_t t = 0;
   CHECK(rtc.read_unix(t));
   CHECK_EQ(t, 0x6789ABCDU);
+}
+
+// The clock chip's countdown timer pulls its INT pin LOW after a number of
+// seconds. With that pin wired to the STM32 (PC13) it is the "clock alarm"
+// that can wake the Key from STOP2 (bring-up 3.6).
+void rv3028_wake_timer_pulls_int_once_after_the_time() {
+  SimBus bus;
+  Rv3028 rtc(bus);
+  bool fired = true;
+  CHECK(rtc.wake_timer_start(10U));
+  bus.rtc.advance(9U);
+  CHECK_EQ(bus.rtc.int_pulses, 0);
+  CHECK(rtc.wake_timer_fired(fired) && !fired);
+  bus.rtc.advance(1U);
+  CHECK_EQ(bus.rtc.int_pulses, 1);
+  CHECK(rtc.wake_timer_fired(fired) && fired);
+  bus.rtc.advance(600U);  // one shot: it does not come round again
+  CHECK_EQ(bus.rtc.int_pulses, 1);
+}
+
+void rv3028_wake_timer_takes_the_full_12_bits() {
+  SimBus bus;
+  Rv3028 rtc(bus);
+  CHECK(rtc.wake_timer_start(Rv3028::kWakeTimerMaxS));  // 4095 s, a little over 68 min
+  bus.rtc.advance(4094U);
+  CHECK_EQ(bus.rtc.int_pulses, 0);
+  bus.rtc.advance(1U);
+  CHECK_EQ(bus.rtc.int_pulses, 1);
+}
+
+void rv3028_wake_timer_started_again_counts_from_the_start() {
+  SimBus bus;
+  Rv3028 rtc(bus);
+  CHECK(rtc.wake_timer_start(10U));
+  bus.rtc.advance(6U);
+  CHECK(rtc.wake_timer_start(10U));
+  bus.rtc.advance(9U);
+  CHECK_EQ(bus.rtc.int_pulses, 0);
+  bus.rtc.advance(1U);
+  CHECK_EQ(bus.rtc.int_pulses, 1);
+  // ... and a start after it fired clears the old flag first.
+  bool fired = true;
+  CHECK(rtc.wake_timer_start(5U));
+  CHECK(rtc.wake_timer_fired(fired) && !fired);
+}
+
+void rv3028_wake_timer_stop() {
+  SimBus bus;
+  Rv3028 rtc(bus);
+  bool fired = true;
+  CHECK(rtc.wake_timer_start(5U));
+  CHECK(rtc.wake_timer_stop());
+  bus.rtc.advance(60U);
+  CHECK_EQ(bus.rtc.int_pulses, 0);
+  CHECK(rtc.wake_timer_fired(fired) && !fired);
+  // Stopping after it fired clears the flag, so the next one can be seen.
+  CHECK(rtc.wake_timer_start(3U));
+  bus.rtc.advance(3U);
+  CHECK(rtc.wake_timer_fired(fired) && fired);
+  CHECK(rtc.wake_timer_stop());
+  CHECK(rtc.wake_timer_fired(fired) && !fired);
+  CHECK_EQ(bus.rtc.regs[0x10] & 0x10U, 0U);  // and INT is no longer driven by the timer (TIE = 0)
+}
+
+void rv3028_wake_timer_leaves_the_rest_of_the_chip_alone() {
+  SimBus bus;
+  Rv3028 rtc(bus);
+  // "Power was lost" (PORF) must survive: it is what stops TOTP codes from a
+  // clock nobody has set. So must the other flags and settings.
+  bus.rtc.regs[0x0E] = 0x01U | 0x20U | 0x04U;  // PORF, BSF, AF
+  bus.rtc.regs[0x0F] = 0x20U | 0x10U;          // WADA, USEL
+  bus.rtc.regs[0x10] = 0x02U | 0x08U;          // 12_24, AIE
+  CHECK(rtc.wake_timer_start(7U));
+  bus.rtc.advance(7U);
+  CHECK(rtc.wake_timer_stop());
+  CHECK_EQ(bus.rtc.regs[0x0E], 0x01U | 0x20U | 0x04U);
+  CHECK_EQ(bus.rtc.regs[0x0F] & 0x78U, 0x20U | 0x10U);  // and EERD (bit 3) still 0
+  CHECK_EQ(bus.rtc.regs[0x10], 0x02U | 0x08U);
+  CHECK_EQ(bus.rtc.eeprom_writes, 0);
+  bool lost = false;
+  CHECK(rtc.power_lost(lost) && lost);
+}
+
+void rv3028_wake_timer_limits() {
+  SimBus bus;
+  Rv3028 rtc(bus);
+  CHECK(!rtc.wake_timer_start(0U));
+  CHECK(!rtc.wake_timer_start(Rv3028::kWakeTimerMaxS + 1U));
+  CHECK_EQ(bus.rtc.regs[0x0F] & 0x04U, 0U);  // nothing started
+  bus.rtc.advance(5000U);
+  CHECK_EQ(bus.rtc.int_pulses, 0);
+  // No chip: every call fails.
+  bus.rv_fitted = false;
+  bool fired = false;
+  CHECK(!rtc.wake_timer_start(5U));
+  CHECK(!rtc.wake_timer_stop());
+  CHECK(!rtc.wake_timer_fired(fired));
+}
+
+void test_rv3028_wake_timer() {
+  rv3028_wake_timer_pulls_int_once_after_the_time();
+  rv3028_wake_timer_takes_the_full_12_bits();
+  rv3028_wake_timer_started_again_counts_from_the_start();
+  rv3028_wake_timer_stop();
+  rv3028_wake_timer_leaves_the_rest_of_the_chip_alone();
+  rv3028_wake_timer_limits();
 }
 
 // ------------------------------------------------------------------ PCF8563
@@ -719,7 +915,95 @@ void pcf8563_not_fitted() {
   CHECK(!b.rtc.set_clkout(false));
 }
 
+// The PCF8563's timer holds INT LOW from the end of the count until the flag
+// is cleared (the RV-3028 only pulses it).
+void pcf8563_wake_timer_holds_int_low_after_the_time() {
+  PcfBench b;
+  bool wrote = false, fired = true;
+  CHECK(b.rtc.ensure_config(wrote));
+  CHECK(b.rtc.wake_timer_start(10U));
+  b.bus.pcf.advance(9U);
+  CHECK(!b.bus.pcf.int_low());
+  CHECK(b.rtc.wake_timer_fired(fired) && !fired);
+  b.bus.pcf.advance(1U);
+  CHECK(b.bus.pcf.int_low());
+  CHECK(b.rtc.wake_timer_fired(fired) && fired);
+  b.bus.pcf.advance(600U);
+  CHECK(b.bus.pcf.int_low());  // until somebody clears it
+  CHECK(b.rtc.wake_timer_stop());
+  CHECK(!b.bus.pcf.int_low());
+  CHECK(b.rtc.wake_timer_fired(fired) && !fired);
+  b.bus.pcf.advance(600U);
+  CHECK(!b.bus.pcf.int_low());  // the timer is off: it does not come back
+}
+
+void pcf8563_wake_timer_started_again_counts_from_the_start() {
+  PcfBench b;
+  bool wrote = false, fired = true;
+  CHECK(b.rtc.ensure_config(wrote));
+  CHECK(b.rtc.wake_timer_start(10U));
+  b.bus.pcf.advance(6U);
+  CHECK(b.rtc.wake_timer_start(10U));
+  b.bus.pcf.advance(9U);
+  CHECK(!b.bus.pcf.int_low());
+  b.bus.pcf.advance(1U);
+  CHECK(b.bus.pcf.int_low());
+  // A start after it fired lets go of INT and clears the old flag first.
+  CHECK(b.rtc.wake_timer_start(Pcf8563::kWakeTimerMaxS));  // 255 s
+  CHECK(!b.bus.pcf.int_low());
+  CHECK(b.rtc.wake_timer_fired(fired) && !fired);
+  b.bus.pcf.advance(254U);
+  CHECK(!b.bus.pcf.int_low());
+  b.bus.pcf.advance(1U);
+  CHECK(b.bus.pcf.int_low());
+}
+
+void pcf8563_wake_timer_leaves_the_clock_alone() {
+  PcfBench b;
+  bool wrote = false;
+  CHECK(b.rtc.ensure_config(wrote));
+  CHECK(b.rtc.set_unix(kDec19));
+  CHECK(b.rtc.wake_timer_start(20U));
+  b.bus.pcf.advance(20U);
+  CHECK(b.rtc.wake_timer_stop());
+  CHECK_EQ(b.time(), kDec19 + 20U);
+  CHECK(!b.lost());
+  // After a stop the chip is as the boot check wants it: nothing to write.
+  CHECK(b.rtc.ensure_config(wrote));
+  CHECK(!wrote);
+}
+
+void pcf8563_wake_timer_is_off_after_a_reboot() {
+  PcfBench b;
+  bool wrote = false;
+  CHECK(b.rtc.ensure_config(wrote));
+  CHECK(b.rtc.wake_timer_start(10U));
+  CHECK(b.rtc.ensure_config(wrote));  // the MCU restarted while the timer ran
+  CHECK(wrote);
+  b.bus.pcf.advance(600U);
+  CHECK(!b.bus.pcf.int_low());
+}
+
+void pcf8563_wake_timer_limits() {
+  PcfBench b;
+  bool wrote = false, fired = false;
+  CHECK(b.rtc.ensure_config(wrote));
+  const int writes = b.bus.pcf.writes;
+  CHECK(!b.rtc.wake_timer_start(0U));
+  CHECK(!b.rtc.wake_timer_start(Pcf8563::kWakeTimerMaxS + 1U));
+  CHECK_EQ(b.bus.pcf.writes, writes);  // refused without touching the chip
+  b.bus.pcf.fitted = false;
+  CHECK(!b.rtc.wake_timer_start(5U));
+  CHECK(!b.rtc.wake_timer_stop());
+  CHECK(!b.rtc.wake_timer_fired(fired));
+}
+
 void test_pcf8563() {
+  pcf8563_wake_timer_holds_int_low_after_the_time();
+  pcf8563_wake_timer_started_again_counts_from_the_start();
+  pcf8563_wake_timer_leaves_the_clock_alone();
+  pcf8563_wake_timer_is_off_after_a_reboot();
+  pcf8563_wake_timer_limits();
   pcf8563_calendar_maths();
   pcf8563_first_power_up();
   pcf8563_reboot_leaves_a_running_clock_alone();
@@ -857,7 +1141,77 @@ void rtc_chip_found_late_rv3028() {
   CHECK_EQ(bus.rtc.eeprom_writes, 1);
 }
 
+// One call for the bring-up shell and the Key, whichever clock is fitted.
+void rtc_chip_wake_timer_on_the_rv3028() {
+  SimBus bus;
+  RtcChip rtc(bus, RtcChip::Board::kKey);
+  bool wrote = false, fired = true;
+  CHECK(rtc.begin(wrote));
+  CHECK(rtc.wake_after(8U));
+  bus.rtc.advance(7U);
+  CHECK(rtc.wake_fired(fired) && !fired);
+  bus.rtc.advance(1U);
+  CHECK_EQ(bus.rtc.int_pulses, 1);
+  CHECK(rtc.wake_fired(fired) && fired);
+  CHECK(rtc.wake_cancel());
+  CHECK(rtc.wake_fired(fired) && !fired);
+  CHECK_EQ(bus.pcf.writes, 0);
+}
+
+void rtc_chip_wake_timer_on_the_pcf8563_adapter() {
+  SimBus bus;
+  bus.rv_fitted = false;
+  bus.pcf.fitted = true;
+  RtcChip rtc(bus, RtcChip::Board::kKey);
+  bool wrote = false, fired = true;
+  CHECK(rtc.begin(wrote));
+  CHECK(rtc.wake_after(8U));
+  bus.pcf.advance(7U);
+  CHECK(!bus.pcf.int_low());
+  CHECK(rtc.wake_fired(fired) && !fired);
+  bus.pcf.advance(1U);
+  CHECK(bus.pcf.int_low());
+  CHECK(rtc.wake_fired(fired) && fired);
+  CHECK(rtc.wake_cancel());
+  CHECK(!bus.pcf.int_low());
+}
+
+void rtc_chip_wake_timer_has_one_limit_for_both_chips() {
+  // 255 s is what the smaller chip (PCF8563, 8 bits) can count.
+  CHECK_EQ(RtcChip::kWakeMaxS, 255U);
+  {
+    SimBus bus;
+    RtcChip rtc(bus, RtcChip::Board::kKey);
+    CHECK(!rtc.wake_after(0U));
+    CHECK(!rtc.wake_after(256U));
+    CHECK(rtc.wake_after(255U));
+  }
+  {
+    SimBus bus;
+    bus.rv_fitted = false;
+    bus.pcf.fitted = true;
+    RtcChip rtc(bus, RtcChip::Board::kKey);
+    CHECK(!rtc.wake_after(0U));
+    CHECK(!rtc.wake_after(256U));
+    CHECK(rtc.wake_after(255U));
+  }
+}
+
+void rtc_chip_wake_timer_without_a_clock() {
+  SimBus bus;
+  bus.rv_fitted = false;
+  RtcChip rtc(bus, RtcChip::Board::kKey);
+  bool fired = false;
+  CHECK(!rtc.wake_after(8U));
+  CHECK(!rtc.wake_cancel());
+  CHECK(!rtc.wake_fired(fired));
+}
+
 void test_rtc_chip() {
+  rtc_chip_wake_timer_on_the_rv3028();
+  rtc_chip_wake_timer_on_the_pcf8563_adapter();
+  rtc_chip_wake_timer_has_one_limit_for_both_chips();
+  rtc_chip_wake_timer_without_a_clock();
   rtc_chip_finds_the_rv3028();
   rtc_chip_on_the_dock_never_charges_the_coin_cell();
   rtc_chip_finds_the_pcf8563_adapter();
@@ -930,6 +1284,7 @@ void test_ssd1306() {
 
 int main() {
   test_rv3028();
+  test_rv3028_wake_timer();
   test_pcf8563();
   test_rtc_chip();
   test_atecc();

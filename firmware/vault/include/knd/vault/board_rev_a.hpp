@@ -24,9 +24,9 @@ inline constexpr PinId kVbusSense    {Port::A, 5};   // 100k/100k divider from p
 inline constexpr PinId kAaaAdc       {Port::A, 6};   // ADC1_IN11 via 10k R_ADC + 100n; >= 1050 mV before flash writes
 
 // --- Buttons (active LOW, internal pull-up, 1k ESD series + 100n)
-inline constexpr PinId kBtnUp        {Port::A, 0};   // WKUP1
-inline constexpr PinId kBtnSel       {Port::A, 1};   // (STOP2 wake via EXTI)
-inline constexpr PinId kBtnDn        {Port::A, 4};
+inline constexpr PinId kBtnUp        {Port::A, 0};   // WKUP1. All three wake the Key from STOP2
+inline constexpr PinId kBtnSel       {Port::A, 1};   // through their EXTI lines (kStop2WakeFalling
+inline constexpr PinId kBtnDn        {Port::A, 4};   // below); STOP2 needs no WKUP pin for that.
 
 // --- Trusted I2C1 bus: SSD1306 0x3C, RV-3028-C7 0x52, ATECC608B 0x60
 inline constexpr PinId kI2cScl       {Port::B, 6};   // I2C1_SCL (AF4), 4.7k PU
@@ -61,6 +61,34 @@ inline constexpr PinId kHallDockN    {Port::A, 7};   // DRV5032 OUT, LOW when se
 inline constexpr PinId kIrRxEnN      {Port::B, 10};  // Q5 gate; MUST be open-drain (never drive HIGH)
 inline constexpr PinId kIrTx         {Port::A, 2};   // USART2_TX (AF7), TXINV=1 -> idle LOW = LED off
 inline constexpr PinId kIrRx         {Port::A, 3};   // USART2_RX (AF7); MUST be Analog when IR_RX_PWR = 0 V
+
+// --- STOP2 wake (stm32::enter_stop2). Every button wakes the Key (Roshan,
+// 2026-12-19: Down as well). All of these pins are on port A, and a pin's
+// EXTI line has the pin's own number.
+constexpr std::uint32_t exti_line(PinId p) noexcept { return 1U << p.pin; }
+// Falling edge: a button press, the Key seated on the Dock, USB unplugged.
+inline constexpr std::uint32_t kStop2WakeFalling =
+    exti_line(kBtnUp) | exti_line(kBtnSel) | exti_line(kBtnDn) | exti_line(kHallDockN) | exti_line(kVbusSense);
+// Rising edge: the Key lifted off the Dock, USB plugged in.
+inline constexpr std::uint32_t kStop2WakeRising = exti_line(kHallDockN) | exti_line(kVbusSense);
+
+
+// --- Clock alarm wake (Roshan, 2026-12-19: in the firmware, but switched off
+// until a clock chip is fitted and tested).
+// PC13 takes the clock chip's INT pin (open-drain, active LOW; the STM32's
+// own pull-up is used). It is one of the chip's WKUP pins (WKUP2), its EXTI
+// line (13) is free, and the carrier does not use it.
+// NOT WIRED on the v2 carrier: pad 2 of U11 (RV-3028 INT) goes nowhere, and
+// the PCF8563 adapter does not bring its INT (chip pin 3) out to a hole. It
+// takes one wire from the clock's INT to pin 1 of the STM32 board's left
+// header (J1 pin 1 = carrier socket J_U1L pin 1).
+// While the switch is off, PC13 stays Analog and nothing listens to it. The
+// bring-up shell switches it on for one sleep by itself (`rtc alarm <s>`).
+inline constexpr PinId kRtcIntN      {Port::C, 13};
+inline constexpr bool kRtcAlarmWake = false;
+constexpr std::uint32_t stop2_wake_falling(bool rtc_alarm) noexcept {
+  return kStop2WakeFalling | (rtc_alarm ? exti_line(kRtcIntN) : 0U);
+}
 
 // --- Debug
 inline constexpr PinId kSwdio        {Port::A, 13};

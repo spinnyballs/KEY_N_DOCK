@@ -74,6 +74,36 @@ bool Rv3028::set_clkout(bool on) noexcept {
   return set(kRegEeClkout, clkout_value(cur, cfg));
 }
 
+// Application Manual, "Use of the Periodic Countdown Timer Interrupt": TE,
+// TIE and TF to 0 first; then the mode and the value; then TIE; TE last.
+bool Rv3028::wake_timer_stop() noexcept {
+  std::uint8_t c1 = 0, c2 = 0, st = 0;
+  if (!reg(kRegCtrl1, c1) || !set(kRegCtrl1, static_cast<std::uint8_t>(c1 & ~kCtrl1Te))) return false;
+  if (!reg(kRegCtrl2, c2) || !set(kRegCtrl2, static_cast<std::uint8_t>(c2 & ~kCtrl2Tie))) return false;
+  // Clear TF only; the other flags go back as they were read (PORF included).
+  if (!reg(kRegStatus, st)) return false;
+  return set(kRegStatus, static_cast<std::uint8_t>(st & ~(kStatusTf | kStatusEeBusy)));
+}
+
+bool Rv3028::wake_timer_start(std::uint32_t seconds) noexcept {
+  if (seconds == 0U || seconds > kWakeTimerMaxS) return false;
+  if (!wake_timer_stop()) return false;
+  std::uint8_t c1 = 0, c2 = 0;
+  if (!reg(kRegCtrl1, c1)) return false;
+  c1 = static_cast<std::uint8_t>((c1 & ~(kCtrl1Trpt | kCtrl1Te | kCtrl1TdMask)) | kCtrl1Td1Hz);  // one shot, 1 Hz
+  const std::uint8_t value[2] = {static_cast<std::uint8_t>(seconds), static_cast<std::uint8_t>(seconds >> 8)};
+  if (!set(kRegCtrl1, c1) || !bus_.write_reg(kAddr, kRegTimer0, value, sizeof(value))) return false;
+  if (!reg(kRegCtrl2, c2) || !set(kRegCtrl2, static_cast<std::uint8_t>(c2 | kCtrl2Tie))) return false;
+  return set(kRegCtrl1, static_cast<std::uint8_t>(c1 | kCtrl1Te));
+}
+
+bool Rv3028::wake_timer_fired(bool& fired) noexcept {
+  std::uint8_t st = 0;
+  if (!reg(kRegStatus, st)) return false;
+  fired = (st & kStatusTf) != 0U;
+  return true;
+}
+
 bool Rv3028::wait_eeprom() noexcept {
   for (int i = 0; i < 100; ++i) {  // EEPROM update takes ~ 10 ms per byte, < 100 ms total
     std::uint8_t st = 0;

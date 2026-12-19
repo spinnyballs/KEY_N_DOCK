@@ -203,6 +203,7 @@ inline constexpr std::uint32_t kExtiPr1 = kExtiBase + 0x14U;
 inline constexpr std::uint32_t kSyscfgBase = 0x40010000U;
 inline constexpr std::uint32_t kSyscfgExticr1 = kSyscfgBase + 0x08U;  // EXTI0..3 (0 = port A)
 inline constexpr std::uint32_t kSyscfgExticr2 = kSyscfgBase + 0x0CU;  // EXTI4..7
+inline constexpr std::uint32_t kSyscfgExticr4 = kSyscfgBase + 0x14U;  // EXTI12..15 (2 = port C)
 
 // ------------------------------------------------------------------ Cortex-M4 core
 inline constexpr std::uint32_t kSysTickCsr = 0xE000E010U;
@@ -224,6 +225,7 @@ inline constexpr unsigned kIrqExti1 = 7U;
 inline constexpr unsigned kIrqExti4 = 10U;
 inline constexpr unsigned kIrqExti9_5 = 23U;
 inline constexpr unsigned kIrqUsart2 = 38U;
+inline constexpr unsigned kIrqExti15_10 = 40U;
 
 inline void nvic_enable(unsigned irq) { reg(kNvicIser0 + 4U * (irq / 32U)) = 1U << (irq % 32U); }
 inline void nvic_disable(unsigned irq) { reg(kNvicIcer0 + 4U * (irq / 32U)) = 1U << (irq % 32U); }

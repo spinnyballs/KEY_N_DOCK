@@ -312,7 +312,56 @@ void c_i2c(const Args&) {
   out("(0x3C shows on I2C2 with the JP_OI2C shunts on that side)");
 }
 
+// Set by `rtc alarm <s>`: the next `stop2` also wakes on the clock chip's INT
+// pin (PC13). The product image has board::kRtcAlarmWake for this, which is
+// off.
+bool g_alarm_wake = false;
+
+// Clock alarm wake (bring-up 3.6). The chip's INT pin has to be wired to PC13
+// by hand first: nothing on the carrier or the adapter connects it.
+void rtc_alarm(const Args& a) {
+  if (!a.has(2)) {
+    bool fired = false;
+    if (!g_rtc.wake_fired(fired)) {
+      out(g_rtc.kind() == RtcKind::kNone ? kNoRtc : "ERR");
+      return;
+    }
+    // A look at the pin itself: pull-up on, read, back to Analog. HIGH is
+    // also what an unwired pin reads. The PCF8563 holds INT LOW after the
+    // time is up; the RV-3028 only pulses it for 7.8 ms, too short to see here.
+    g_gpio.configure(board::kRtcIntN, hal::PinMode::kInputPullUp);
+    g_clock.delay_ms(2U);
+    const bool low = !g_gpio.read(board::kRtcIntN);
+    g_gpio.configure(board::kRtcIntN, hal::PinMode::kAnalog);
+    OUTF("alarm fired %d  PC13 (INT) reads %s  wake on PC13 at the next stop2: %s", fired ? 1 : 0, low ? "LOW" : "HIGH",
+         g_alarm_wake ? "yes" : "no");
+    return;
+  }
+  std::uint32_t sec = 0;
+  if (!a.u32(2, sec) || sec > drv::RtcChip::kWakeMaxS) {
+    out("ERR rtc alarm <seconds 1..255>, rtc alarm 0 = cancel, rtc alarm = state");
+    return;
+  }
+  if (sec == 0U) {
+    g_alarm_wake = false;
+    out(g_rtc.wake_cancel() ? "OK alarm cancelled, INT released" : g_rtc.kind() == RtcKind::kNone ? kNoRtc : "ERR");
+    return;
+  }
+  if (!g_rtc.wake_after(sec)) {
+    out(g_rtc.kind() == RtcKind::kNone ? kNoRtc : "ERR");
+    return;
+  }
+  g_alarm_wake = true;
+  OUTF("OK INT goes LOW in %lu s (%s). Type stop2 now: this time it also wakes on PC13.",
+       static_cast<unsigned long>(sec),
+       g_rtc.kind() == RtcKind::kPcf8563 ? "PCF8563: stays LOW until rtc alarm 0" : "RV-3028: a 7.8 ms pulse");
+}
+
 void c_rtc(const Args& a) {
+  if (a.is(1, "alarm")) {
+    rtc_alarm(a);
+    return;
+  }
   if (a.is(1, "set")) {
     std::uint32_t t = 0;
     if (!a.u32(2, t)) {
@@ -600,7 +649,8 @@ void c_pbkdf2(const Args& a) {
 }
 
 void c_stop2(const Args&) {
-  out("STOP2 now: wake with Up/Enter, Hall or USB. Measure current now (3.1).");
+  out(g_alarm_wake ? "STOP2 now: wake with any button, Hall, USB or the clock alarm on PC13. Measure current now (3.1)."
+                   : "STOP2 now: wake with any button (Up/Enter/Down), Hall or USB. Measure current now (3.1).");
   out("OLED: asleep, PB13/PB14 Analog, PB0 HIGH (it only keeps its supply through a closed JP_KOLED).");
   // Display and charge pump off first: with JP_KOLED closed the module stays
   // powered and this is its sleep state (O3 case a).
@@ -609,12 +659,17 @@ void c_stop2(const Args&) {
   g_oled_port.power_off();
   g_gpio.write(board::kVaultLedN, true);
   g_clock.delay_ms(20U);
-  const stm32::WakeSource w = stm32::enter_stop2();
+  const stm32::WakeSource w = stm32::enter_stop2(g_alarm_wake);
   (void)stm32::Trng::enable_clock();
   // Supply back before anything uses I2C1 again.
   if (oled_start()) oled_lines("KEY_N_DOCK", "AWAKE");
-  const char* names[] = {"none", "Up", "Enter", "Hall", "VBUS"};
-  OUTF("woke: %s", names[static_cast<unsigned>(w)]);
+  OUTF("woke: %s", stm32::wake_source_name(w));
+  if (g_alarm_wake) {
+    // One sleep per `rtc alarm`. Whatever woke it, switch the timer off so
+    // the PCF8563 lets go of INT.
+    g_alarm_wake = false;
+    (void)g_rtc.wake_cancel();
+  }
 }
 
 // ---- IR (Key side). IR_PWR is cut by the Hall interlock unless docked.
@@ -746,7 +801,9 @@ const bringup::Command kCmds[] = {
     {"btn", "[s]: show buttons and Hall live", c_btn},
     {"adc", ": AAA and VDDA in mV", c_adc},
     {"i2c", ": scan I2C1, and I2C2 when the OLED is there (expect 3C 52 60)", c_i2c},
-    {"rtc", "[set <unix>|fix|clkout <0|1>]: clock chip (RV-3028 or PCF8563 adapter): time, flags, settings", c_rtc},
+    {"rtc", "[set <unix>|fix|clkout <0|1>|alarm [<s>]]: clock chip (RV-3028 or PCF8563 adapter): time, flags, "
+            "settings, alarm for a stop2 wake",
+     c_rtc},
     {"lse", ": R2, STM32 LSE in bypass mode from the RV-3028 CLKOUT", c_lse},
     {"atecc", "[rand]: ATECC608B revision, serial, lock state (never locks)", c_atecc},
     {"oled", "[off|pwr <0|1>|bus]: test pattern / sleep / Q_OLED supply / which I2C bus", c_oled},
@@ -760,7 +817,8 @@ const bringup::Command kCmds[] = {
     {"trng", ": 16 random bytes", c_trng},
     {"flash", "[test [force]]: erase/program timing on page 127", c_flash},
     {"pbkdf2", "[iterations]: time the PIN KDF (V10)", c_pbkdf2},
-    {"stop2", ": sleep until a button/Hall/USB wake, OLED supply off (3.1)", c_stop2},
+    {"stop2", ": sleep until a button/Hall/USB wake (or the clock alarm after rtc alarm <s>), OLED supply off (3.1)",
+     c_stop2},
     {"ir", "...: IR calibration (type ir for the list)", c_ir},
     {"tune", "[<name> <value>]: IR timing (knd/ir_tuning.hpp)", c_tune},
 };
