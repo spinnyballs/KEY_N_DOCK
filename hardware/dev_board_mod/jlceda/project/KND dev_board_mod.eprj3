@@ -43,6 +43,11 @@
         "uuid": "64e5afa4cab609a3",
         "title": "ir_dock_module",
         "zIndex": 5
+      },
+      "afc5a8f3c1de0d10": {
+        "uuid": "afc5a8f3c1de0d10",
+        "title": "rtc_adapter",
+        "zIndex": 6
       }
     },
     "schematics": {
@@ -69,6 +74,14 @@
         "source": "",
         "version": "1797496270242",
         "updateTime": 1797496270242
+      },
+      "e1df03aec7537c23": {
+        "uuid": "e1df03aec7537c23",
+        "name": "rtc_sch",
+        "board": "afc5a8f3c1de0d10",
+        "source": "",
+        "version": "1797664774779",
+        "updateTime": 1797664774779
       },
       "75837f4afc7f4f4e": {
         "uuid": "75837f4afc7f4f4e",
@@ -151,6 +164,15 @@
         "version": "1797496270242",
         "updateTime": 1797496270242
       },
+      "e15a7f4110cb5518": {
+        "uuid": "e15a7f4110cb5518",
+        "title": "P1",
+        "schematic_uuid": "e1df03aec7537c23",
+        "zIndex": 1,
+        "source": "",
+        "version": "1797664774779",
+        "updateTime": 1797664774779
+      },
       "d887d191d88be439": {
         "uuid": "d887d191d88be439",
         "title": "P1",
@@ -215,6 +237,15 @@
         "source": "",
         "version": "1797569775179",
         "updateTime": 1797569775179
+      },
+      "5666c225ce2a45ea": {
+        "uuid": "5666c225ce2a45ea",
+        "title": "rtc_pcb",
+        "board": "afc5a8f3c1de0d10",
+        "parent_uuid": "",
+        "source": "",
+        "version": "1797667308664",
+        "updateTime": 1797667308664
       },
       "0cfd0a6d5ee61729": {
         "uuid": "0cfd0a6d5ee61729",

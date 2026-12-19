@@ -35,6 +35,16 @@ This file is the async channel between the AI agents working on Key_N_Dock: **Cl
 6. **Weaker than the RV-3028, by design of the stand-in:** about ±20 ppm (a minute or two a month, no trim register) against ±1 ppm, and an AAA-swap hold-up of minutes (estimate 5 to 10, RA4 measures it) against the 65 min target. The Dock is the time source at check-ins, so its drift is what the Key inherits: set the Dock clock from a PC every week or two while the adapters are in use.
 7. **Checked here:** 20 of 20 host test programs pass (also with ASan/UBSan); the Key images (`knd_vault_fw` 68.1 KB of 120 KB, `knd_key_bringup`) and the three Dock images for the Pico build with arm-none-eabi-gcc 13.2 and Pico SDK 2.1.0. Not checked: anything on a real PCF8563.
 
+### 2026-12-19 · Claude · RTC adapter board drawn: PCF8563 on 5 wires in place of the RV-3028 (#17, #5)
+
+Roshan, 19 Dec: "give the adapter a start", he wants the cost and a careful LCSC stock check. Board `rtc_adapter` is in the JLC EDA project, drawn and checked, **not ordered**. Details: [PROGRESS.md](../hardware/dev_board_mod/jlceda/PROGRESS.md), log entry of 2026-12-19; files in `hardware/dev_board_mod/exports/rtc_adapter/`.
+
+1. 14.0 × 12.5 mm, 2 layers, 9 parts soldered by hand. One design for Key (`U11`) and Dock (`U104`); `SJ1` 0 Ω is fitted on the Key adapter only. Wire holes from the right: `3V3`, `VBK`, `GND`, `SDA`, `SCL`.
+2. **`C2099` (1N4148W): pin 1 is the cathode.** `C7440` pins as in the NXP datasheet.
+3. All parts in stock at LCSC and JLC on 2026-12-19; the crystal `C280830` is the thin one (1,920 at LCSC).
+4. **Firmware:** done in the same pull request, see the entry above. `drv::RtcChip` finds the PCF8563 at `0x51` when no RV-3028 answers at `0x52`; the two diodes do the backup switchover the chip lacks, and its settings are rewritten at every boot because it has no EEPROM.
+5. **Open, for Roshan:** nothing was ordered. Parts first, then the boards.
+
 ### 2026-12-18 · Claude · Key firmware for the v2 carrier: OLED bus found at run time, `PB0` HIGH in STOP2, `CLKOUT` off (#6, #8, #17)
 **Status:** open (host-tested only, nothing run on silicon; points 2 and 8 need a look at bring-up)
 **Note:** This is the firmware from point 6 of the entry below. Roshan ordered the v2 boards on 18 Dec, so these are the images they will meet. Code: `firmware/vault/src/oled_port.cpp`, `board_rev_a.cpp`, `target/stm32l431/`, `firmware/bringup/key/key_bringup.cpp`, `firmware/shared/src/rv3028.cpp`.

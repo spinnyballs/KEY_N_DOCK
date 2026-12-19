@@ -1,9 +1,10 @@
-"""Check all five boards, then write their order files and pictures (about 5 minutes). Exit code 1 if any check fails.
+"""Check all six boards, then write their order files and pictures (about 5 minutes). Exit code 1 if any check fails.
 
 Usage: py -3.12 -X utf8 export_all.py <session id>      then ./sync_to_repo.sh
 
 Checks: schematic pages against spec/*.json, DNP flags (spec/dnp.json), DRC, the net of every pad against spec/*.json,
 isolation on the carrier, both chip boards against their sockets, and that each BOM lists exactly the parts JLC should fit.
+RTC adapter (drawn by hand, soldered by hand): also conn_check.py (every net really joined) and spacing_check.py (0.8 mm between parts).
 Writes: schematic pictures and netlists, Gerber, BOM, CPL, PDF and a picture drawn from the Gerber.
 """
 import csv
@@ -24,6 +25,7 @@ BOARDS = {  # export folder: board, design files (one per schematic page), previ
     "u2": ("u2_mdbt50q_breakout", ["u2_breakout"], 26),
     "ir_key": ("ir_key_module", ["ir_key"], 30),
     "ir_dock": ("ir_dock_module", ["ir_dock"], 30),
+    "rtc_adapter": ("rtc_adapter", ["rtc_adapter"], 60),
 }
 DNP = json.loads((HERE / "spec/dnp.json").read_text("utf8"))
 failed = []
@@ -68,7 +70,8 @@ for folder, (board, pages, ppm) in BOARDS.items():
     check("DRC", drc == [], drc)
     want = {f"{p['des']}.{pin}": net or "" for s in specs for p in s["parts"] for pin, net in p.get("nets", {}).items()}
     got = {}
-    for pad in run("copper_dump.js", {"board": board})["pads"]:
+    copper = run("copper_dump.js", {"board": board})
+    for pad in copper["pads"]:
         got.setdefault(pad[0], set()).add(pad[1] or "")
     bad = [f"{k}: {got.get(k)} instead of {n}" for k, n in want.items() if got.get(k) != {n}]
     check(f"net of {len(want)} pads", not bad, bad[:10])
@@ -77,6 +80,13 @@ for folder, (board, pages, ppm) in BOARDS.items():
         check("isolation: Key/Dock gap and vault/comms moat", m["bad"] == [] and not m["crossingNets"], m)
     else:
         (OUT / folder).mkdir(exist_ok=True)
+    if folder == "rtc_adapter":
+        dump = OUT / folder / "copper.json"
+        dump.write_text(json.dumps({"value": copper}), "utf8")
+        for script, arg in (("conn_check.py", []), ("spacing_check.py", [pages[0]])):
+            r = subprocess.run([sys.executable, "-I", "-X", "utf8", str(HERE / script), *arg, str(dump)], capture_output=True, text=True, encoding="utf8", cwd=HERE)
+            check(f"{script}: {r.stdout.strip().splitlines()[-1]}", r.returncode == 0, r.stdout[-600:])
+        dump.unlink()
     if folder in ("u1", "u2"):
         k = folder.upper()
         r = run("socket_check.js", {"pairs": [{"board": board, "des": ["J1", "J2"], "carrier": [f"J_{k}L", f"J_{k}R"]}]})[board]
@@ -88,7 +98,7 @@ for folder, (board, pages, ppm) in BOARDS.items():
     should = sorted(p["des"] for s in specs for p in s["parts"] if p["des"] not in DNP[board])
     check(f"BOM lists the {len(should)} parts to fit", fitted == should, sorted(set(fitted) ^ set(should)))
     gerber = OUT / folder / f"{board}_gerber.zip"
-    for name, side in ([("_top", "top"), ("_bottom", "bottom")] if folder == "carrier" else [("", "both")]):
+    for name, side in ([("_top", "top"), ("_bottom", "bottom")] if folder in ("carrier", "rtc_adapter") else [("", "both")]):
         subprocess.run([sys.executable, "-X", "utf8", str(HERE / "gerber_preview.py"), str(gerber), str(OUT / folder / f"{folder}_preview{name}.png"), side, str(ppm)], check=True)
 print("ALL CHECKS PASSED" if not failed else f"{len(failed)} FAILED: {failed}")
 sys.exit(bool(failed))
