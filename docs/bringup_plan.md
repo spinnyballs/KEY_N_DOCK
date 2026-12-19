@@ -176,6 +176,8 @@ The RV-3028-C7 is in short supply (quotes of ¥250 to ¥272 each on 2026-12-19),
 
 What is worse than the RV-3028, so nobody is surprised at the bench: accuracy is the crystal's (about ±20 ppm, one to two minutes a month, against 3 s a month), which matters for TOTP codes if the Key goes weeks without a check-in; and the Key's AAA-swap hold-up is minutes, not an hour (RA4 measures it).
 
+**Building it.** The board is 14.0 × 12.5 mm with nine parts, all on the part side: `U1`, `Y1`, `C1`, `C2`, `C3`, `R1`, `D1`, `D2` and, on the Key adapter only, `SJ1` (0 Ω). `C1B`, `R2` and `TP_CLK` stay empty. `D1` and `D2` go on with their cathode bars pointing away from the wire holes, as printed. The five wire holes are along one edge; seen from the part side they read, from the right, `3V3` (square pad), `VBK`, `GND`, `SDA`, `SCL`. The names are printed on both sides, and the back also carries the `SJ1` rule.
+
 **Wires** (thin enamelled or wire-wrap wire; the adapter's pads are labelled). The landing points are the big pads of parts next to the empty footprint, which are easier to hit than the 0.9 mm clock pads. Check each one with a continuity test to the named `U11`/`U104` pad before powering up. Positions are from `exports/carrier/carrier_100x100_cpl.csv`.
 
 | Adapter pad | Key half | Dock half | Same net as clock pad |
