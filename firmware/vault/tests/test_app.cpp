@@ -558,6 +558,122 @@ void app_sleep_without_clock_locks() {
   CHECK(k.view() == View::kHome);
 }
 
+// A clock chip that answers but does not count (on the hand-wired PCF8563
+// adapter: a crystal that isn't running) reads the same before and after
+// every sleep. That looks like "no time passed", so the lock timers would
+// never fire and the session would stay open for good. The app notices that
+// the reading did not move while the Key was awake, and locks.
+void app_sleep_with_a_stopped_clock_locks() {
+  sim::KeyRig k(11);
+  (void)setup_key(k);
+  add_entry(k, "PHRASE", "me@exampl", "BANK");
+  CHECK(k.shows("BACKUP!"));  // never backed up, and the Key knows the date
+  k.a().rtc_reading(5000U, k.now);  // main(): the first reading, right after begin()
+  k.advance(App::kDisplayOffMs + 1000, 1000);  // awake for half a minute
+  CHECK(k.session.unlocked());
+  CHECK(!k.a().rtc_stalled());
+
+  // Going to sleep, the RTC still says 5000.
+  CHECK_EQ(k.a().on_wake(5000U, 5000U), 0U);
+  CHECK(k.a().rtc_stalled());
+  CHECK(!k.session.unlocked());
+  CHECK(k.view() == View::kLocked);
+  CHECK_EQ(k.a().index_size(), 0U);
+  CHECK_EQ(k.strikes.outstanding(), 0U);  // an ordinary lock: no try used, nothing wiped
+
+  // A clock that stands still is no clock: the date is not used either (no
+  // TOTP codes, no backup reminder), as when the RTC lost its supply.
+  k.press(Btn::kUp);
+  unlock(k);
+  CHECK(k.view() == View::kHome);
+  CHECK(k.shows("HOME") && !k.shows("BACKUP!"));
+  CHECK_EQ(k.a().index_size(), 1U);
+
+  // It locks at every wake for as long as the clock stands still.
+  k.advance(App::kDisplayOffMs + 1000, 1000);
+  CHECK(k.session.unlocked());
+  CHECK_EQ(k.a().on_wake(5000U, 5000U), 0U);
+  CHECK(!k.session.unlocked());
+
+  // The clock counts again: back to normal.
+  k.press(Btn::kUp);
+  unlock(k);
+  k.advance(App::kDisplayOffMs + 1000, 1000);
+  const std::uint32_t slept = k.a().on_wake(5031U, 5051U);
+  CHECK_EQ(slept, 20000U);
+  CHECK(!k.a().rtc_stalled());
+  k.now += slept;
+  k.a().tick(k.now);
+  CHECK(k.session.unlocked());
+  k.press(Btn::kUp);
+  CHECK(k.shows("BACKUP!"));
+}
+
+// The same second before and after a sleep is normal when the sleep was
+// short. Only awake time counts against the clock, and a working clock is
+// never mistaken for a stopped one.
+void app_short_sleeps_are_not_a_stopped_clock() {
+  sim::KeyRig k(12);
+  (void)setup_key(k);
+  k.a().rtc_reading(5000U, k.now);
+  k.advance(App::kDisplayOffMs + 1000, 1000);  // display off: the main loop sleeps
+  CHECK_EQ(k.a().on_wake(5031U, 5031U), 0U);   // asleep for less than a second
+  CHECK(k.session.unlocked());
+  CHECK(!k.a().rtc_stalled());
+  // Woken and back to sleep within that same second, a few times (the Hall
+  // sensor passing a magnet, say).
+  for (int i = 0; i < 4; ++i) {
+    k.advance(400, 100);
+    CHECK_EQ(k.a().on_wake(5031U, 5031U), 0U);
+    CHECK(k.session.unlocked());
+    CHECK(!k.a().rtc_stalled());
+  }
+  // But the awake time adds up over such sleeps: after kRtcStallMs awake
+  // with the reading still at 5031, the clock is not counting.
+  for (int i = 0; i < 4; ++i) {
+    k.advance(400, 100);
+    (void)k.a().on_wake(5031U, 5031U);
+  }
+  CHECK(k.a().rtc_stalled());
+  CHECK(!k.session.unlocked());
+
+  // A working clock: the reading moves while the Key is awake.
+  k.press(Btn::kUp);
+  unlock(k);
+  k.advance(App::kDisplayOffMs + 1000, 1000);
+  CHECK_EQ(k.a().on_wake(5071U, 5071U), 0U);
+  CHECK(!k.a().rtc_stalled());
+  CHECK(k.session.unlocked());
+
+  // After a real sleep the millisecond clock jumps forward by the time
+  // asleep. That jump is not awake time: going straight back to sleep in the
+  // same RTC second must not look like a stopped clock.
+  k.advance(1000, 100);
+  const std::uint32_t slept = k.a().on_wake(5072U, 5092U);
+  CHECK_EQ(slept, 20000U);
+  k.now += slept;
+  k.a().tick(k.now);
+  k.advance(200, 100);
+  CHECK_EQ(k.a().on_wake(5092U, 5092U), 0U);
+  CHECK(!k.a().rtc_stalled());
+  CHECK(k.session.unlocked());
+}
+
+// Without the reading from main() at boot there is nothing to compare the
+// first sleep with: the stopped clock is caught one sleep later.
+void app_stopped_clock_without_a_boot_reading() {
+  sim::KeyRig k(13);
+  (void)setup_key(k);
+  k.advance(App::kDisplayOffMs + 1000, 1000);
+  CHECK_EQ(k.a().on_wake(5000U, 5000U), 0U);
+  CHECK(k.session.unlocked());
+  k.press(Btn::kUp);
+  k.advance(App::kDisplayOffMs + 1000, 1000);
+  CHECK_EQ(k.a().on_wake(5000U, 5000U), 0U);
+  CHECK(k.a().rtc_stalled());
+  CHECK(!k.session.unlocked());
+}
+
 // The time asleep is capped, so a very long sleep can't wrap the 32-bit
 // millisecond clock back into "a moment ago" (49.7 days is 2^32 ms).
 void app_long_sleep_locks() {
@@ -754,6 +870,9 @@ int main() {
   app_wrong_pins_wipe();
   app_session_cap();
   app_sleep_without_clock_locks();
+  app_sleep_with_a_stopped_clock_locks();
+  app_short_sleeps_are_not_a_stopped_clock();
+  app_stopped_clock_without_a_boot_reading();
   app_long_sleep_locks();
   app_sleep_without_clock_before_setup();
   app_change_pin_and_settings();

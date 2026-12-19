@@ -133,9 +133,11 @@ class IHardwareBinder {
   ~IHardwareBinder() = default;
 };
 
-// ------------------------------------------------------------------ UTC clock (U11 RV-3028-C7)
-// Kept running from VBACKUP_RTC across AAA swaps. now() returns false when
-// the clock lost power (PORF): the dead-man logic then treats time as unknown.
+// ------------------------------------------------------------------ UTC clock (U11)
+// The RV-3028-C7, or the PCF8563 adapter board on its pads. Kept running
+// from VBACKUP_RTC across AAA swaps. now() returns false when there is no
+// chip, and from a loss of its supply until the time is set again: the app
+// then treats the time as unknown.
 class IRtc {
  public:
   [[nodiscard]] virtual bool now(std::uint64_t& unix_s) noexcept = 0;

@@ -20,7 +20,7 @@
 #include "knd/bringup/ir_cal.hpp"
 #include "knd/bringup/shell.hpp"
 #include "knd/drivers/atecc608.hpp"
-#include "knd/drivers/rv3028.hpp"
+#include "knd/drivers/rtc_chip.hpp"
 #include "knd/drivers/ssd1306.hpp"
 #include "knd/hw_config.hpp"
 #include "knd/ir_tuning.hpp"
@@ -46,7 +46,10 @@ stm32::Trng g_trng;
 stm32::Battery g_batt;
 stm32::I2c g_i2c(stm32::I2c::Instance::kI2c1);
 stm32::I2c g_i2c2(stm32::I2c::Instance::kI2c2);  // the OLED's own bus (JP_OI2C on the I2C2 side)
-drv::Rv3028 g_rtc(g_i2c);
+// U11: the RV-3028 (0x52) or the PCF8563 adapter board on its pads (0x51).
+drv::RtcChip g_rtc(g_i2c, drv::RtcChip::Board::kKey);
+using RtcKind = drv::RtcChip::Kind;
+constexpr const char* kNoRtc = "no clock chip at 0x52 (RV-3028) or 0x51 (PCF8563 adapter)";
 // OLED supply (Q_OLED on PB0) and bus (JP_OI2C): found on I2C1 or I2C2.
 vault::OledPort g_oled_port({g_gpio, g_clock, g_i2c, g_i2c2});
 drv::Ssd1306 g_oled(g_oled_port);
@@ -159,18 +162,33 @@ bool selftest() {
   crypto::wipe(r2, 32);
   t.result("trng", trng, trng ? "2 blocks differ" : "seed/clock error");
 
-  bool rtc_ok = g_rtc.present();
   bool wrote = false;
-  rtc_ok = rtc_ok && g_rtc.ensure_config(drv::Rv3028::kKeyConfig, wrote);
-  std::uint8_t bk = 0, ck = 0;
-  rtc_ok = rtc_ok && rtc_config_ok(bk, ck);
-  std::snprintf(d, sizeof(d), "EE backup 0x%02x clkout 0x%02x%s", bk, ck, wrote ? " (written now)" : "");
-  t.result("rtc_cfg", rtc_ok, rtc_ok ? d : "no ACK at 0x52 or EEPROM wrong");
+  bool rtc_ok = g_rtc.begin(wrote);
+  if (g_rtc.kind() == RtcKind::kPcf8563) {
+    std::uint8_t ctrl[2] = {}, clk = 0xFF;
+    rtc_ok = rtc_ok && g_i2c.read_reg(drv::Pcf8563::kAddr, drv::Pcf8563::kRegCtrl1, ctrl, 2U) &&
+             g_i2c.read_reg(drv::Pcf8563::kAddr, drv::Pcf8563::kRegClkout, &clk, 1U) &&
+             (clk & drv::Pcf8563::kClkoutFe) == 0U;
+    std::snprintf(d, sizeof(d), "PCF8563 adapter: ctrl1 0x%02x clkout 0x%02x%s",
+                  ctrl[0] & drv::Pcf8563::kCtrl1Used, clk & (drv::Pcf8563::kClkoutFe | drv::Pcf8563::kClkoutFdMask),
+                  wrote ? " (written now)" : "");
+    t.result("rtc_cfg", rtc_ok, rtc_ok ? d : "PCF8563 at 0x51 does not take its settings");
+  } else if (g_rtc.kind() == RtcKind::kRv3028) {
+    std::uint8_t bk = 0, ck = 0;
+    rtc_ok = rtc_ok && rtc_config_ok(bk, ck);
+    std::snprintf(d, sizeof(d), "RV-3028: EE backup 0x%02x clkout 0x%02x%s", bk, ck, wrote ? " (written now)" : "");
+    t.result("rtc_cfg", rtc_ok, rtc_ok ? d : "RV-3028 at 0x52: EEPROM wrong");
+  } else {
+    t.result("rtc_cfg", false, kNoRtc);
+  }
   std::uint32_t a = 0, b = 0;
   bool tick = g_rtc.read_unix(a);
   g_clock.delay_ms(1100U);
   tick = tick && g_rtc.read_unix(b) && (b - a == 1U || b - a == 2U);
-  t.result("rtc_tick", tick, tick ? "counts seconds" : "UNIX counter not running");
+  t.result("rtc_tick", tick,
+           tick ? "counts seconds"
+                : g_rtc.kind() == RtcKind::kPcf8563 ? "not counting: check crystal Y1 and C1 on the adapter"
+                                                    : "seconds counter not running");
 
   std::uint8_t rev[4] = {}, sn[9] = {};
   const bool se = g_atecc.wake() && g_atecc.info(rev) && g_atecc.serial_number(sn);
@@ -264,7 +282,11 @@ int i2c_scan(drv::II2c& bus) {
   int n = 0;
   for (std::uint8_t addr = 0x08; addr < 0x78; ++addr) {
     if (bus.probe(addr)) {
-      const char* what = addr == 0x3C ? "SSD1306 OLED" : addr == 0x52 ? "RV-3028 RTC" : addr == 0x60 ? "ATECC608B" : "?";
+      const char* what = addr == 0x3C   ? "SSD1306 OLED"
+                         : addr == 0x52 ? "RV-3028 RTC"
+                         : addr == 0x51 ? "PCF8563 RTC (adapter board)"
+                         : addr == 0x60 ? "ATECC608B"
+                                        : "?";
       OUTF("  0x%02x  %s", addr, what);
       ++n;
     }
@@ -286,7 +308,8 @@ void c_i2c(const Args&) {
     out("I2C2 (PB13/PB14, OLED only):");
     n += i2c_scan(g_i2c2);
   }
-  OUTF("%d device(s); expect 0x3C, 0x52, 0x60 (0x3C on I2C2 with the JP_OI2C shunts on that side)", n);
+  OUTF("%d device(s); expect 0x3C, 0x60 and the clock at 0x52 (RV-3028) or 0x51 (PCF8563 adapter)", n);
+  out("(0x3C shows on I2C2 with the JP_OI2C shunts on that side)");
 }
 
 void c_rtc(const Args& a) {
@@ -296,38 +319,76 @@ void c_rtc(const Args& a) {
       out("ERR rtc set <unix seconds>");
       return;
     }
-    out(g_rtc.set_unix(t) ? "OK" : "ERR");
+    out(g_rtc.set_unix(t) ? "OK"
+        : g_rtc.kind() == RtcKind::kPcf8563 ? "ERR (the PCF8563 takes 946684800..4102444799, years 2000-2099)"
+                                            : "ERR");
     return;
   }
   if (a.is(1, "fix")) {
     bool wrote = false;
-    const bool ok = g_rtc.ensure_config(drv::Rv3028::kKeyConfig, wrote);
-    out(ok ? (wrote ? "OK EEPROM written (BSM level, TCE on 3k, CLKOUT off)" : "OK already correct") : "ERR");
+    const bool ok = g_rtc.begin(wrote);
+    if (!ok) {
+      out(g_rtc.kind() == RtcKind::kNone ? kNoRtc : "ERR");
+    } else if (g_rtc.kind() == RtcKind::kPcf8563) {
+      out(wrote ? "OK PCF8563 settings written (CLKOUT off, timer and alarms off; calendar restarted if it was lost)"
+                : "OK already correct");
+    } else {
+      out(wrote ? "OK EEPROM written (BSM level, TCE on 3k, CLKOUT off)" : "OK already correct");
+    }
     return;
   }
   if (a.is(1, "clkout")) {
-    // RAM only: back to the stored setting (off) at the RTC's next power-up
-    // or at 00:00. For bring-up R2 and for scoping PC14.
+    // Not stored. RV-3028: back to off at its next power-up or at 00:00; for
+    // bring-up R2 and for scoping PC14. PCF8563: back to off at the next
+    // boot; the pin only goes to TP_CLK on the adapter, for measuring Y1.
     std::uint32_t v = 0;
     if (!a.u32(2, v)) {
       out("ERR rtc clkout <0|1>");
       return;
     }
-    out(g_rtc.set_clkout(v != 0U) ? (v != 0U ? "OK CLKOUT on, 32.768 kHz on PC14 (adds ~1.6 uA; not stored)" : "OK CLKOUT off")
-                                  : "ERR");
+    if (!g_rtc.set_clkout(v != 0U)) {
+      out("ERR");
+    } else if (v == 0U) {
+      out("OK CLKOUT off");
+    } else if (g_rtc.kind() == RtcKind::kPcf8563) {
+      out("OK CLKOUT on, 32.768 kHz at TP_CLK on the adapter (open-drain: needs R2 10k fitted; not on PC14)");
+    } else {
+      out("OK CLKOUT on, 32.768 kHz on PC14 (adds ~1.6 uA; not stored)");
+    }
     return;
   }
   std::uint32_t t = 0;
   bool lost = true;
-  std::uint8_t st = 0, bk = 0, ck = 0;
-  const bool ok = g_rtc.read_unix(t) && g_rtc.power_lost(lost) &&
-                  g_i2c.read_reg(drv::Rv3028::kAddr, drv::Rv3028::kRegStatus, &st, 1U);
-  (void)rtc_config_ok(bk, ck);
-  if (!ok) {
-    out("ERR no RV-3028 at 0x52");
+  const bool time_ok = g_rtc.read_unix(t);  // also looks for the chip
+  if (g_rtc.kind() == RtcKind::kPcf8563) {
+    std::uint8_t r[16] = {};
+    if (!g_i2c.read_reg(drv::Pcf8563::kAddr, drv::Pcf8563::kRegCtrl1, r, sizeof(r))) {
+      out("ERR PCF8563 at 0x51 stopped answering");
+      return;
+    }
+    (void)g_rtc.power_lost(lost);
+    const bool vl = (r[drv::Pcf8563::kRegSeconds] & drv::Pcf8563::kSecondsVl) != 0U;
+    if (time_ok) {
+      OUTF("PCF8563  unix %lu  time %s", static_cast<unsigned long>(t), lost ? "NOT SET (dock, or rtc set)" : "set");
+    } else {
+      OUTF("PCF8563  no time: %s", vl ? "VL flag set, supply was lost (rtc fix restarts it)" : "registers hold no date (rtc fix)");
+    }
+    OUTF("ctrl1 0x%02x ctrl2 0x%02x  VL %d  clkout 0x%02x (FE %d)  timer 0x%02x", r[0] & drv::Pcf8563::kCtrl1Used,
+         r[1] & drv::Pcf8563::kCtrl2Used, vl ? 1 : 0, r[drv::Pcf8563::kRegClkout] & 0x83U,
+         (r[drv::Pcf8563::kRegClkout] & drv::Pcf8563::kClkoutFe) ? 1 : 0, r[drv::Pcf8563::kRegTimerCtrl] & 0x83U);
+    OUTF("raw time %02x %02x %02x %02x %02x %02x %02x (sec min hour day wd month year)", r[2], r[3], r[4], r[5], r[6],
+         r[7], r[8]);
     return;
   }
-  OUTF("unix %lu  PORF %d  BSF %d  status 0x%02x", static_cast<unsigned long>(t), lost ? 1 : 0,
+  std::uint8_t st = 0, bk = 0, ck = 0;
+  const bool ok = time_ok && g_rtc.power_lost(lost) &&
+                  g_i2c.read_reg(drv::Rv3028::kAddr, drv::Rv3028::kRegStatus, &st, 1U);
+  if (!ok) {
+    out(g_rtc.kind() == RtcKind::kNone ? kNoRtc : "ERR RV-3028 at 0x52 stopped answering");
+    return;
+  }
+  (void)rtc_config_ok(bk, ck);
+  OUTF("RV-3028  unix %lu  PORF %d  BSF %d  status 0x%02x", static_cast<unsigned long>(t), lost ? 1 : 0,
        (st & drv::Rv3028::kStatusBsf) ? 1 : 0, st);
   OUTF("EE backup 0x%02x (BSM %u, TCE %d, TCR %u)  clkout 0x%02x  [rtc fix writes the Key config]", bk,
        (bk >> 2) & 3U, (bk & drv::Rv3028::kBackupTce) ? 1 : 0, bk & 3U, ck);
@@ -336,6 +397,12 @@ void c_rtc(const Args& a) {
 void c_lse(const Args&) {
   // R2: STM32 LSE in bypass mode from the RV-3028 CLKOUT on PC14. CLKOUT is
   // off by default, so switch it on for the test and off again after.
+  std::uint32_t t = 0;
+  (void)g_rtc.read_unix(t);  // looks for the chip
+  if (g_rtc.kind() == RtcKind::kPcf8563) {
+    out("SKIP the PCF8563 adapter's CLKOUT is not wired to PC14, so R2 can't run with it");
+    return;
+  }
   if (!g_rtc.set_clkout(true)) {
     out("ERR no RV-3028 at 0x52");
     return;
@@ -679,7 +746,7 @@ const bringup::Command kCmds[] = {
     {"btn", "[s]: show buttons and Hall live", c_btn},
     {"adc", ": AAA and VDDA in mV", c_adc},
     {"i2c", ": scan I2C1, and I2C2 when the OLED is there (expect 3C 52 60)", c_i2c},
-    {"rtc", "[set <unix>|fix|clkout <0|1>]: RV-3028 time, PORF, EEPROM config, CLKOUT", c_rtc},
+    {"rtc", "[set <unix>|fix|clkout <0|1>]: clock chip (RV-3028 or PCF8563 adapter): time, flags, settings", c_rtc},
     {"lse", ": R2, STM32 LSE in bypass mode from the RV-3028 CLKOUT", c_lse},
     {"atecc", "[rand]: ATECC608B revision, serial, lock state (never locks)", c_atecc},
     {"oled", "[off|pwr <0|1>|bus]: test pattern / sleep / Q_OLED supply / which I2C bus", c_oled},

@@ -1,10 +1,11 @@
 #pragma once
-// Vault HAL adapters for the I2C chips on the Key (U11 RV-3028-C7, U12
-// ATECC608B, J_KOLED SSD1306), built on the shared drivers in knd/drivers/.
+// Vault HAL adapters for the I2C chips on the Key (U11 RV-3028-C7 or the
+// PCF8563 adapter board on its pads, U12 ATECC608B, J_KOLED SSD1306), built
+// on the shared drivers in knd/drivers/.
 #include <cstdint>
 
 #include "knd/drivers/atecc608.hpp"
-#include "knd/drivers/rv3028.hpp"
+#include "knd/drivers/rtc_chip.hpp"
 #include "knd/drivers/ssd1306.hpp"
 #include "knd/vault/hal.hpp"
 #include "knd/vault/oled_port.hpp"
@@ -12,17 +13,22 @@
 
 namespace knd::stm32 {
 
-// U11: UTC from the RV-3028 UNIX counter. now() fails after a total power
-// loss (PORF), which the dead-man logic treats as "time unknown" (Soft Lock,
-// never Hard Wipe).
+// U11: UTC from the clock chip that is fitted (drv::RtcChip: RV-3028, or the
+// PCF8563 adapter). now() fails when there is no chip and after the chip lost
+// its supply, until the Dock sets the time again; the app then shows no TOTP
+// codes ("time unknown": Soft Lock, never Hard Wipe).
 class RtcClock final : public hal::IRtc {
  public:
-  explicit RtcClock(drv::Rv3028& rtc) noexcept : rtc_(rtc) {}
+  explicit RtcClock(drv::RtcChip& rtc) noexcept : rtc_(rtc) {}
   bool now(std::uint64_t& unix_s) noexcept override;
   bool set(std::uint64_t unix_s) noexcept override;
+  // The chip's seconds count, for measuring the time asleep around STOP2
+  // (App::on_wake). Unlike now() it also works before the time was set.
+  // 0 = the chip can't be read.
+  std::uint32_t seconds() noexcept;
 
  private:
-  drv::Rv3028& rtc_;
+  drv::RtcChip& rtc_;
 };
 
 // U12: HMAC-SHA256 with the secret in slot kBindSlot (decision D5). Wakes the
@@ -81,15 +87,17 @@ class KeyDisplay {
 // What main() learns from the display and the RTC at boot.
 struct BootChips {
   bool oled_ok = false;
-  bool rtc_ok = false;
-  bool rtc_wrote = false;  // the RTC EEPROM had to be written (first boot)
+  bool rtc_ok = false;     // a clock chip answered and has its settings
+  bool rtc_wrote = false;  // its settings had to be written
+  drv::RtcChip::Kind rtc_kind = drv::RtcChip::Kind::kNone;
 };
 
-// Starts the display, then checks the RTC configuration (Rv3028::kKeyConfig).
+// Starts the display, then finds the clock chip and checks its settings
+// (drv::RtcChip::begin).
 // The order matters on the modular carrier: after reset the OLED has no
 // supply (PB0 HIGH), and with the JP_OI2C shunts on the shared side an
 // unpowered module can hold SDA/SCL of I2C1 through its protection diodes.
 // So the supply comes up before the first transfer to the RTC.
-BootChips start_display_and_rtc(KeyDisplay& display, drv::Rv3028& rtc) noexcept;
+BootChips start_display_and_rtc(KeyDisplay& display, drv::RtcChip& rtc) noexcept;
 
 }  // namespace knd::stm32

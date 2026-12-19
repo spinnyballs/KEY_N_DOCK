@@ -143,7 +143,7 @@ Each chip gets a pass/fail list. The test firmware that drives them is listed in
 | V3 | Buttons `PA0`/`PA1`/`PA4` (carrier `SW_UP`/`SW_SEL`/`SW_DN`): press each, long-press each, Up+Down together. | Each press reported once, no bounce events with the RC + 30 ms software debounce. `PA0`/`PA1` wake from STOP2. |
 | V4 | ADC `PA6`: PSU at 0.90 / 1.05 / 1.20 / 1.50 V on `J_AAA`. | Reading within **±20 mV** of the DMM at `J_AAA` (after the 10 kΩ/100 nF filter). The firmware's `≥ 1050 mV` flash-write gate switches at the right point. |
 | V5 | `PA5` `VBUS_SENSE` EXTI: plug/unplug `J1`. | One edge per plug/unplug. On the AAA alone with no cable, `PA5` reads LOW and `VBUS_SENSE` is below 0.1 V (see 1.3). |
-| V6 | I2C1 scan (`PB6`/`PB7`, command `i2c`) with the OLED unplugged, then plugged and powered (`oled pwr 1`). When the OLED was found on its own bus, `i2c` lists I2C2 (`PB13`/`PB14`) as well. | `0x52` (RV-3028) and `0x60` (ATECC608B) without the OLED; `0x3C` added with it. Logic analyzer on `J_LA_K` 4–5: rise time < 1 µs at 100 kHz and **< 300 ns at 400 kHz** (O2 runs the bus at 400 kHz; the OLED module's own pull-ups add to `R_I2C1/2`; note the combined value). |
+| V6 | I2C1 scan (`PB6`/`PB7`, command `i2c`) with the OLED unplugged, then plugged and powered (`oled pwr 1`). When the OLED was found on its own bus, `i2c` lists I2C2 (`PB13`/`PB14`) as well. | `0x52` (RV-3028) and `0x60` (ATECC608B) without the OLED; `0x3C` added with it. While `U11` is empty (2026-12-19) only `0x60` answers; with the PCF8563 adapter wired on (§4.2a) the clock answers at `0x51`. Logic analyzer on `J_LA_K` 4–5: rise time < 1 µs at 100 kHz and **< 300 ns at 400 kHz** (O2 runs the bus at 400 kHz; the OLED module's own pull-ups add to `R_I2C1/2`; note the combined value). |
 | V7 | TRNG: read 1 MB, run a quick health check (no stuck words, byte histogram flat). | TRNG ready, no seed/clock errors. |
 | V8 | Flash: erase/program/read-back a page in bank A and bank B; time a page erase and a 2 KB program. | Correct data; record times (used by the Restore ACK timing in #7). |
 | V9 | **Torn-write ECC (handoff #8 item 9):** cut power during a double-word program (bench PSU switched by a GPIO-driven MOSFET or a manual pull during a long program loop), reboot, read the torn double-word. | NMI fires with `FLASH_ECCR.ECCD`; the handler clears it and the read is skipped; no HardFault. Repeat ≥ 20 cuts. |
@@ -169,6 +169,40 @@ The RV-3028 ships with `CLKOUT` enabled at 32.768 kHz (`CLKOE = 1`, `FD = 000`),
 | R3 | Key grace time: charge for ≥ 10 min, pull the AAA (USB unplugged), wait **65 min**, reinsert. | Time still valid (no `PORF`/`BSF` loss); log `VBACKUP_RTC` voltage at start and end. Fail below 60 min. |
 | R4 | Dock: CR2032 in, unplug the Pico's USB for 24 h. | Time kept; drift within a few seconds per day (±1 ppm part). |
 | R5 | Dock clock from a PC: send `TIME <unix_s>` / `TIME?` over the Pico's USB CDC (protocol already in `firmware/dock`). | Time set and read back. |
+
+### 4.2a PCF8563 adapter board (stand-in for the RV-3028 while it can't be bought)
+
+The RV-3028-C7 is in short supply (quotes of ¥250 to ¥272 each on 2026-12-19), so the boards are built with `U11` and `U104` **empty** for now. Without a clock the Key still runs, but it locks at every wake and shows no TOTP codes, and the Dock can't stamp check-ins. The adapter board `rtc_adapter` (`hardware/dev_board_mod/exports/rtc_adapter/`) carries an NXP `PCF8563T` (`C7440`), the same 32.768 kHz crystal as the chip boards (`Y1`, `C280830`), one load capacitor (`C1` 8.2 pF C0G; the chip has the other one built in) and two diodes that stand in for the RV-3028's backup switch. Five wires connect it to the carrier. **The firmware needs nothing set:** every image looks for the RV-3028 at `0x52` and then for a PCF8563 at `0x51` (`drv::RtcChip`), and the boot line and `rtc` name the chip found.
+
+What is worse than the RV-3028, so nobody is surprised at the bench: accuracy is the crystal's (about ±20 ppm, one to two minutes a month, against 3 s a month), which matters for TOTP codes if the Key goes weeks without a check-in; and the Key's AAA-swap hold-up is minutes, not an hour (RA4 measures it).
+
+**Wires** (thin enamelled or wire-wrap wire; the adapter's pads are labelled). The landing points are the big pads of parts next to the empty footprint, which are easier to hit than the 0.9 mm clock pads. Check each one with a continuity test to the named `U11`/`U104` pad before powering up. Positions are from `exports/carrier/carrier_100x100_cpl.csv`.
+
+| Adapter pad | Key half | Dock half | Same net as clock pad |
+| :--- | :--- | :--- | :--- |
+| `3V3` | `C_U11` pad 1, the pad nearer the left socket row `J_U1L` (`VAULT_3V3`) | `C_U104` pad 1, the pad nearer `U104` (`DOCK_3V3`) | 7 |
+| `GND` | `C_U11` pad 2 | `C_U104` pad 2 | 5 (and 8) |
+| `SCL` | `R_I2C1` pad 2, the pad away from `J_U1L` (`K_I2C_SCL`) | `R_DI2C1` pad 2, the pad nearer `C_U104` (`D_I2C_SCL`) | 3 |
+| `SDA` | `R_I2C2` pad 2 (`K_I2C_SDA`) | `R_DI2C2` pad 2 (`D_I2C_SDA`) | 4 |
+| `VBK` | `C_VB1` pad 1, the pad nearer `U11` (`VBACKUP_RTC`) | `R_BT1` pad 2, the pad that has no continuity to the coin cell holder's `+` clip (`DOCK_VBACKUP`) | 6 |
+
+`INT` and `CLKOUT` are not wired: the firmware uses neither, and the carrier does not connect them on the Dock.
+
+**`SJ1` is the one thing that differs between the two halves.** On the **Key** it is **fitted** (0 Ω link or a solder blob): the 88 µF of `C_VB1..4` then charge through `R1`/`D1` and hold the clock up during an AAA swap. On the **Dock** it stays **open**: the CR2032 feeds the clock through `D2` only when the 3.3 V rail is off, and nothing can push current back into the cell. **A closed `SJ1` on the Dock charges a primary lithium cell.** RA5 checks it.
+
+Where the adapter sits: on the Key half `U11` is under the STM32 chip board (15 mm between the socket rows, 8.5 mm of height), so the adapter either lies flat there on insulating tape or sits beside the sockets on longer wires. Keep the crystal side away from the wires and from fingers: the oscillator runs on well under a microamp, and flux left between the `Y1` and `C1` pads can stop it. Clean that area with IPA after soldering.
+
+| # | Test | Pass |
+| :--- | :--- | :--- |
+| RA1 | `i2c` on each half with the adapter wired. | `0x51` listed as PCF8563, nothing at `0x52`. |
+| RA2 | Boot self-test, then `rtc`. | `rtc_cfg` names the PCF8563 with clkout `0x00`; `rtc_tick` counts. On first power `rtc` says the time is NOT SET and counts up from 946684800 (2000-01-01). |
+| RA3 | Set the time (`rtc set <unix>`; on the Dock product image `TIME <unix_s>`). Reset the MCU with the clock's supply kept (reset button on the Key side, replug USB on the Dock with the CR2032 in). | Time kept and still "set" after the reset; `rtc_cfg` does not say "written now". |
+| RA4 | **Key hold-up.** `SJ1` fitted. Charge for ≥ 10 min, pull the AAA (USB unplugged), reinsert after 2, 5 and 10 min. Log the `VBACKUP_RTC` voltage at the start and at each reinsert. | Record the longest gap after which the time is still set. Estimate from the datasheets: 5 to 10 min (88 µF from about 2.9 V down to 1.0 V at 0.3 to 0.6 µA of chip, diode and capacitor leakage). If it is under 2 min, check `SJ1` and the `VBK` wire first. |
+| RA5 | **Dock coin cell is never charged.** `SJ1` open. DMM across `R_BT1` (1 kΩ), USB plugged in, then unplugged. | Plugged in: **under 1 mV, either sign** (under 1 µA). Unplugged: about 0.3 mV, cell side positive (the clock's 0.25 µA). A reading of volts with USB plugged in means `SJ1` is bridged: unplug at once. |
+| RA6 | Accuracy: set the time from a PC, compare after 24 h (Dock: with USB unplugged for part of it, as in R4). Optional: fit `R2` (10 kΩ) and the `TP_CLK` pin on the adapter, `rtc clkout 1`, frequency counter on `TP_CLK`. | Within ±2 s a day (20 ppm is 1.7 s). On the counter 32768 Hz ± 0.7 Hz. If it is far off, `C1B` is a spare place next to `C1`: more capacitance makes the clock slower. `rtc clkout 0` afterwards (the next boot switches it off anyway). |
+| RA7 | **Stopped clock (Key app image).** Unlock, then bridge the two `Y1` pads with tweezers from before the display goes off until after a button wakes the Key (about 40 s). | The Key asks for the PIN on that wake; RTT says `RTC is not counting`. This is the rule in `App::on_wake()`: a clock that answers but does not count would otherwise keep a session open. |
+
+The adapter adds about 0.25 µA to the Key's sleep current (row 3.1), and nothing to the Dock's coin cell while USB is plugged in.
 
 ### 4.3 SSD1306 OLED modules (`J_KOLED`, `J_DOLED`)
 
@@ -216,7 +250,7 @@ Decision D5 (reopened 2026-12-13): the ATECC608B must enforce the PIN try limit 
 | D3 | BOOTSEL held at power-up. | Enters `RPI-RP2` even with firmware present. |
 | D4 | SWD on the Pico's debug pads (solder a 3-pin header pointing up) with the second probe. Optional. | Connects and halts (useful later for debugging). |
 | D5 | Buttons GP15/GP16 (carrier `SW_RST`/`SW_MSC`). | Clean events through `ButtonDecoder` (short / 1 s hold). |
-| D6 | I2C0 scan (GP4/GP5). | `0x52`, plus `0x3C` with the OLED. |
+| D6 | I2C0 scan (GP4/GP5). | `0x52` (RV-3028) or `0x51` (PCF8563 adapter, §4.2a), plus `0x3C` with the OLED. With `U104` empty and no adapter: `0x3C` only. |
 | D7 | QSPI flash: erase/program/read the staging region (**`0x1EC000`** on the Pico), power-cut during a chunk write, reboot. | Staged data and chunk bitmap survive as designed in `firmware/dock` (`storage.hpp`). Nothing below `0x1EC000` is touched. |
 
 ### 4.7 microSD (`J102`, SPI1 on GP10–13, CD on GP14)

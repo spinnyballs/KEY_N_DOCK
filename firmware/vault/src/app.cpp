@@ -92,7 +92,10 @@ std::size_t App::pin_len_setting() const noexcept {
 
 bool App::long_press_setting() const noexcept { return (d_.config.data().ui_flags & 1U) == 0U; }
 
-bool App::now_utc(std::uint64_t& t) noexcept { return d_.rtc.now(t); }
+bool App::now_utc(std::uint64_t& t) noexcept {
+  // A clock that has stopped counting holds no usable date (see on_wake()).
+  return !rtc_stalled_ && d_.rtc.now(t);
+}
 
 void App::ir_rx(bool on) noexcept {
   if (on == rx_on_) return;
@@ -1420,16 +1423,34 @@ void App::on_ir_frame(const IrFrame& f, std::uint32_t now_ms) noexcept {
 
 // ------------------------------------------------------------------ tick
 
+void App::rtc_reading(std::uint32_t rtc_s, std::uint32_t now_ms) noexcept {
+  // Keep the time at which this value was FIRST seen: the awake time since
+  // then is what on_wake() holds against the RTC.
+  if (rtc_s == rtc_ref_s_) return;
+  rtc_ref_s_ = rtc_s;
+  rtc_ref_ms_ = now_ms;
+}
+
 std::uint32_t App::on_wake(std::uint32_t rtc_before_s, std::uint32_t rtc_after_s) noexcept {
-  const bool known = rtc_before_s != 0U && rtc_after_s != 0U && rtc_after_s >= rtc_before_s;
-  if (!known) {
+  // Did the RTC count while the Key was awake? now_ms_ is the last tick()
+  // before the sleep, and the millisecond clock does not run in STOP2.
+  if (rtc_before_s != 0U) {
+    rtc_stalled_ = rtc_before_s == rtc_ref_s_ && now_ms_ - rtc_ref_ms_ >= kRtcStallMs;
+  }
+  const bool known = rtc_before_s != 0U && rtc_after_s != 0U && rtc_after_s >= rtc_before_s && !rtc_stalled_;
+  std::uint32_t asleep_ms = 0U;
+  if (known) {
+    const std::uint32_t asleep_s = rtc_after_s - rtc_before_s;
+    asleep_ms = asleep_s >= kMaxSleepMs / 1000U ? kMaxSleepMs : asleep_s * 1000U;
+  } else if (d_.session.unlocked()) {
     // Nobody knows how long the Key was asleep, so the timers in tick() can't
     // be trusted with this session: lock it now.
-    if (d_.session.unlocked()) lock_now();
-    return 0U;
+    lock_now();
   }
-  const std::uint32_t asleep_s = rtc_after_s - rtc_before_s;
-  return asleep_s >= kMaxSleepMs / 1000U ? kMaxSleepMs : asleep_s * 1000U;
+  // The caller adds asleep_ms to its millisecond clock, so that is the time
+  // the reading after the sleep belongs to.
+  rtc_reading(rtc_after_s, now_ms_ + asleep_ms);
+  return asleep_ms;
 }
 
 void App::tick(std::uint32_t now_ms) noexcept {
