@@ -1,6 +1,6 @@
 # Printed mock-ups and jigs
 
-Parts to print on the local FDM printer (0.4 mm nozzle, black PETG) during the prep window, so the IR calibration ([docs/ir_calibration_plan.md](../../docs/ir_calibration_plan.md), #7) and hand assembly ([docs/bringup_plan.md](../../docs/bringup_plan.md), #5) can start the day the boards arrive. Everything is parametric OpenSCAD built from the real board files, so a layout change is one `tools/build_all.sh` away.
+Parts to print on the local FDM printer (0.4 mm nozzle, black PLA) during the prep window, so the IR calibration ([docs/ir_calibration_plan.md](../../docs/ir_calibration_plan.md), #7) and hand assembly ([docs/bringup_plan.md](../../docs/bringup_plan.md), #5) can start the day the boards arrive. Everything is parametric OpenSCAD built from the real board files, so a layout change is one `tools/build_all.sh` away.
 
 | Folder | What |
 | :--- | :--- |
@@ -15,7 +15,9 @@ Parts to print on the local FDM printer (0.4 mm nozzle, black PETG) during the p
 
 ## Print settings
 
-Black PETG, 0.4 mm nozzle, 0.2 mm layers (0.12 mm for `shims` and `spacers`, their thickness is the measurement), 4 walls, 30 % infill, no supports for any part. Bed of at least 180 × 65 mm for the base.
+Black PLA, 0.4 mm nozzle, 0.2 mm layers (0.12 mm for `shims` and `spacers`, their thickness is the measurement), 4 walls, 30 % infill, no supports for any part. Bed of at least 180 × 65 mm for the base.
+
+> **2026-12-19: PLA instead of PETG.** PETG gave trouble in the printer, so everything here is printed in PLA. The files and the other settings are unchanged. PLA goes soft near 60 °C: keep the printed parts away from the hot plate, the hot air and the soldering iron, let a soldered board cool before it goes into a holder, and keep the parts out of the sun.
 
 Sand the faces near the optics matte (bridge, the Key edge area of the frame). **Check the plastic is really black at 940 nm**: some black filaments use dyes that pass IR. Point a TV remote through a 1 mm printed flat at a phone camera; if the camera still sees the remote's LED blink, that spool is IR-transparent and the bridge and rib must be painted with matte black acrylic.
 
@@ -29,7 +31,7 @@ Sand the faces near the optics matte (bridge, the Key edge area of the frame). *
 | 2 | M3 × 14 + 2 M3 nuts | Lower frame pins (R30 slot). Their tips stop 1 mm short of the Key's edge, so the length matters: an M3 × 16 or M3 × 20 runs into the board. If you can't find M3 × 14, use M3 × 16 with an M3 nut under the head as a spacer. X-offset runs need other lengths, see "Settings". |
 | 1+ | N52 Ø5 × 2 mm disc magnet | Magnet pocket behind U13 (spares are in the bring-up kit list) |
 
-The screws go straight into 2.7 mm holes in the PETG (self-tapping). Don't over-tighten.
+The screws go straight into 2.7 mm holes in the plastic (self-tapping). PLA cracks sooner than PETG: turn them in slowly and don't over-tighten.
 
 ## IR frame for the cabled IR boards
 
@@ -118,7 +120,7 @@ The towers sit at y = 36–50 mm so the Rev A Dock USB-C cable (left edge, y ≈
 
 ## Lens coupons (decision I2)
 
-`stl/lens_coupons_sla/`: `coupon_single_1p0`, `coupon_single_1p2`, `coupon_half_1p0`, `coupon_half_1p2`. Order these from **JLC3DP in clear SLA** with the PCB order: clear, plus 2–3 smoke levels dyed inside (never carbon black, AGENTS.md §4), two of each so both the Key window and the Dock window can be in the path. The chamfered corner marks the Dock-side face. Printed PETG copies are only for checking the fit in the bridge; FDM PETG at 1 mm is cloudy and scatters IR, so it doesn't stand in for the real windows.
+`stl/lens_coupons_sla/`: `coupon_single_1p0`, `coupon_single_1p2`, `coupon_half_1p0`, `coupon_half_1p2`. Order these from **JLC3DP in clear SLA** with the PCB order: clear, plus 2–3 smoke levels dyed inside (never carbon black, AGENTS.md §4), two of each so both the Key window and the Dock window can be in the path. The chamfered corner marks the Dock-side face. Printed PLA copies are only for checking the fit in the bridge; an FDM print at 1 mm is cloudy and scatters IR, so it doesn't stand in for the real windows.
 
 ## Fit mock-ups
 
@@ -137,6 +139,8 @@ The towers sit at y = 36–50 mm so the Rev A Dock USB-C cable (left edge, y ≈
 **Don't print `carrier_header_jig` for the v2 carrier:** its sockets, plugs and screw holes have moved. It has to be rebuilt first (see the note under Fit mock-ups). `breakout_header_jig` still fits: the two pin rows and the board size haven't changed.
 
 Drop the loose headers into the jig (male headers long pins down, 8.5 mm sockets and the JST mating end down), lay the board on top with the header side facing down, and solder from above. The board rests on the header bodies and on posts with locating pins in its M3 holes, so every header ends up square and flush.
+
+In PLA the jig softens where a hot pin sits in it: solder each pin quickly, move around the board instead of doing one row in one go, and let the jig cool between boards.
 
 - **Rev A / carrier:** headers are on F.Cu, so the board goes F side down; the jig is mirrored to match.
 - **Breakouts (U1, U2):** J1/J2 are on the bottom, so the board goes bottom side down; a centre plateau keeps it flat. The pattern (2 × 20 at 17.78 mm) also fits a Raspberry Pi Pico. U2's top-side J3 (2 × 8) and J4 (SWD) are soldered by hand afterwards.
