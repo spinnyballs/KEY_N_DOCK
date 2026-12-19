@@ -50,6 +50,7 @@ class Pcf8563 {
   static constexpr std::uint8_t kRegMinuteAlarm = 0x09U;  // .. 0x0C weekday alarm
   static constexpr std::uint8_t kRegClkout = 0x0DU;
   static constexpr std::uint8_t kRegTimerCtrl = 0x0EU;
+  static constexpr std::uint8_t kRegTimer = 0x0FU;        // countdown value
 
   // Control_status_1: TEST1, STOP and TESTC must all be 0 in normal use
   // (TESTC is 1 after power-up).
@@ -59,6 +60,10 @@ class Pcf8563 {
   static constexpr std::uint8_t kCtrl1Used = kCtrl1Test1 | kCtrl1Stop | kCtrl1TestC;
   // Control_status_2: TI_TP, AF, TF, AIE, TIE.
   static constexpr std::uint8_t kCtrl2Used = 0x1FU;
+  static constexpr std::uint8_t kCtrl2Af = 1U << 3;        // flags: write 0 to clear, 1 leaves them
+  static constexpr std::uint8_t kCtrl2Tf = 1U << 2;
+  static constexpr std::uint8_t kCtrl2Aie = 1U << 1;
+  static constexpr std::uint8_t kCtrl2Tie = 1U << 0;       // timer -> INT pin, LOW while TF is set
 
   static constexpr std::uint8_t kSecondsVl = 1U << 7;      // supply was too low: time not valid
   static constexpr std::uint8_t kMonthsNotSet = 1U << 7;   // century bit, used as "time not set"
@@ -68,6 +73,7 @@ class Pcf8563 {
   static constexpr std::uint8_t kTimerTe = 1U << 7;
   static constexpr std::uint8_t kTimerTdMask = 3U;
   static constexpr std::uint8_t kTimerOff = 3U;            // TE = 0, source 1/60 Hz (lowest current)
+  static constexpr std::uint8_t kTimer1Hz = 2U;
 
   static constexpr std::size_t kTimeRegs = 7U;             // seconds .. years
   static constexpr std::uint32_t kUnixMin = 946684800U;    // 2000-01-01 00:00:00 UTC
@@ -96,6 +102,18 @@ class Pcf8563 {
   // is open-drain and goes nowhere on the adapter but to a test pad (it needs
   // R2 fitted there): it is for measuring the crystal, nothing else.
   [[nodiscard]] bool set_clkout(bool on) noexcept;
+
+  // Wake timer ("clock alarm", bring-up 3.6): the countdown timer at 1 Hz.
+  // `seconds` after the start the chip pulls INT LOW and HOLDS it there until
+  // wake_timer_stop() or the next start (the RV-3028 only pulses it). The
+  // first second can be a little short. ensure_config() at the next boot
+  // switches a running timer off, like every other setting it does not want.
+  // INT (pin 3) is open-drain and needs a pull-up; it goes to no pad of the
+  // adapter board, so it takes a wire on the chip's own pin.
+  static constexpr std::uint32_t kWakeTimerMaxS = 255U;  // 8 bits
+  [[nodiscard]] bool wake_timer_start(std::uint32_t seconds) noexcept;
+  [[nodiscard]] bool wake_timer_stop() noexcept;
+  [[nodiscard]] bool wake_timer_fired(bool& fired) noexcept;
 
   // Pure helpers (unit-tested). `regs` are the seven registers from
   // kRegSeconds on. decode() ignores VL, the century bit and the unused bits;

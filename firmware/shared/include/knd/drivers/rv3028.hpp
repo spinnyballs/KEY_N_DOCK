@@ -35,6 +35,7 @@ class Rv3028 {
   static constexpr std::uint8_t kAddr = 0x52U;
 
   // Registers.
+  static constexpr std::uint8_t kRegTimer0 = 0x0AU;  // countdown value, low 8 bits; 0x0B: high 4 bits
   static constexpr std::uint8_t kRegStatus = 0x0EU;
   static constexpr std::uint8_t kRegCtrl1 = 0x0FU;
   static constexpr std::uint8_t kRegCtrl2 = 0x10U;
@@ -50,7 +51,14 @@ class Rv3028 {
   static constexpr std::uint8_t kStatusPorf = 1U << 0;
   static constexpr std::uint8_t kStatusBsf = 1U << 5;
   static constexpr std::uint8_t kStatusEeBusy = 1U << 7;
+  static constexpr std::uint8_t kStatusTf = 1U << 3;    // countdown timer ran out
   static constexpr std::uint8_t kCtrl1Eerd = 1U << 3;
+  // Periodic countdown timer (Control 1 and Control 2).
+  static constexpr std::uint8_t kCtrl1Trpt = 1U << 7;   // 1 = start over at the end, 0 = one shot
+  static constexpr std::uint8_t kCtrl1Te = 1U << 2;
+  static constexpr std::uint8_t kCtrl1TdMask = 3U;
+  static constexpr std::uint8_t kCtrl1Td1Hz = 2U;
+  static constexpr std::uint8_t kCtrl2Tie = 1U << 4;    // timer -> INT pin
 
   // EEPROM backup register (0x37) fields.
   static constexpr std::uint8_t kBackupTce = 1U << 5;
@@ -102,6 +110,19 @@ class Rv3028 {
   // RAM from EEPROM at power-up and once a day at 00:00, which puts CLKOUT
   // back to what ensure_config() stored.
   [[nodiscard]] bool set_clkout(bool on) noexcept;
+
+  // Wake timer ("clock alarm", bring-up 3.6): the periodic countdown timer at
+  // 1 Hz, as a one-shot. `seconds` after the start the chip pulls INT LOW for
+  // about 7.8 ms and lets go by itself; TF stays set until the next start or
+  // stop. The first second can be a little short (the count is not lined up
+  // with the write). Only the timer bits are touched: PORF, the other flags
+  // and the other settings stay as they are. Not stored in the EEPROM.
+  // INT is open-drain and needs a pull-up; on the v2 carrier it is not wired
+  // to anything (see board::kRtcIntN).
+  static constexpr std::uint32_t kWakeTimerMaxS = 4095U;  // 12 bits
+  [[nodiscard]] bool wake_timer_start(std::uint32_t seconds) noexcept;
+  [[nodiscard]] bool wake_timer_stop() noexcept;
+  [[nodiscard]] bool wake_timer_fired(bool& fired) noexcept;
 
   // Pure helpers (unit-tested): new register values for a config.
   static std::uint8_t backup_value(std::uint8_t current, const Config& cfg) noexcept;

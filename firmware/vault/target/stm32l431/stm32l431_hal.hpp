@@ -7,6 +7,7 @@
 #include <cstdint>
 
 #include "knd/drivers/bus.hpp"
+#include "knd/vault/board_rev_a.hpp"
 #include "knd/vault/hal.hpp"
 
 namespace knd::stm32 {
@@ -164,13 +165,44 @@ class IrPort final : public hal::IIrPort {
 };
 
 // ------------------------------------------------------------------ STOP2 (3.1, 3.6)
-// Wake sources: PA0 (Up) and PA1 (Select) falling, PA7 (Hall) both edges,
-// PA5 (VBUS_SENSE) both edges. Returns after wake with clocks restored.
+// Wake sources: every button, PA0 (Up), PA1 (Select) and PA4 (Down), falling;
+// PA7 (Hall) both edges; PA5 (VBUS_SENSE) both edges. The lines are listed in
+// knd/vault/board_rev_a.hpp. Returns after wake with clocks restored.
+// rtc_alarm_wake = true adds the clock chip's INT pin on PC13, falling
+// (board::kRtcIntN: off by default, and not wired on the v2 carrier). PC13 is
+// then an input with pull-up for the length of the sleep and Analog again
+// after. An INT that is already LOW on entry gives no edge and does not
+// wake: clear the chip's timer first (drv::RtcChip::wake_cancel).
 // The OLED is never powered in STOP2: on entry PB13/PB14 go to Analog and PB0
 // HIGH (board::oled_power_off), whatever the caller did before. Callers stop
 // the display properly first (KeyDisplay::suspend / OledPort::power_off) and
 // power it again after wake, before I2C1 is used.
-enum class WakeSource : std::uint8_t { kNone, kButtonUp, kButtonSelect, kHall, kVbus };
-WakeSource enter_stop2() noexcept;
+enum class WakeSource : std::uint8_t { kNone, kButtonUp, kButtonSelect, kButtonDown, kHall, kVbus, kRtcAlarm };
+WakeSource enter_stop2(bool rtc_alarm_wake = board::kRtcAlarmWake) noexcept;
+
+// The button that woke the Key, which then has to be held for
+// hw::kWakeHoldMs (pocket wake rule). false: it was not a button.
+constexpr bool wake_button(WakeSource w, hal::PinId& btn) noexcept {
+  switch (w) {
+    case WakeSource::kButtonUp: btn = board::kBtnUp; return true;
+    case WakeSource::kButtonSelect: btn = board::kBtnSel; return true;
+    case WakeSource::kButtonDown: btn = board::kBtnDn; return true;
+    default: return false;
+  }
+}
+
+// For the bring-up shell.
+constexpr const char* wake_source_name(WakeSource w) noexcept {
+  switch (w) {
+    case WakeSource::kNone: return "none";
+    case WakeSource::kButtonUp: return "Up";
+    case WakeSource::kButtonSelect: return "Enter";
+    case WakeSource::kButtonDown: return "Down";
+    case WakeSource::kHall: return "Hall";
+    case WakeSource::kVbus: return "VBUS";
+    case WakeSource::kRtcAlarm: return "RTC alarm";
+    default: return "?";
+  }
+}
 
 }  // namespace knd::stm32

@@ -106,7 +106,7 @@ Needs the laptop (the cloud container has no `arm-none-eabi-gcc`, Zephyr or nRF 
 | RV-3028-C7 | Trickle charger for `C_VB1..4`, UTC read/set, clock-lost flag → Soft Lock |
 | ATECC608B | Config + lock (irreversible per chip, see D5), HMAC binding for `IHardwareBinder` |
 | USART2 IR, TXINV | Restore and check-in RX via PB10 open-drain / PA3 analog rules |
-| STOP2 + wake | Up/Select wake, 800 ms hold, RAM kept for recents |
+| STOP2 + wake | Any button wakes (Up, Select and, since 2026-12-19, Down), 800 ms hold, RAM kept for recents. Clock alarm wake on `PC13` is in the code but switched off (`board::kRtcAlarmWake`) |
 | Flash ECC NMI | Clear `FLASH_ECCR.ECCD` and treat the torn record as invalid (handoff #8 item 9); test by pulling the AAA mid-write (#11) |
 | PBKDF2 timing | Measure 16384 iterations; adjust so unlock stays ≤ ~1 s |
 | Final IR layout | After IR calibration (#7); swap `DraftLayoutV0` only if the bench shows a need |

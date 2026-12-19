@@ -576,26 +576,41 @@ void IrPort::on_irq() noexcept {
 // ------------------------------------------------------------------ STOP2
 namespace {
 volatile WakeSource g_wake = WakeSource::kNone;
-constexpr std::uint32_t kWakeLines = (1U << 0) | (1U << 1) | (1U << 5) | (1U << 7);
+// The lines come from the board header (host-tested there); the EXTICR
+// fields, interrupts and handlers below are written out for exactly these.
+constexpr std::uint32_t kWakeLines = board::kStop2WakeFalling | board::kStop2WakeRising;
+static_assert(kWakeLines == ((1U << 0) | (1U << 1) | (1U << 4) | (1U << 5) | (1U << 7)),
+              "wake lines changed: update EXTICR, NVIC and the EXTI handlers");
+// The clock alarm line, only while it is switched on (PC13, EXTI13).
+constexpr std::uint32_t kAlarmLine = board::exti_line(board::kRtcIntN);
+static_assert(board::kRtcIntN == (hal::PinId{hal::Port::C, 13}) && (kAlarmLine & kWakeLines) == 0U,
+              "clock INT pin changed: update EXTICR4, the IRQ and EXTI15_10_IRQHandler");
 }  // namespace
 
-WakeSource enter_stop2() noexcept {
+WakeSource enter_stop2(bool rtc_alarm_wake) noexcept {
+  Gpio gpio;
+  const std::uint32_t alarm = rtc_alarm_wake ? kAlarmLine : 0U;
   reg(kRccApb2Enr) |= kRccApb2Syscfg;
   readback(kRccApb2Enr);
   reg(kSyscfgExticr1) &= ~0x00FFU;   // EXTI0, EXTI1 = port A
-  reg(kSyscfgExticr2) &= ~0xF0F0U;   // EXTI5, EXTI7 = port A
-  reg(kExtiFtsr1) |= kWakeLines;     // buttons press, Hall seat, USB unplug
-  reg(kExtiRtsr1) |= (1U << 5) | (1U << 7);  // Hall lift, USB plug
-  reg(kExtiPr1) = kWakeLines;
-  reg(kExtiImr1) |= kWakeLines;
+  reg(kSyscfgExticr2) &= ~0xF0FFU;   // EXTI4, EXTI5, EXTI7 = port A
+  if (rtc_alarm_wake) {
+    gpio.configure(board::kRtcIntN, hal::PinMode::kInputPullUp);        // INT is open-drain
+    reg(kSyscfgExticr4) = (reg(kSyscfgExticr4) & ~0x00F0U) | 0x0020U;   // EXTI13 = port C
+  }
+  reg(kExtiFtsr1) |= board::stop2_wake_falling(rtc_alarm_wake);  // a button press, Hall seat, USB unplug, clock INT
+  reg(kExtiRtsr1) |= board::kStop2WakeRising;                    // Hall lift, USB plug
+  reg(kExtiPr1) = kWakeLines | kAlarmLine;
+  reg(kExtiImr1) |= kWakeLines | alarm;
   nvic_enable(kIrqExti0);
   nvic_enable(kIrqExti1);
+  nvic_enable(kIrqExti4);
   nvic_enable(kIrqExti9_5);
+  if (rtc_alarm_wake) nvic_enable(kIrqExti15_10);
 
   // The OLED never stays powered through STOP2: with PB0 LOW, R_OLED_PU alone
   // draws ~33 uA. Callers have normally done this already (and stopped I2C2
   // first); doing the pin part here too means no image can forget it.
-  Gpio gpio;
   board::oled_power_off(gpio);
 
   g_wake = WakeSource::kNone;
@@ -612,10 +627,16 @@ WakeSource enter_stop2() noexcept {
 
   clock_restore_after_stop();
   SysTickClock::start(g_core_hz);
-  reg(kExtiImr1) &= ~kWakeLines;  // awake: the main loop polls these pins
+  reg(kExtiImr1) &= ~(kWakeLines | kAlarmLine);  // awake: the main loop polls these pins
   nvic_disable(kIrqExti0);
   nvic_disable(kIrqExti1);
+  nvic_disable(kIrqExti4);
   nvic_disable(kIrqExti9_5);
+  nvic_disable(kIrqExti15_10);
+  if (rtc_alarm_wake) {
+    reg(kExtiFtsr1) &= ~kAlarmLine;
+    gpio.configure(board::kRtcIntN, hal::PinMode::kAnalog);  // nothing listens to it while awake
+  }
   return g_wake;
 }
 
@@ -637,11 +658,20 @@ void EXTI1_IRQHandler() {
   knd::stm32::reg(knd::stm32::kExtiPr1) = 1U << 1;
   knd::stm32::g_wake = knd::stm32::WakeSource::kButtonSelect;
 }
+void EXTI4_IRQHandler() {
+  knd::stm32::reg(knd::stm32::kExtiPr1) = 1U << 4;
+  knd::stm32::g_wake = knd::stm32::WakeSource::kButtonDown;
+}
 void EXTI9_5_IRQHandler() {
   const std::uint32_t pr = knd::stm32::reg(knd::stm32::kExtiPr1);
   knd::stm32::reg(knd::stm32::kExtiPr1) = pr & 0x3E0U;
   if ((pr & (1U << 7)) != 0U) knd::stm32::g_wake = knd::stm32::WakeSource::kHall;
   else if ((pr & (1U << 5)) != 0U) knd::stm32::g_wake = knd::stm32::WakeSource::kVbus;
+}
+
+void EXTI15_10_IRQHandler() {  // only EXTI13 is ever unmasked: the clock chip's INT on PC13
+  knd::stm32::reg(knd::stm32::kExtiPr1) = knd::stm32::reg(knd::stm32::kExtiPr1) & 0xFC00U;
+  knd::stm32::g_wake = knd::stm32::WakeSource::kRtcAlarm;
 }
 
 // Flash ECC double error on a torn double-word (handoff #8 item 9): clear it

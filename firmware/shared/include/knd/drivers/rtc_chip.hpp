@@ -46,6 +46,16 @@ class RtcChip {
   // the adapter's goes to a test pad.
   [[nodiscard]] bool set_clkout(bool on) noexcept;
 
+  // "Clock alarm": the chip's INT pin goes LOW `seconds` (1..kWakeMaxS) after
+  // this call, once. The RV-3028 lets go of the pin again after 7.8 ms, the
+  // PCF8563 holds it LOW until wake_cancel(). wake_cancel() also clears the
+  // "fired" flag. The pin only reaches the STM32 once it is wired there
+  // (board::kRtcIntN), and the Key only wakes on it when that is switched on.
+  static constexpr std::uint32_t kWakeMaxS = 255U;  // what the PCF8563 can count
+  [[nodiscard]] bool wake_after(std::uint32_t seconds) noexcept;
+  [[nodiscard]] bool wake_cancel() noexcept;
+  [[nodiscard]] bool wake_fired(bool& fired) noexcept;
+
   // For the bring-up shells, which print chip registers.
   Rv3028& rv3028() noexcept { return rv_; }
   Pcf8563& pcf8563() noexcept { return pcf_; }

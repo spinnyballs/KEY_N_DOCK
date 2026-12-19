@@ -120,7 +120,7 @@ The image runs a self-test at reset and shows **SELFTEST PASS** or **n FAILED** 
 | `flash` | page 127 erase/program/verify + timing (V8) | |
 | `flash_ecc` | no ECC double errors since boot | |
 
-Then the interactive checks (`help` lists them): `i2c`, `btn` (press each button, put a magnet on the Hall sensor), `adc`, `rtc`, `atecc`, `oled pwr 0/1` and `oled bus` (V12, O3), `lse` (R2), `pbkdf2` (V10: record the ms), `stop2` (sleep current 3.1 with the PPK2; it switches the OLED off by itself, `PB0` HIGH, so `R_OLED_PU` no longer adds ~33 µA).
+Then the interactive checks (`help` lists them): `i2c`, `btn` (press each button, put a magnet on the Hall sensor), `adc`, `rtc`, `atecc`, `oled pwr 0/1` and `oled bus` (V12, O3), `lse` (R2), `pbkdf2` (V10: record the ms), `stop2` (sleep current 3.1 with the PPK2; it switches the OLED off by itself, `PB0` HIGH, so `R_OLED_PU` no longer adds ~33 µA; any of the three buttons, the magnet or USB wakes it and it prints which one, 3.6).
 
 ### B4. Dock self-test (bring-up §4.6–4.7): 10 min
 
