@@ -7,7 +7,7 @@
 
 #include "knd/dock/hal.hpp"
 #include "knd/drivers/bus.hpp"
-#include "knd/drivers/rv3028.hpp"
+#include "knd/drivers/rtc_chip.hpp"
 #include "knd/drivers/ssd1306.hpp"
 
 namespace knd::dock::rp2040 {
@@ -34,19 +34,22 @@ class NorFlash final : public hal::INorFlash {
   static bool jedec_id(std::uint8_t id[3]) noexcept;  // expect EF 40 16 (Rev A) / EF 40 15 (Pico)
 };
 
-// U104 RV-3028-C7 (R1, R4). init() writes the Dock EEPROM settings once:
-// backup switchover on, trickle charger OFF (BT101 is a primary CR2032),
-// CLKOUT off.
+// U104 (R1, R4): the RV-3028-C7 at 0x52, or the PCF8563 adapter board wired
+// onto its pads at 0x51 (drv::RtcChip finds which). init() gives the chip its
+// Dock settings. RV-3028: written to its EEPROM once, backup switchover on,
+// trickle charger OFF (BT101 is a primary CR2032), CLKOUT off. PCF8563:
+// CLKOUT, timer and alarms off at every boot; it cannot charge anything, and
+// on the Dock the adapter's SJ1 stays open so the board can't either.
 class Rtc final : public hal::IRtc {
  public:
-  explicit Rtc(drv::II2c& bus) noexcept : chip_(bus) {}
+  explicit Rtc(drv::II2c& bus) noexcept : chip_(bus, drv::RtcChip::Board::kDock) {}
   bool init() noexcept;
   bool now(std::uint64_t& unix_s) noexcept override;
   bool set(std::uint64_t unix_s) noexcept override;
-  drv::Rv3028& chip() noexcept { return chip_; }
+  drv::RtcChip& chip() noexcept { return chip_; }
 
  private:
-  drv::Rv3028 chip_;
+  drv::RtcChip chip_;
 };
 
 // J_DOLED (O2). Two lines; a line of <= 10 characters is drawn at 2x.

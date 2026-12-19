@@ -11,9 +11,12 @@ target_include_directories(knd_shared INTERFACE
 )
 
 # Chip drivers shared by the Vault (STM32L431) and the Dock (RP2040):
-# RV-3028-C7 RTC, SSD1306 OLED, ATECC608B. Portable C++17 over knd::drv::II2c.
+# RV-3028-C7 RTC and its stand-in PCF8563, SSD1306 OLED, ATECC608B. Portable
+# C++17 over knd::drv::II2c.
 add_library(knd_drivers STATIC
   shared/src/rv3028.cpp
+  shared/src/pcf8563.cpp
+  shared/src/rtc_chip.cpp
   shared/src/ssd1306.cpp
   shared/src/atecc608.cpp
 )

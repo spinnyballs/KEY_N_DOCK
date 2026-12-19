@@ -1,17 +1,19 @@
 """Gaps between neighbouring parts, with the real bodies (header plastic, plug shells, switches), not only the pads. Offline.
 
-Usage: py -3.12 -I -X utf8 spacing_check.py <spec name: carrier|u1_breakout|u2_breakout|ir_key|ir_dock> copper.json
+Usage: py -3.12 -I -X utf8 spacing_check.py <spec name: carrier|u1_breakout|u2_breakout|ir_key|ir_dock|rtc_adapter> copper.json
 copper.json: copper_dump.js output. Reads spec/<name>.json and spec/dnp.json.
 Rules (mm): 0.18 chip to chip, 0.2 chip to SOT, 0.5 chip to QFP (JLC "Minimum spacing for SMD components", 2026-09); JLC asks 1.0 around
 QFN/DFN, which a booster or a USB switch with its capacitor next to it cannot keep, so those are listed as notes.
-HAND: a part that is soldered by hand (dnp.json, all of the IR boards) wants 0.8 to its neighbours, and 0.5 between bodies that only stand side by side.
+HAND: a part that is soldered by hand (dnp.json, all of the IR boards and of the RTC adapter) wants 0.8 to its neighbours, and 0.5 between bodies that only stand side by side.
+On the RTC adapter J1 and TP_CLK are bare holes for wires (no header is fitted), so they are measured from their pads.
 Exit code 1 if a rule is broken.
 """
 import json, math, sys
 name, cu_file = sys.argv[1:3]
 load = lambda p: (lambda t: json.loads(t[t.index("{"):t.rindex("}") + 1]))(open(p, encoding="utf8").read())
 spec, dnp, cu = load(f"spec/{name}.json"), load("spec/dnp.json"), load(cu_file)["value"]
-bare = spec["board"].startswith("ir_")
+bare = spec["board"].startswith("ir_") or spec["board"] == "rtc_adapter"
+holes = {"J1", "TP_CLK"} if spec["board"] == "rtc_adapter" else set()     # wire holes, no plastic body
 part = {p["des"]: p for p in spec["parts"]}
 hand = set(part) if bare else set(dnp[spec["board"]])
 below = {"J1", "J2"} if name.startswith("u") else set()      # headers on the bottom side: only pins and solder on top
@@ -25,6 +27,7 @@ def body(d):
     """Plastic or metal body (box on the board side it stands on), None where the pads already are the widest part."""
     p = pads[d]; xs, ys = [q[5] for q in p], [q[6] for q in p]
     b = lambda dx, dy: (min(xs) - dx, min(ys) - dy, max(xs) + dx, max(ys) + dy)
+    if d in holes: return None
     c = part[d]["lcsc"]; cx, cy = (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2
     if c in ("C22465880", "C22373906", "C5116530", "C492400", "C492401", "C492404", "C492407", "C2691448", "C492420", "C492425"): return b(1.27, 1.27)
     if c in ("C131334", "C131337"): return b(1.95, 2.8) if max(xs) - min(xs) > max(ys) - min(ys) else b(2.8, 1.95)      # JST-PH upright, 4.5 deep

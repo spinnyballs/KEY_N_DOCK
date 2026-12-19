@@ -1,7 +1,8 @@
 // Host tests for the shared chip drivers (knd/drivers/) against simulated
 // I2C chips. These check framing, register sequences and the safety rules
-// (Dock never enables the RV-3028 trickle charger, factory EEOffset bit kept),
-// not the silicon itself; that is the Rev A bring-up (#6).
+// (Dock never enables the RV-3028 trickle charger, factory EEOffset bit kept,
+// a PCF8563 that lost power is not believed), not the silicon itself; that is
+// the bring-up (#6).
 
 #include <cstdint>
 #include <cstring>
@@ -9,11 +10,15 @@
 
 #include "check.hpp"
 #include "knd/drivers/atecc608.hpp"
+#include "knd/drivers/pcf8563.hpp"
+#include "knd/drivers/rtc_chip.hpp"
 #include "knd/drivers/rv3028.hpp"
 #include "knd/drivers/ssd1306.hpp"
 #include "knd/vault/crypto.hpp"
 
 using knd::drv::Atecc608;
+using knd::drv::Pcf8563;
+using knd::drv::RtcChip;
 using knd::drv::Rv3028;
 using knd::drv::Ssd1306;
 
@@ -58,6 +63,177 @@ struct SimRv3028 {
   void power_cycle() {  // EEPROM refreshes the RAM mirrors
     regs[Rv3028::kRegEeBackup] = eeprom_backup;
     regs[Rv3028::kRegEeClkout] = eeprom_clkout;
+  }
+};
+
+// ------------------------------------------------------------------ simulated PCF8563
+// Keeps its time as plain seconds and builds the BCD registers for each
+// transfer with its own slow, obvious calendar code, so the driver's date
+// maths is checked against something that is not the driver. Bits the data
+// sheet calls unused read back as 1 here (they may be either on the chip).
+struct SimPcf8563 {
+  bool fitted = false;
+  std::uint8_t ctrl1 = 0, ctrl2 = 0, alarm[4] = {}, clkout = 0, timer_ctrl = 0, timer = 0;
+  bool vl = true;        // supply was too low
+  bool century = false;  // bit 7 of the months register
+  bool has_date = false; // false: the time registers hold `raw`, which is no date
+  std::uint8_t raw[7] = {};
+  std::uint32_t unix = 0;
+  std::uint32_t tick_per_transfer = 0;  // the clock moves on between transfers
+  std::uint8_t pointer = 0;
+  int time_reads = 0;   // transfers that read a time register
+  int writes = 0;       // transfers that wrote any register
+
+  SimPcf8563() { power_on_reset(); }
+
+  void power_on_reset() {
+    ctrl1 = Pcf8563::kCtrl1TestC;
+    ctrl2 = 0;
+    for (auto& a : alarm) a = 0x80;  // AE = 1
+    clkout = 0x80;                   // FE = 1 at 32.768 kHz
+    timer_ctrl = 0x03;
+    timer = 0xA5;
+    vl = true;
+    century = false;
+    has_date = false;
+    std::memset(raw, 0, sizeof(raw));  // day 0 of month 0
+  }
+  void advance(std::uint32_t s) {
+    if (has_date && (ctrl1 & Pcf8563::kCtrl1Stop) == 0U) unix += s;
+  }
+  void garbage() {  // registers that hold no date although VL is clear
+    const std::uint8_t junk[7] = {0x7A, 0x61, 0x3F, 0x00, 0x07, 0x1F, 0xFA};
+    std::memcpy(raw, junk, sizeof(raw));
+    has_date = false;
+    vl = false;
+  }
+
+  static std::uint8_t bcd(int v) { return static_cast<std::uint8_t>(((v / 10) << 4) | (v % 10)); }
+  static int days_in(int y, int m) {
+    static const int k[12] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+    return (m == 2 && y % 4 == 0) ? 29 : k[m - 1];  // 2000..2099: every fourth year is a leap year
+  }
+  // sec, min, hour, day, weekday (0 = Sunday), month, year 0..99
+  static void fields(std::uint32_t t, int f[7]) {
+    std::uint32_t s = t - 946684800U;  // seconds since 2000-01-01, a Saturday
+    std::uint32_t days = s / 86400U;
+    s %= 86400U;
+    f[0] = static_cast<int>(s % 60U);
+    f[1] = static_cast<int>(s / 60U % 60U);
+    f[2] = static_cast<int>(s / 3600U);
+    f[4] = static_cast<int>((6U + days) % 7U);
+    int y = 0;
+    while (days >= (y % 4 == 0 ? 366U : 365U)) {
+      days -= y % 4 == 0 ? 366U : 365U;
+      ++y;
+    }
+    int m = 1;
+    while (days >= static_cast<std::uint32_t>(days_in(y, m))) {
+      days -= static_cast<std::uint32_t>(days_in(y, m));
+      ++m;
+    }
+    f[3] = static_cast<int>(days) + 1;
+    f[5] = m;
+    f[6] = y;
+  }
+  static bool digits(std::uint8_t v, int& out) {
+    if ((v & 0x0FU) > 9U || (v >> 4) > 9U) return false;
+    out = (v >> 4) * 10 + (v & 0x0F);
+    return true;
+  }
+  static bool parse(const std::uint8_t r[7], std::uint32_t& t) {
+    int s = 0, mi = 0, h = 0, d = 0, mo = 0, y = 0;
+    if (!digits(r[0] & 0x7FU, s) || !digits(r[1] & 0x7FU, mi) || !digits(r[2] & 0x3FU, h) ||
+        !digits(r[3] & 0x3FU, d) || !digits(r[5] & 0x1FU, mo) || !digits(r[6], y)) {
+      return false;
+    }
+    if (s > 59 || mi > 59 || h > 23 || mo < 1 || mo > 12 || d < 1 || d > days_in(y, mo)) return false;
+    std::uint32_t days = 0;
+    for (int yy = 0; yy < y; ++yy) days += yy % 4 == 0 ? 366U : 365U;
+    for (int mm = 1; mm < mo; ++mm) days += static_cast<std::uint32_t>(days_in(y, mm));
+    days += static_cast<std::uint32_t>(d - 1);
+    t = 946684800U + days * 86400U + static_cast<std::uint32_t>(h * 3600 + mi * 60 + s);
+    return true;
+  }
+  // Registers 0x02..0x08 without the flags and without the unused bits.
+  void time_image(std::uint8_t r[7]) const {
+    if (!has_date) {
+      std::memcpy(r, raw, 7);
+      return;
+    }
+    int f[7];
+    fields(unix, f);
+    for (int i = 0; i < 7; ++i) r[i] = i == 4 ? static_cast<std::uint8_t>(f[4]) : bcd(f[i]);
+  }
+  std::uint8_t reg(std::uint8_t i, const std::uint8_t time[7]) const {
+    switch (i) {
+      case 0x00: return static_cast<std::uint8_t>(ctrl1 | 0x57U);
+      case 0x01: return static_cast<std::uint8_t>(ctrl2 | 0xE0U);
+      case 0x02: return static_cast<std::uint8_t>((time[0] & 0x7FU) | (vl ? 0x80U : 0U));
+      case 0x03: return static_cast<std::uint8_t>(time[1] | 0x80U);
+      case 0x04: return static_cast<std::uint8_t>(time[2] | 0xC0U);
+      case 0x05: return static_cast<std::uint8_t>(time[3] | 0xC0U);
+      case 0x06: return static_cast<std::uint8_t>(time[4] | 0xF8U);
+      case 0x07: return static_cast<std::uint8_t>((time[5] & 0x1FU) | 0x60U | (century ? 0x80U : 0U));
+      case 0x08: return time[6];
+      case 0x09: return alarm[0];
+      case 0x0A: return static_cast<std::uint8_t>(alarm[1] | 0x40U);
+      case 0x0B: return static_cast<std::uint8_t>(alarm[2] | 0x40U);
+      case 0x0C: return static_cast<std::uint8_t>(alarm[3] | 0x78U);
+      case 0x0D: return static_cast<std::uint8_t>(clkout | 0x7CU);
+      case 0x0E: return static_cast<std::uint8_t>(timer_ctrl | 0x7CU);
+      default: return timer;
+    }
+  }
+  bool write(const std::uint8_t* d, std::size_t n) {
+    if (n == 0U) return true;
+    pointer = static_cast<std::uint8_t>(d[0] & 0x0FU);
+    if (n == 1U) return true;
+    std::uint8_t time[7];
+    time_image(time);  // the counters stand still during a transfer
+    bool time_written = false;
+    for (std::size_t i = 1; i < n; ++i) {
+      const std::uint8_t v = d[i];
+      switch (pointer) {
+        case 0x00: ctrl1 = static_cast<std::uint8_t>(v & Pcf8563::kCtrl1Used); break;
+        case 0x01: ctrl2 = static_cast<std::uint8_t>(v & Pcf8563::kCtrl2Used); break;
+        case 0x09: alarm[0] = v; break;
+        case 0x0A: alarm[1] = static_cast<std::uint8_t>(v & 0xBFU); break;
+        case 0x0B: alarm[2] = static_cast<std::uint8_t>(v & 0xBFU); break;
+        case 0x0C: alarm[3] = static_cast<std::uint8_t>(v & 0x87U); break;
+        case 0x0D: clkout = static_cast<std::uint8_t>(v & 0x83U); break;
+        case 0x0E: timer_ctrl = static_cast<std::uint8_t>(v & 0x83U); break;
+        case 0x0F: timer = v; break;
+        default:
+          time[pointer - 2U] = v;
+          time_written = true;
+          if (pointer == 0x02U) vl = (v & 0x80U) != 0U;
+          if (pointer == 0x07U) century = (v & 0x80U) != 0U;
+          break;
+      }
+      pointer = static_cast<std::uint8_t>((pointer + 1U) & 0x0FU);
+    }
+    if (time_written) {
+      has_date = parse(time, unix);
+      if (!has_date) std::memcpy(raw, time, 7);
+    }
+    ++writes;
+    advance(tick_per_transfer);
+    return true;
+  }
+  bool read(std::uint8_t first, std::uint8_t* out, std::size_t n) {
+    std::uint8_t time[7];
+    time_image(time);
+    pointer = static_cast<std::uint8_t>(first & 0x0FU);
+    bool time_read = false;
+    for (std::size_t i = 0; i < n; ++i) {
+      time_read = time_read || (pointer >= 0x02U && pointer <= 0x08U);
+      out[i] = reg(pointer, time);
+      pointer = static_cast<std::uint8_t>((pointer + 1U) & 0x0FU);
+    }
+    if (time_read) ++time_reads;
+    advance(tick_per_transfer);
+    return true;
   }
 };
 
@@ -142,6 +318,8 @@ struct SimAtecc {
 class SimBus final : public knd::drv::II2c {
  public:
   SimRv3028 rtc;
+  bool rv_fitted = true;
+  SimPcf8563 pcf;  // on the bus when pcf.fitted
   SimAtecc se;
   std::vector<std::uint8_t> oled_cmds;
   std::size_t oled_data_bytes = 0;
@@ -157,10 +335,12 @@ class SimBus final : public knd::drv::II2c {
       return false;  // NACK
     }
     if (addr == Rv3028::kAddr) {
+      if (!rv_fitted) return false;
       if (n == 0U) return true;
       for (std::size_t i = 1; i < n; ++i) rtc.write_reg(static_cast<std::uint8_t>(d[0] + i - 1U), d[i]);
       return true;
     }
+    if (addr == Pcf8563::kAddr) return pcf.fitted && pcf.write(d, n);
     if (addr == Atecc608::kAddr) return se.write(d, n);
     if (addr == Ssd1306::kAddr) {
       if (n < 2U) return false;
@@ -179,7 +359,9 @@ class SimBus final : public knd::drv::II2c {
   }
   bool write_read(std::uint8_t addr, const std::uint8_t* w, std::size_t wn, std::uint8_t* out,
                   std::size_t rn) noexcept override {
-    if (addr != Rv3028::kAddr || wn != 1U) return false;
+    if (wn != 1U) return false;
+    if (addr == Pcf8563::kAddr) return pcf.fitted && pcf.read(w[0], out, rn);
+    if (addr != Rv3028::kAddr || !rv_fitted) return false;
     for (std::size_t i = 0; i < rn; ++i) out[i] = rtc.read_reg(static_cast<std::uint8_t>(w[0] + i));
     return true;
   }
@@ -253,6 +435,437 @@ void test_rv3028() {
   CHECK_EQ(t, 0x6789ABCDU);
 }
 
+// ------------------------------------------------------------------ PCF8563
+constexpr std::uint32_t kDec19 = 1797664365U;  // 2026-12-19 07:12:45 UTC, a Saturday
+
+void pcf8563_calendar_maths() {
+  std::uint8_t r[7];
+  CHECK(Pcf8563::encode(946684800U, r));  // 2000-01-01 00:00:00, a Saturday
+  const std::uint8_t y2k[7] = {0x00, 0x00, 0x00, 0x01, 0x06, 0x01, 0x00};
+  CHECK_MEM(r, y2k, 7);
+  CHECK(Pcf8563::encode(kDec19, r));
+  const std::uint8_t dec19[7] = {0x45, 0x12, 0x07, 0x19, 0x06, 0x12, 0x26};
+  CHECK_MEM(r, dec19, 7);
+  CHECK(Pcf8563::encode(1709251199U, r));  // 2024-02-29 23:59:59, a Thursday
+  const std::uint8_t leap_day[7] = {0x59, 0x59, 0x23, 0x29, 0x04, 0x02, 0x24};
+  CHECK_MEM(r, leap_day, 7);
+  CHECK(Pcf8563::encode(4102444799U, r));  // 2099-12-31 23:59:59, a Thursday
+  const std::uint8_t last[7] = {0x59, 0x59, 0x23, 0x31, 0x04, 0x12, 0x99};
+  CHECK_MEM(r, last, 7);
+  // The chip's calendar only covers 2000..2099.
+  CHECK(!Pcf8563::encode(946684799U, r));
+  CHECK(!Pcf8563::encode(4102444800U, r));
+
+  std::uint32_t t = 0;
+  CHECK(Pcf8563::decode(y2k, t));
+  CHECK_EQ(t, 946684800U);
+  CHECK(Pcf8563::decode(dec19, t));
+  CHECK_EQ(t, kDec19);
+  CHECK(Pcf8563::decode(leap_day, t));
+  CHECK_EQ(t, 1709251199U);
+  CHECK(Pcf8563::decode(last, t));
+  CHECK_EQ(t, 4102444799U);
+  // The weekday is not used, and neither are VL, the century bit and the bits
+  // the chip leaves undefined.
+  const std::uint8_t noisy[7] = {0x45 | 0x80, 0x12 | 0x80, 0x07 | 0xC0, 0x19 | 0xC0, 0x03 | 0xF8, 0x12 | 0xE0, 0x26};
+  CHECK(Pcf8563::decode(noisy, t));
+  CHECK_EQ(t, kDec19);
+
+  // Registers that hold no date.
+  const std::uint8_t bad[][7] = {
+      {0x60, 0x12, 0x07, 0x19, 0x06, 0x12, 0x26},  // second 60
+      {0x4A, 0x12, 0x07, 0x19, 0x06, 0x12, 0x26},  // not BCD
+      {0x45, 0x60, 0x07, 0x19, 0x06, 0x12, 0x26},  // minute 60
+      {0x45, 0x12, 0x24, 0x19, 0x06, 0x12, 0x26},  // hour 24
+      {0x45, 0x12, 0x07, 0x00, 0x06, 0x12, 0x26},  // day 0
+      {0x45, 0x12, 0x07, 0x32, 0x06, 0x12, 0x26},  // day 32
+      {0x45, 0x12, 0x07, 0x19, 0x06, 0x00, 0x26},  // month 0
+      {0x45, 0x12, 0x07, 0x19, 0x06, 0x13, 0x26},  // month 13
+      {0x45, 0x12, 0x07, 0x31, 0x06, 0x04, 0x26},  // 31 April
+      {0x45, 0x12, 0x07, 0x30, 0x06, 0x02, 0x24},  // 30 February
+      {0x45, 0x12, 0x07, 0x29, 0x06, 0x02, 0x25},  // 29 February in 2025
+      {0x45, 0x12, 0x07, 0x19, 0x06, 0x12, 0x9A},  // year not BCD
+  };
+  for (const auto& b : bad) {
+    t = 77U;
+    CHECK(!Pcf8563::decode(b, t));
+  }
+
+  // Across the whole range, against the simulated chip's own calendar.
+  int samples = 0;
+  for (std::uint64_t u = Pcf8563::kUnixMin; u <= Pcf8563::kUnixMax; u += 3155693U) {
+    const auto x = static_cast<std::uint32_t>(u);
+    int f[7];
+    SimPcf8563::fields(x, f);
+    std::uint8_t want[7];
+    for (int i = 0; i < 7; ++i) want[i] = i == 4 ? static_cast<std::uint8_t>(f[4]) : SimPcf8563::bcd(f[i]);
+    CHECK(Pcf8563::encode(x, r));
+    CHECK_MEM(r, want, 7);
+    CHECK(Pcf8563::decode(r, t));
+    CHECK_EQ(t, x);
+    ++samples;
+  }
+  CHECK(samples >= 1000);
+}
+
+struct PcfBench {
+  SimBus bus;
+  Pcf8563 rtc{bus};
+  PcfBench() {
+    bus.rv_fitted = false;
+    bus.pcf.fitted = true;
+  }
+  std::uint32_t time() {
+    std::uint32_t t = 0;
+    CHECK(rtc.read_unix(t));
+    return t;
+  }
+  bool lost() {
+    bool l = false;
+    CHECK(rtc.power_lost(l));
+    return l;
+  }
+};
+
+void pcf8563_first_power_up() {
+  PcfBench b;
+  CHECK(b.rtc.present());
+  CHECK(b.lost());
+  std::uint32_t t = 0;
+  CHECK(!b.rtc.read_unix(t));  // VL is set: the calendar holds nothing yet
+
+  bool wrote = false;
+  CHECK(b.rtc.ensure_config(wrote));
+  CHECK(wrote);
+  CHECK((b.bus.pcf.clkout & Pcf8563::kClkoutFe) == 0U);  // the 32 kHz output is on after power-up
+  CHECK_EQ(b.bus.pcf.ctrl1, 0);                          // TESTC cleared, clock not stopped
+  CHECK_EQ(b.bus.pcf.ctrl2, 0);                          // no interrupts
+  CHECK_EQ(b.bus.pcf.timer_ctrl, Pcf8563::kTimerOff);
+  for (const std::uint8_t a : b.bus.pcf.alarm) CHECK((a & Pcf8563::kAlarmOff) != 0U);
+  CHECK(!b.bus.pcf.vl);
+
+  // The calendar counts again, from 2000-01-01, so the Key can measure its
+  // time asleep ...
+  CHECK_EQ(b.time(), Pcf8563::kUnixMin);
+  b.bus.pcf.advance(75U);
+  CHECK_EQ(b.time(), Pcf8563::kUnixMin + 75U);
+  // ... but nobody has set the time, so it still counts as lost.
+  CHECK(b.lost());
+}
+
+void pcf8563_reboot_leaves_a_running_clock_alone() {
+  PcfBench b;
+  bool wrote = false;
+  CHECK(b.rtc.ensure_config(wrote));
+  b.bus.pcf.advance(40U);
+
+  // The MCU restarts (AAA swap) while the clock ran on: nothing is written,
+  // and a calendar that was never set is not started over.
+  int writes = b.bus.pcf.writes;
+  CHECK(b.rtc.ensure_config(wrote));
+  CHECK(!wrote);
+  CHECK_EQ(b.bus.pcf.writes, writes);
+  CHECK_EQ(b.time(), Pcf8563::kUnixMin + 40U);
+  CHECK(b.lost());
+
+  // The same with the time set.
+  CHECK(b.rtc.set_unix(kDec19));
+  CHECK(!b.lost());
+  CHECK_EQ(b.time(), kDec19);
+  b.bus.pcf.advance(3600U);
+  writes = b.bus.pcf.writes;
+  CHECK(b.rtc.ensure_config(wrote));
+  CHECK(!wrote);
+  CHECK_EQ(b.bus.pcf.writes, writes);
+  CHECK_EQ(b.time(), kDec19 + 3600U);
+  CHECK(!b.lost());
+}
+
+void pcf8563_power_loss_is_remembered_until_the_time_is_set() {
+  PcfBench b;
+  bool wrote = false;
+  CHECK(b.rtc.ensure_config(wrote));
+  CHECK(b.rtc.set_unix(kDec19));
+  CHECK(!b.lost());
+
+  b.bus.pcf.power_on_reset();  // the backup ran out
+  CHECK(b.lost());
+  std::uint32_t t = 0;
+  CHECK(!b.rtc.read_unix(t));
+  CHECK(b.rtc.ensure_config(wrote));
+  CHECK(wrote);
+  CHECK((b.bus.pcf.clkout & Pcf8563::kClkoutFe) == 0U);
+  CHECK_EQ(b.time(), Pcf8563::kUnixMin);
+  CHECK(b.lost());  // still, after the restart and however often the MCU boots
+  CHECK(b.rtc.ensure_config(wrote));
+  CHECK(b.lost());
+
+  CHECK(b.rtc.set_unix(kDec19 + 500U));
+  CHECK(!b.lost());
+  CHECK_EQ(b.time(), kDec19 + 500U);
+}
+
+void pcf8563_low_supply_flag_stops_the_time_being_used() {
+  PcfBench b;
+  bool wrote = false;
+  CHECK(b.rtc.ensure_config(wrote));
+  CHECK(b.rtc.set_unix(kDec19));
+
+  // The supply dipped under about 0.9 V: the date still looks fine, but the
+  // chip says it may have stopped counting.
+  b.bus.pcf.vl = true;
+  std::uint32_t t = 0;
+  CHECK(!b.rtc.read_unix(t));
+  CHECK(b.lost());
+  CHECK(b.rtc.ensure_config(wrote));
+  CHECK(wrote);
+  CHECK_EQ(b.time(), Pcf8563::kUnixMin);
+  CHECK(b.lost());
+}
+
+void pcf8563_registers_without_a_date() {
+  PcfBench b;
+  bool wrote = false;
+  CHECK(b.rtc.ensure_config(wrote));
+  CHECK(b.rtc.set_unix(kDec19));
+
+  b.bus.pcf.garbage();  // VL clear, but no date in the registers
+  std::uint32_t t = 0;
+  CHECK(!b.rtc.read_unix(t));
+  // The next boot treats it like a power loss.
+  CHECK(b.rtc.ensure_config(wrote));
+  CHECK(wrote);
+  CHECK_EQ(b.time(), Pcf8563::kUnixMin);
+  CHECK(b.lost());
+}
+
+void pcf8563_settings_are_put_back() {
+  PcfBench b;
+  bool wrote = false;
+  CHECK(b.rtc.ensure_config(wrote));
+  CHECK(b.rtc.set_unix(kDec19));
+
+  b.bus.pcf.ctrl1 = Pcf8563::kCtrl1Stop;  // clock halted
+  b.bus.pcf.clkout = 0x83U;               // output on at 1 Hz
+  b.bus.pcf.ctrl2 = 0x03U;                // interrupts on
+  b.bus.pcf.timer_ctrl = 0x80U;           // timer running
+  b.bus.pcf.alarm[1] = 0x12U;             // hour alarm on
+  CHECK(b.rtc.ensure_config(wrote));
+  CHECK(wrote);
+  CHECK_EQ(b.bus.pcf.ctrl1, 0);
+  CHECK_EQ(b.bus.pcf.ctrl2, 0);
+  CHECK((b.bus.pcf.clkout & Pcf8563::kClkoutFe) == 0U);
+  CHECK_EQ(b.bus.pcf.timer_ctrl, Pcf8563::kTimerOff);
+  CHECK((b.bus.pcf.alarm[1] & Pcf8563::kAlarmOff) != 0U);
+  // The time is not touched by that.
+  CHECK_EQ(b.time(), kDec19);
+  CHECK(!b.lost());
+}
+
+void pcf8563_time_is_read_in_one_transfer() {
+  PcfBench b;
+  bool wrote = false;
+  CHECK(b.rtc.ensure_config(wrote));
+  CHECK(b.rtc.set_unix(1798761599U));  // 2026-12-31 23:59:59
+  // The clock moves on a second after every transfer. Registers fetched one
+  // by one would mix the old year with the new one.
+  b.bus.pcf.tick_per_transfer = 1U;
+  const int reads = b.bus.pcf.time_reads;
+  CHECK_EQ(b.time(), 1798761599U);
+  CHECK_EQ(b.time(), 1798761600U);  // 2027-01-01 00:00:00
+  CHECK_EQ(b.bus.pcf.time_reads, reads + 2);
+}
+
+void pcf8563_set_time_limits() {
+  PcfBench b;
+  bool wrote = false;
+  CHECK(b.rtc.ensure_config(wrote));
+  const int writes = b.bus.pcf.writes;
+  CHECK(!b.rtc.set_unix(Pcf8563::kUnixMin - 1U));  // 1999
+  CHECK(!b.rtc.set_unix(Pcf8563::kUnixMax + 1U));  // 2100
+  CHECK(!b.rtc.set_unix(0U));
+  CHECK_EQ(b.bus.pcf.writes, writes);
+  CHECK(b.lost());
+  CHECK(b.rtc.set_unix(Pcf8563::kUnixMax));
+  CHECK_EQ(b.time(), Pcf8563::kUnixMax);
+  CHECK(!b.lost());
+}
+
+void pcf8563_clkout_switch() {
+  PcfBench b;
+  bool wrote = false;
+  CHECK(b.rtc.ensure_config(wrote));
+  CHECK(b.rtc.set_clkout(true));  // for measuring the crystal at the test pad
+  CHECK_EQ(b.bus.pcf.clkout, Pcf8563::kClkoutFe);  // enabled, 32.768 kHz
+  CHECK(b.rtc.set_clkout(false));
+  CHECK_EQ(b.bus.pcf.clkout, 0);
+  // Left on by mistake: the next boot switches it off.
+  CHECK(b.rtc.set_clkout(true));
+  CHECK(b.rtc.ensure_config(wrote));
+  CHECK(wrote);
+  CHECK_EQ(b.bus.pcf.clkout, 0);
+}
+
+void pcf8563_not_fitted() {
+  PcfBench b;
+  b.bus.pcf.fitted = false;
+  bool flag = false;
+  std::uint32_t t = 0;
+  CHECK(!b.rtc.present());
+  CHECK(!b.rtc.read_unix(t));
+  CHECK(!b.rtc.set_unix(kDec19));
+  CHECK(!b.rtc.power_lost(flag));
+  CHECK(!b.rtc.ensure_config(flag));
+  CHECK(!b.rtc.set_clkout(false));
+}
+
+void test_pcf8563() {
+  pcf8563_calendar_maths();
+  pcf8563_first_power_up();
+  pcf8563_reboot_leaves_a_running_clock_alone();
+  pcf8563_power_loss_is_remembered_until_the_time_is_set();
+  pcf8563_low_supply_flag_stops_the_time_being_used();
+  pcf8563_registers_without_a_date();
+  pcf8563_settings_are_put_back();
+  pcf8563_time_is_read_in_one_transfer();
+  pcf8563_set_time_limits();
+  pcf8563_clkout_switch();
+  pcf8563_not_fitted();
+}
+
+// ------------------------------------------------------------------ RtcChip (whichever clock is fitted)
+void rtc_chip_finds_the_rv3028() {
+  SimBus bus;  // RV-3028 at 0x52, nothing at 0x51
+  RtcChip rtc(bus, RtcChip::Board::kKey);
+  CHECK(rtc.kind() == RtcChip::Kind::kNone);
+  bool wrote = false;
+  CHECK(rtc.begin(wrote));
+  CHECK(rtc.kind() == RtcChip::Kind::kRv3028);
+  CHECK(std::strcmp(RtcChip::name(rtc.kind()), "RV-3028") == 0);
+  // The Key settings went into its EEPROM: backup switch-over and the charger
+  // for C_VB1..4.
+  CHECK(wrote);
+  CHECK_EQ(bus.rtc.eeprom_backup, Rv3028::backup_value(0x80, Rv3028::kKeyConfig));
+  CHECK((bus.rtc.eeprom_backup & Rv3028::kBackupTce) != 0U);
+  CHECK(rtc.begin(wrote));
+  CHECK(!wrote);
+
+  bool lost = false;
+  CHECK(rtc.power_lost(lost) && lost);
+  CHECK(rtc.set_unix(kDec19));
+  CHECK_EQ(bus.rtc.regs[Rv3028::kRegUnix0], kDec19 & 0xFFU);
+  CHECK(rtc.power_lost(lost) && !lost);
+  std::uint32_t t = 0;
+  CHECK(rtc.read_unix(t));
+  CHECK_EQ(t, kDec19);
+  CHECK(rtc.set_clkout(true));
+  CHECK((bus.rtc.regs[Rv3028::kRegEeClkout] & Rv3028::kClkoutOe) != 0U);
+  CHECK_EQ(bus.pcf.writes, 0);
+}
+
+void rtc_chip_on_the_dock_never_charges_the_coin_cell() {
+  SimBus bus;
+  RtcChip rtc(bus, RtcChip::Board::kDock);
+  bool wrote = false;
+  CHECK(rtc.begin(wrote));
+  CHECK(wrote);
+  CHECK_EQ(bus.rtc.eeprom_backup, Rv3028::backup_value(0x80, Rv3028::kDockConfig));
+  CHECK((bus.rtc.eeprom_backup & Rv3028::kBackupTce) == 0U);
+}
+
+void rtc_chip_finds_the_pcf8563_adapter() {
+  for (const RtcChip::Board board : {RtcChip::Board::kKey, RtcChip::Board::kDock}) {
+    SimBus bus;
+    bus.rv_fitted = false;
+    bus.pcf.fitted = true;
+    RtcChip rtc(bus, board);
+    bool wrote = false;
+    CHECK(rtc.begin(wrote));
+    CHECK(wrote);
+    CHECK(rtc.kind() == RtcChip::Kind::kPcf8563);
+    CHECK(std::strcmp(RtcChip::name(rtc.kind()), "PCF8563") == 0);
+    CHECK_EQ(bus.pcf.clkout, 0);  // settings written
+    CHECK(rtc.begin(wrote));
+    CHECK(!wrote);
+
+    // Same meaning as on the RV-3028: seconds count, but the time is "lost"
+    // until it is set.
+    std::uint32_t t = 0;
+    bool lost = false;
+    CHECK(rtc.read_unix(t));
+    CHECK_EQ(t, Pcf8563::kUnixMin);
+    CHECK(rtc.power_lost(lost) && lost);
+    CHECK(rtc.set_unix(kDec19));
+    CHECK(rtc.power_lost(lost) && !lost);
+    bus.pcf.advance(9U);
+    CHECK(rtc.read_unix(t));
+    CHECK_EQ(t, kDec19 + 9U);
+    CHECK(rtc.set_clkout(true));
+    CHECK_EQ(bus.pcf.clkout, Pcf8563::kClkoutFe);
+  }
+}
+
+void rtc_chip_prefers_the_rv3028() {
+  // Both can't be fitted on one board, but if something else answers at 0x51
+  // the real clock still wins.
+  SimBus bus;
+  bus.pcf.fitted = true;
+  RtcChip rtc(bus, RtcChip::Board::kKey);
+  bool wrote = false;
+  CHECK(rtc.begin(wrote));
+  CHECK(rtc.kind() == RtcChip::Kind::kRv3028);
+  CHECK_EQ(bus.pcf.writes, 0);
+}
+
+void rtc_chip_without_a_clock() {
+  SimBus bus;
+  bus.rv_fitted = false;  // dev boards are built with U11/U104 empty for now
+  RtcChip rtc(bus, RtcChip::Board::kKey);
+  bool wrote = true, lost = false;
+  std::uint32_t t = 0;
+  CHECK(!rtc.begin(wrote));
+  CHECK(!wrote);
+  CHECK(rtc.kind() == RtcChip::Kind::kNone);
+  CHECK(std::strcmp(RtcChip::name(rtc.kind()), "none") == 0);
+  CHECK(!rtc.read_unix(t));
+  CHECK(!rtc.set_unix(kDec19));
+  CHECK(!rtc.power_lost(lost));
+  CHECK(!rtc.set_clkout(true));
+
+  // A chip that did not answer at boot is found by the next call, and gets
+  // its settings then (the PCF8563 forgets them with its supply).
+  bus.pcf.fitted = true;
+  CHECK(rtc.read_unix(t));
+  CHECK_EQ(t, Pcf8563::kUnixMin);
+  CHECK(rtc.kind() == RtcChip::Kind::kPcf8563);
+  CHECK_EQ(bus.pcf.clkout, 0);
+  CHECK(rtc.power_lost(lost) && lost);
+}
+
+void rtc_chip_found_late_rv3028() {
+  SimBus bus;
+  bus.rv_fitted = false;
+  RtcChip rtc(bus, RtcChip::Board::kDock);
+  bool wrote = false, lost = false;
+  CHECK(!rtc.begin(wrote));
+  bus.rv_fitted = true;
+  CHECK(rtc.power_lost(lost) && lost);
+  CHECK(rtc.kind() == RtcChip::Kind::kRv3028);
+  CHECK_EQ(bus.rtc.eeprom_writes, 1);  // Dock settings, written once
+  CHECK((bus.rtc.eeprom_backup & Rv3028::kBackupTce) == 0U);
+  CHECK(rtc.set_unix(kDec19));
+  CHECK_EQ(bus.rtc.eeprom_writes, 1);
+}
+
+void test_rtc_chip() {
+  rtc_chip_finds_the_rv3028();
+  rtc_chip_on_the_dock_never_charges_the_coin_cell();
+  rtc_chip_finds_the_pcf8563_adapter();
+  rtc_chip_prefers_the_rv3028();
+  rtc_chip_without_a_clock();
+  rtc_chip_found_late_rv3028();
+}
+
 void test_atecc() {
   // CRC: the wake response 04 11 has CRC 0x4333 (bytes 33 43).
   const std::uint8_t wake_resp[4] = {0x04, 0x11, 0x33, 0x43};
@@ -317,6 +930,8 @@ void test_ssd1306() {
 
 int main() {
   test_rv3028();
+  test_pcf8563();
+  test_rtc_chip();
   test_atecc();
   test_ssd1306();
   return check::finish("shared_test_drivers");

@@ -51,14 +51,16 @@ class IFileStore {
   virtual bool list_next(std::uint32_t& cursor, char name[kMaxName]) noexcept = 0;
 };
 
-// U104 RV-3028-C7 on I2C0 (0x52). Target driver must keep the trickle charger
-// OFF (EEPROM backup register TCE = 0): BT101 is a primary CR2032.
+// U104 on I2C0: the RV-3028-C7 (0x52) or the PCF8563 adapter board on its
+// pads (0x51). Target driver must keep the RV-3028's trickle charger OFF
+// (EEPROM backup register TCE = 0): BT101 is a primary CR2032.
 class IRtc {
  public:
   virtual ~IRtc() = default;
-  // false if the clock was never set or lost power (RV-3028 PORF flag).
+  // false if the clock was never set or lost power (RV-3028 PORF flag, or the
+  // PCF8563 driver's "time not set" mark).
   virtual bool now(std::uint64_t& unix_s) noexcept = 0;
-  // Sets UTC and clears PORF. Called only after the clock-sync rules in
+  // Sets UTC and clears that flag. Called only after the clock-sync rules in
   // DockApp::on_usb_line (big jumps need a confirm on the Dock).
   [[nodiscard]] virtual bool set(std::uint64_t unix_s) noexcept = 0;
 };

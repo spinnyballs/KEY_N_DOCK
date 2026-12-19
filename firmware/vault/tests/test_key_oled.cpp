@@ -15,6 +15,9 @@
 //   - with the module on the shared bus, I2C1 is not used while the module
 //     has no supply (it can pull SDA/SCL down through its protection diodes),
 //     and I2C1 is restarted once the rail is back.
+// The same bench also checks the Key's clock adapter (stm32::RtcClock and the
+// boot order in devices.cpp) with an RV-3028, with the PCF8563 adapter board,
+// and with no clock chip at all.
 
 #include <cstddef>
 #include <cstdint>
@@ -22,6 +25,8 @@
 
 #include "check.hpp"
 #include "devices.hpp"
+#include "knd/drivers/pcf8563.hpp"
+#include "knd/drivers/rtc_chip.hpp"
 #include "knd/drivers/rv3028.hpp"
 #include "knd/drivers/ssd1306.hpp"
 #include "knd/vault/board_rev_a.hpp"
@@ -31,6 +36,9 @@
 
 namespace {
 namespace board = knd::board;
+using knd::drv::Pcf8563;
+using knd::drv::RtcChip;
+using knd::drv::Rv3028;
 using knd::drv::Ssd1306;
 using knd::hal::PinId;
 using knd::hal::PinMode;
@@ -84,10 +92,35 @@ struct Bench {
     Bench& b_;
   };
 
+  // What sits on the U11 pads: the RV-3028, the PCF8563 adapter board wired
+  // onto them, or nothing (the dev boards are built without a clock for now).
+  enum class Clock { kRv3028, kPcf8563, kNone };
+
   explicit Bench(Jumper where, bool jp_koled_closed = false) : jumper(where), jp_koled(jp_koled_closed) {
     board::apply_safe_pin_state(gpio);
     shared.init();  // main() starts I2C1 right after the clocks
     pins_changed();
+    fit(Clock::kRv3028);
+  }
+
+  // Puts a clock chip on I2C1, with its registers as they are after power-up.
+  void fit(Clock chip) {
+    clock_chip = chip;
+    for (auto& r : rtc_regs) r = 0;
+    if (chip == Clock::kRv3028) {
+      rtc_regs[Rv3028::kRegId] = 0x30;
+      rtc_regs[Rv3028::kRegStatus] = Rv3028::kStatusPorf;
+    } else if (chip == Clock::kPcf8563) {
+      rtc_regs[Pcf8563::kRegCtrl1] = Pcf8563::kCtrl1TestC;
+      rtc_regs[Pcf8563::kRegSeconds] = Pcf8563::kSecondsVl;
+      for (int i = 0; i < 4; ++i) rtc_regs[Pcf8563::kRegMinuteAlarm + i] = Pcf8563::kAlarmOff;
+      rtc_regs[Pcf8563::kRegClkout] = Pcf8563::kClkoutFe;
+      rtc_regs[Pcf8563::kRegTimerCtrl] = Pcf8563::kTimerOff;
+    }
+  }
+  // 0 = no chip (address 0 is never a clock).
+  std::uint8_t rtc_addr() const {
+    return clock_chip == Clock::kRv3028 ? Rv3028::kAddr : clock_chip == Clock::kPcf8563 ? Pcf8563::kAddr : 0U;
   }
 
   // KOLED_VCC: through Q_OLED (PB0 driven LOW) or through a closed JP_KOLED.
@@ -162,7 +195,9 @@ struct Bench {
   bool module_lit = false;
   int module_power_cuts = 0;
 
-  // The RV-3028 on I2C1: a plain register file, enough for the real driver.
+  // The clock chip on I2C1: a plain register file (it does not count), enough
+  // for the real drivers.
+  Clock clock_chip = Clock::kRv3028;
   std::uint8_t rtc_regs[256] = {};
   int rtc_transfers = 0;
 
@@ -211,7 +246,7 @@ bool SimPort::usable() {
 bool SimPort::write(std::uint8_t addr, const std::uint8_t* d, std::size_t n) noexcept {
   if (!usable()) return false;
   if (addr == Ssd1306::kAddr && b_.jumper == side_) return b_.module_write(d, n);
-  if (side_ != Jumper::kShared || addr != knd::drv::Rv3028::kAddr || n == 0U) return false;
+  if (side_ != Jumper::kShared || addr == 0U || addr != b_.rtc_addr() || n == 0U) return false;
   for (std::size_t i = 1; i < n; ++i) b_.rtc_regs[(d[0] + i - 1U) & 0xFFU] = d[i];
   ++b_.rtc_transfers;
   return true;
@@ -229,7 +264,7 @@ bool SimPort::read(std::uint8_t addr, std::uint8_t* out, std::size_t n) noexcept
 bool SimPort::write_read(std::uint8_t addr, const std::uint8_t* w, std::size_t wn, std::uint8_t* out,
                          std::size_t rn) noexcept {
   if (!usable()) return false;
-  if (side_ != Jumper::kShared || addr != knd::drv::Rv3028::kAddr || wn != 1U) return false;
+  if (side_ != Jumper::kShared || addr == 0U || addr != b_.rtc_addr() || wn != 1U) return false;
   for (std::size_t i = 0; i < rn; ++i) out[i] = b_.rtc_regs[(w[0] + i) & 0xFFU];  // the RTC answers on I2C1
   ++b_.rtc_transfers;
   return true;
@@ -506,16 +541,105 @@ void at_boot_the_oled_supply_is_up_before_the_rtc_is_asked(Jumper where) {
   OledPort port({b.gpio, b.clock, b.shared, b.own});
   Ssd1306 oled(port);
   knd::stm32::KeyDisplay display(port, oled);
-  knd::drv::Rv3028 rtc(b.shared);
+  RtcChip rtc(b.shared, RtcChip::Board::kKey);
 
   const knd::stm32::BootChips chips = knd::stm32::start_display_and_rtc(display, rtc);
   CHECK(chips.oled_ok);
   CHECK(b.rail_on());
   CHECK(chips.rtc_ok);
+  CHECK(chips.rtc_kind == RtcChip::Kind::kRv3028);
   CHECK(chips.rtc_wrote);  // a blank RTC gets the Key configuration
   CHECK(b.rtc_transfers > 0);
   CHECK_EQ(b.dark_shared_bus, 0);
   CHECK_EQ(b.rule_breaks(), 0);
+}
+
+void at_boot_a_pcf8563_adapter_is_found_and_set_up(Jumper where) {
+  // The adapter board on the U11 pads answers at 0x51, not 0x52. Same rule
+  // for the bus: OLED supply first.
+  Bench b(where);
+  b.fit(Bench::Clock::kPcf8563);
+  OledPort port({b.gpio, b.clock, b.shared, b.own});
+  Ssd1306 oled(port);
+  knd::stm32::KeyDisplay display(port, oled);
+  RtcChip rtc(b.shared, RtcChip::Board::kKey);
+
+  const knd::stm32::BootChips chips = knd::stm32::start_display_and_rtc(display, rtc);
+  CHECK(chips.oled_ok);
+  CHECK(chips.rtc_ok);
+  CHECK(chips.rtc_kind == RtcChip::Kind::kPcf8563);
+  CHECK(chips.rtc_wrote);
+  CHECK((b.rtc_regs[Pcf8563::kRegClkout] & Pcf8563::kClkoutFe) == 0U);  // 32 kHz output off
+  CHECK((b.rtc_regs[Pcf8563::kRegSeconds] & Pcf8563::kSecondsVl) == 0U); // calendar started
+  CHECK_EQ(b.dark_shared_bus, 0);
+  CHECK_EQ(b.rule_breaks(), 0);
+}
+
+void at_boot_with_no_clock_chip_the_key_knows() {
+  Bench b(Jumper::kOwn);
+  b.fit(Bench::Clock::kNone);
+  OledPort port({b.gpio, b.clock, b.shared, b.own});
+  Ssd1306 oled(port);
+  knd::stm32::KeyDisplay display(port, oled);
+  RtcChip rtc(b.shared, RtcChip::Board::kKey);
+
+  const knd::stm32::BootChips chips = knd::stm32::start_display_and_rtc(display, rtc);
+  CHECK(chips.oled_ok);
+  CHECK(!chips.rtc_ok);
+  CHECK(chips.rtc_kind == RtcChip::Kind::kNone);
+  knd::stm32::RtcClock clock(rtc);
+  std::uint64_t t = 0;
+  CHECK(!clock.now(t));
+  CHECK(!clock.set(1797664365ULL));
+  CHECK_EQ(clock.seconds(), 0U);
+  CHECK_EQ(b.rule_breaks(), 0);
+}
+
+// ------------------------------------------------------------------ RtcClock (devices.cpp)
+void key_clock_is_unknown_until_it_is_set(Bench::Clock chip) {
+  Bench b(Jumper::kNoModule);
+  b.fit(chip);
+  OledPort port({b.gpio, b.clock, b.shared, b.own});
+  Ssd1306 oled(port);
+  knd::stm32::KeyDisplay display(port, oled);
+  RtcChip rtc(b.shared, RtcChip::Board::kKey);
+  CHECK(knd::stm32::start_display_and_rtc(display, rtc).rtc_ok);
+  knd::stm32::RtcClock clock(rtc);
+
+  // A chip that just got its supply: no UTC (no TOTP codes, "DOCK FIRST").
+  std::uint64_t t = 0;
+  CHECK(!clock.now(t));
+  // The Dock sets it at a check-in.
+  CHECK(clock.set(1797664365ULL));  // 2026-12-19 07:12:45
+  CHECK(clock.now(t));
+  CHECK_EQ(t, 1797664365ULL);
+  CHECK_EQ(clock.seconds(), 1797664365U);
+  // A time no chip here can hold is refused, and the old one stays.
+  CHECK(!clock.set(0x100000000ULL));
+  CHECK(clock.now(t));
+  CHECK_EQ(t, 1797664365ULL);
+}
+
+void key_clock_counts_seconds_before_the_time_is_set(Bench::Clock chip) {
+  // main() measures the time asleep with seconds(). That has to work on a
+  // Key whose clock was never set: 0 would mean "the RTC can't be read", and
+  // the Key would lock at every wake.
+  Bench b(Jumper::kNoModule);
+  b.fit(chip);
+  OledPort port({b.gpio, b.clock, b.shared, b.own});
+  Ssd1306 oled(port);
+  knd::stm32::KeyDisplay display(port, oled);
+  RtcChip rtc(b.shared, RtcChip::Board::kKey);
+  CHECK(knd::stm32::start_display_and_rtc(display, rtc).rtc_ok);
+  knd::stm32::RtcClock clock(rtc);
+  std::uint64_t t = 0;
+  CHECK(!clock.now(t));
+  if (chip == Bench::Clock::kPcf8563) {
+    CHECK_EQ(clock.seconds(), Pcf8563::kUnixMin);  // counting from 2000-01-01
+  } else {
+    b.rtc_regs[Rv3028::kRegUnix0] = 42U;           // the RV-3028 counts up from 0
+    CHECK_EQ(clock.seconds(), 42U);
+  }
 }
 
 void at_boot_without_a_module_the_rtc_is_still_configured() {
@@ -523,7 +647,7 @@ void at_boot_without_a_module_the_rtc_is_still_configured() {
   OledPort port({b.gpio, b.clock, b.shared, b.own});
   Ssd1306 oled(port);
   knd::stm32::KeyDisplay display(port, oled);
-  knd::drv::Rv3028 rtc(b.shared);
+  RtcChip rtc(b.shared, RtcChip::Board::kKey);
 
   const knd::stm32::BootChips chips = knd::stm32::start_display_and_rtc(display, rtc);
   CHECK(!chips.oled_ok);
@@ -631,6 +755,13 @@ int main() {
   at_boot_the_oled_supply_is_up_before_the_rtc_is_asked(Jumper::kShared);
   at_boot_the_oled_supply_is_up_before_the_rtc_is_asked(Jumper::kOwn);
   at_boot_without_a_module_the_rtc_is_still_configured();
+  at_boot_a_pcf8563_adapter_is_found_and_set_up(Jumper::kShared);
+  at_boot_a_pcf8563_adapter_is_found_and_set_up(Jumper::kOwn);
+  at_boot_with_no_clock_chip_the_key_knows();
+  key_clock_is_unknown_until_it_is_set(Bench::Clock::kRv3028);
+  key_clock_is_unknown_until_it_is_set(Bench::Clock::kPcf8563);
+  key_clock_counts_seconds_before_the_time_is_set(Bench::Clock::kRv3028);
+  key_clock_counts_seconds_before_the_time_is_set(Bench::Clock::kPcf8563);
   after_sleep_the_own_bus_is_attached_again();
   display_comes_back_after_sleep(Jumper::kShared);
   display_comes_back_after_sleep(Jumper::kOwn);

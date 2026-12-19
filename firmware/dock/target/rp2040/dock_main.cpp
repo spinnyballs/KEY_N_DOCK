@@ -77,7 +77,7 @@ int main() {
   std::uint8_t jedec[3] = {};
   const bool id_ok = rp2040::NorFlash::jedec_id(jedec);
   std::printf("KEY_N_DOCK Dock %s  flash %s %02X %02X %02X  rtc %s\n", kBoardName, id_ok ? "ok" : "??", jedec[0], jedec[1],
-              jedec[2], rtc_ok ? "ok" : "MISSING");
+              jedec[2], rtc_ok ? knd::drv::RtcChip::name(rtc.chip().kind()) : "MISSING");
 
   app.begin(millis());
   static char line[96];

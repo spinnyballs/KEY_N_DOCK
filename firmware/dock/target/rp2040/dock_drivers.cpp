@@ -131,7 +131,7 @@ bool NorFlash::jedec_id(std::uint8_t id[3]) noexcept {
 // ------------------------------------------------------------------ RTC
 bool Rtc::init() noexcept {
   bool wrote = false;
-  return chip_.present() && chip_.ensure_config(drv::Rv3028::kDockConfig, wrote);
+  return chip_.begin(wrote);
 }
 
 bool Rtc::now(std::uint64_t& unix_s) noexcept {

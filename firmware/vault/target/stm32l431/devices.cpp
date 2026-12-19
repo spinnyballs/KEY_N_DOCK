@@ -15,8 +15,15 @@ bool RtcClock::now(std::uint64_t& unix_s) noexcept {
 }
 
 bool RtcClock::set(std::uint64_t unix_s) noexcept {
-  if (unix_s > 0xFFFFFFFFULL) return false;  // RV-3028 counter is 32-bit (year 2106)
+  // The RV-3028 counter is 32-bit (year 2106); the PCF8563 calendar ends in
+  // 2099 and refuses later times itself.
+  if (unix_s > 0xFFFFFFFFULL) return false;
   return rtc_.set_unix(static_cast<std::uint32_t>(unix_s));
+}
+
+std::uint32_t RtcClock::seconds() noexcept {
+  std::uint32_t t = 0;
+  return rtc_.read_unix(t) ? t : 0U;
 }
 
 bool AteccBinder::bind(const std::uint8_t in[32], std::uint8_t out[32]) noexcept {
@@ -77,10 +84,11 @@ void KeyDisplay::show(const ui::Screen& s, bool on) noexcept {
   if (ok_ && !oled_.is_on()) ok_ = oled_.set_on(true);
 }
 
-BootChips start_display_and_rtc(KeyDisplay& display, drv::Rv3028& rtc) noexcept {
+BootChips start_display_and_rtc(KeyDisplay& display, drv::RtcChip& rtc) noexcept {
   BootChips r;
   r.oled_ok = display.init();
-  r.rtc_ok = rtc.ensure_config(drv::Rv3028::kKeyConfig, r.rtc_wrote);
+  r.rtc_ok = rtc.begin(r.rtc_wrote);
+  r.rtc_kind = rtc.kind();
   return r;
 }
 

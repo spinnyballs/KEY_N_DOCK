@@ -95,13 +95,35 @@ class App {
   // the sleep. The value is capped at kMaxSleepMs (longer than every timer
   // here), so a sleep of weeks can't wrap the 32-bit clock back to "a moment
   // ago".
-  // If the time asleep is not known (a failed read, or a clock that went
-  // backwards), an open session is locked at once and 0 is returned (Roshan,
-  // 2026-12-18). It is an ordinary lock: the PIN opens it, no try is used and
-  // nothing is wiped. The PIN wait of security D2 does not move, which is the
-  // safe side.
+  // If the time asleep is not known (a failed read, a clock that went
+  // backwards, or a clock that has stopped counting, see below), an open
+  // session is locked at once and 0 is returned (Roshan, 2026-12-18). It is an
+  // ordinary lock: the PIN opens it, no try is used and nothing is wiped. The
+  // PIN wait of security D2 does not move, which is the safe side.
+  //
+  // A stopped clock: an RTC that answers but does not count (a crystal that
+  // isn't running on the PCF8563 adapter board, say) reads the same before
+  // and after every sleep, which would pass for "asleep for no time at all"
+  // and keep a session open for good. So the app remembers when it first saw
+  // the current reading. If `rtc_before_s` is still that reading although the
+  // Key has been awake for kRtcStallMs or more since, the RTC is not
+  // counting: rtc_stalled() turns true, this sleep counts as "not known", and
+  // the date is not used either (no TOTP codes, as after a power loss of the
+  // RTC). It clears itself when the reading moves again. Only awake time is
+  // held against the RTC (the millisecond clock stands still in STOP2), so
+  // short sleeps within one RTC second are fine however many there are.
+  // What this does not catch: an RTC that stops DURING a sleep makes that one
+  // sleep look shorter than it was; the lock then comes at the next wake.
   static constexpr std::uint32_t kMaxSleepMs = 86400000U;  // 24 h
+  static constexpr std::uint32_t kRtcStallMs = 3000U;
   [[nodiscard]] std::uint32_t on_wake(std::uint32_t rtc_before_s, std::uint32_t rtc_after_s) noexcept;
+
+  // What the RTC's seconds counter reads now, while the Key is awake (0 = not
+  // readable). main() calls it once after begin(), so that the very first
+  // sleep is covered by the stopped-clock check too; on_wake() takes the
+  // later readings itself.
+  void rtc_reading(std::uint32_t rtc_s, std::uint32_t now_ms) noexcept;
+  bool rtc_stalled() const noexcept { return rtc_stalled_; }
 
   const ui::Screen& screen() const noexcept { return scr_; }
   bool display_on() const noexcept { return display_on_; }
@@ -196,6 +218,9 @@ class App {
   std::uint32_t pin_wait_until_ = 0;
   bool pin_wait_ = false;
   std::uint32_t now_ms_ = 0;  // last time seen, for draw()
+  std::uint32_t rtc_ref_s_ = 0;   // RTC reading the stopped-clock check compares with (0 = none)
+  std::uint32_t rtc_ref_ms_ = 0;  // when that reading was first seen
+  bool rtc_stalled_ = false;
   Reauth reauth_ = Reauth::kSettings;
 
   // vault index (RAM, wiped on lock)
