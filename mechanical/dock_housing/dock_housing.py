@@ -56,6 +56,9 @@ P = dict(
     ir_gap=3.0,             # Key's bottom face to the top of the IR parts (final value from the bench)
     usb_x=0.0, usb_body=(8.94, 7.35, 3.26), usb_hole=(10.0, 4.2), usb_recess=(13.0, 7.6), usb_recess_d=1.0,
     sd_y=45.6, sd_body=(13.8, 13.0, 1.5), sd_slot=(12.4, 2.2), sd_card=(11.0, 15.0, 0.75),
+    sd_mouth=-0.49,         # socket mouth to the board's right edge (as drawn: its pads need JLC's distance to the edge)
+    sd_card_out=1.3,        # locked card's end past the mouth: measure it on the dev board, which has the same socket
+    sd_finger_d=7.5, sd_dip=1.8,   # round finger hole in the slot (narrower than the 11 mm card) and depth of the dip
     cell_x=0.0, cell_y=41.0, cell_body=(33.0, 16.2, 5.5), cell_d=20.0, cell_t=3.2,
 
     # Shallow dip across both sides so a fingertip reaches the Key's lowest button
@@ -233,9 +236,11 @@ def ref_bodies():
     ub = p["usb_body"]
     usb = box(p["usb_x"] - ub[0] / 2, p["usb_x"] + ub[0] / 2, back + 0.5 - ub[1], back + 0.5, z1, z1 + ub[2])
     sb = p["sd_body"]
-    sd = box(hw - sb[0] + 0.3, hw + 0.3, p["sd_y"] - sb[1] / 2, p["sd_y"] + sb[1] / 2, z1, z1 + sb[2])
+    mx = hw + p["sd_mouth"]
+    sd = box(mx - sb[0], mx, p["sd_y"] - sb[1] / 2, p["sd_y"] + sb[1] / 2, z1, z1 + sb[2])
     sc = p["sd_card"]
-    card = box(hw + 1.6 - sc[1], hw + 1.6, p["sd_y"] - sc[0] / 2, p["sd_y"] + sc[0] / 2, z1 + 0.35, z1 + 0.35 + sc[2])
+    cx = mx + p["sd_card_out"]
+    card = box(cx - sc[1], cx, p["sd_y"] - sc[0] / 2, p["sd_y"] + sc[0] / 2, z1 + 0.35, z1 + 0.35 + sc[2])
     ir = [box(s * p["ir_pitch"] / 2 - 1.15, s * p["ir_pitch"] / 2 + 1.15, p["ir_y"] - 1.15, p["ir_y"] + 1.15,
               z1, z1 + p["ir_part_h"]) for s in (-1, 1)]
     cb = p["cell_body"]
@@ -373,11 +378,13 @@ def make_shell():
     y1 = p["depth"]
     s = s.cut(rrect_y(p["usb_x"], uz, *p["usb_hole"], 1.9, y1 - 6, y1 + 1))
     s = s.cut(rrect_y(p["usb_x"], uz, *p["usb_recess"], 3.4, y1 - p["usb_recess_d"], y1 + 1))
-    # microSD on the right, with a finger dip so the card can be pushed in to release it
+    # microSD on the right: slot, dip, and a round hole so a fingertip can push the card in to release it. The hole is narrower
+    # than the card, so a card can only enter through the slot and never slides over the socket into the case.
     cz = p["pcb_z1"] + 0.35 + p["sd_card"][2] / 2
     s = s.cut(kh.rrect_x(p["sd_y"], cz, *p["sd_slot"], 0.6, 28, 40))
-    dip = cq.Workplane("XY").sphere(12.0).translate((p["width"] / 2 + 12.0 - 1.4, p["sd_y"], cz))
+    dip = cq.Workplane("XY").sphere(12.0).translate((p["width"] / 2 + 12.0 - p["sd_dip"], p["sd_y"], cz))
     s = s.cut(dip)
+    s = s.cut(kh.rrect_x(p["sd_y"], cz, p["sd_finger_d"], p["sd_finger_d"], p["sd_finger_d"] / 2 - 0.01, p["pcb_w"] / 2 + 0.4, 40))
     # the base plate drops in from below
     s = s.cut(base_outline(p["base_clear"], -1, p["base_t"]))
     # two slots in the front wall for the base plate's tongues
@@ -631,7 +638,7 @@ def placement():
         main=dict(size=[p["pcb_w"], p["pcb_l"], p["pcb_t"]], holes_d2_4=[m(*q) for q in p["pcb_holes"]],
                   Q101_receiver=m(-h, p["ir_y"]), D101_ir_led=m(h, p["ir_y"]),
                   J101_usb_c=dict(at=m(p["usb_x"], p["pcb_y0"] + p["pcb_l"]), mouth="0.5 past the back edge"),
-                  J102_microsd=dict(at=m(hw, p["sd_y"]), mouth="0.3 past the right edge"),
+                  J102_microsd=dict(at=m(hw, p["sd_y"]), mouth=f"{-p['sd_mouth']} inside the right edge"),
                   BT101_coin_cell_bottom=m(p["cell_x"], p["cell_y"]),
                   J103_cable=dict(at=m(p["ffc_x"], p["ffc_y0"] + p["ffc_body"][1] / 2), opens_toward="back edge (+y)"),
                   keepout=[dict(what="IR tube foot, no part above 0.3 mm except the IR part itself", at=m(s * h, p["ir_y"]), d=p["ir_tube_d"]) for s in (-1, 1)]

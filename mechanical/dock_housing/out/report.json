@@ -66,6 +66,10 @@
    15.0,
    0.75
   ],
+  "sd_mouth": -0.49,
+  "sd_card_out": 1.3,
+  "sd_finger_d": 7.5,
+  "sd_dip": 1.8,
   "cell_x": 0.0,
   "cell_y": 41.0,
   "cell_body": [
@@ -248,7 +252,7 @@
   "dpad_ok": 1
  },
  "volume_cm3": {
-  "shell": 28.09,
+  "shell": 28.03,
   "base": 9.27,
   "hatch": 1.63,
   "dpad": 0.54,
@@ -394,7 +398,7 @@
      62.0,
      26.1
     ],
-    "mouth": "0.3 past the right edge"
+    "mouth": "0.49 inside the right edge"
    },
    "BT101_coin_cell_bottom": [
     31.0,
