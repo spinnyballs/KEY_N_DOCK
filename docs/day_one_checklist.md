@@ -67,6 +67,8 @@ To solder by hand, per set (carrier, both breakouts, both IR boards). All can be
 | `VEMT2020X01` receiver | `C129153` | 1 | Dock IR board `Q101` |
 | 3 mm `IR204C-A-L` LED and `PT204-6B` receiver | `C98863`, `C5133` | a few | third Key IR board, `D1_TH` / `Q1_TH` |
 
+For the PIN try limit (bring-up §4.4, E4): 3 to 5 loose `ATECC608B-MAHDA-T` (`C17561150`) and a UDFN-8 adapter for each one you want to test. One or two will be used up, because their lock is permanent. Not a "Trust" type (TNGTLS, TFLXTLS).
+
 Strongly recommended: Nordic PPK2 (µA sleep currents, can also be the 1.2 V AAA source), a cheap 8-channel logic analyzer, a USB-C power meter. The full list is in bring-up §1.
 
 ### A3. Laptop (uwu-lap) the day before you fly
@@ -175,7 +177,9 @@ Without the frames, the IR boards can be held by hand or with Blu Tack for a fir
 
 Set the Dock clock from the PC: send `TIME <unix seconds>` on its COM port (PowerShell: `[DateTimeOffset]::UtcNow.ToUnixTimeSeconds()`), then confirm on the Dock. On the Key: first-boot setup (PIN, 24 words, quiz), then Dock › Pair, check-in, backup to the microSD, and restore to set B's Key. That proves #8/#10 on hardware.
 
-Carrier B's Key gets the real `key app` image only after its ATECC608B config is written and locked (R2, bring-up §4.4).
+Carrier B's Key gets the real `key app` image only after its ATECC608B is set up and locked (R2, bring-up §4.4). Until then `NEW VAULT` shows `CHIP` / `NOT SET UP` and makes no vault.
+
+**The lock is permanent, so a spare chip goes first.** Follow the E4 steps in bring-up §4.4: `atecc plan`, then the separate lock image with `atecc setup config <serial> 8aa5`, `atecc setup data <serial>` and `atecc sparetest <serial>`, then `atecc cuttest` while you pull the supply about 30 times. The try limit has only run on a simulated chip so far. Lock another chip only after the output was checked, the last line of the spare test says `OK every test passed`, and the cut test is OK. Never lock the chip on carrier A.
 
 ---
 

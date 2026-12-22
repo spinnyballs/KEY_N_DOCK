@@ -122,12 +122,60 @@ class IBattery {
 
 // ------------------------------------------------------------------ Device-bound secret (ATECC608B)
 // Mixes a 32 B input with a secret that never leaves the secure element, so a
-// flash dump alone cannot be brute-forced offline. On Rev A this is U12
-// ATECC608B (I2C 0x60). The driver is not written yet (needs bench bring-up,
-// #6); the interface lets the key schedule be final now.
+// flash dump alone cannot be brute-forced offline. The element also counts:
+// it answers bind() at most kSeTryWindow times, and only the holder of the
+// *owner root* (a key derived from the 24 words, see VaultSession) can give it
+// a full set of tries again. So the limit holds even against someone who owns
+// the STM32 and the I2C bus (docs/security/atecc_try_limit.md).
+//
+// Owners: a new element belongs to nobody and accepts the *factory key*, which
+// is public. adopt() hands it to a vault, release() hands it back. There is no
+// other way out: an element whose owner root is lost never answers again once
+// its tries are used up.
+inline constexpr std::uint32_t kSeTryWindow = 10U;
+
+enum class SeStatus : std::uint8_t {
+  kOk = 0,
+  kNoAnswer,       // no chip, bus error, CRC error, or a status we don't expect
+  kRefused,        // the element did not accept this owner root
+  kNotConfigured,  // not set up as planned, or not locked (bring-up E4 not done)
+  kWornOut,        // the count reached its end of life (~65,000 unlocks)
+};
+
 class IHardwareBinder {
  public:
+  // Uses up one try, whether or not the PIN behind `in` is right. Fails when
+  // the element does not answer or has no tries left (ask tries_left()).
+  // Never retries by itself: a retry could cost a second try.
   [[nodiscard]] virtual bool bind(const std::uint8_t in[32], std::uint8_t out[32]) noexcept = 0;
+
+  // Tries left before the element stops answering bind(). Costs nothing and
+  // needs no secret. After an interrupted refill() it can be more than
+  // kSeTryWindow until settle() ran. A limit value that is damaged (torn
+  // write) reads as 0 tries. False = no answer.
+  [[nodiscard]] virtual bool tries_left(std::uint32_t& n) noexcept = 0;
+
+  // Takes away tries above kSeTryWindow (a refill that lost power half way).
+  // Needs no secret; does nothing in the normal case. Call once at boot.
+  [[nodiscard]] virtual SeStatus settle() noexcept = 0;
+
+  // Is the element set up as planned, and locked? Reads only.
+  [[nodiscard]] virtual SeStatus check_setup() noexcept = 0;
+
+  // Which element is this? Its factory serial number: needs no secret, costs
+  // no try. False = no answer.
+  [[nodiscard]] virtual bool serial_number(std::uint8_t sn[9]) noexcept = 0;
+
+  // Exactly kSeTryWindow tries again. `root` = the owner root, or nullptr for
+  // the factory key. kRefused changes nothing, so it also answers "is this
+  // the owner?".
+  [[nodiscard]] virtual SeStatus refill(const std::uint8_t* root) noexcept = 0;
+
+  // factory key -> `root`, then refill(root). kRefused: the element has
+  // another owner. Safe to repeat after a lost answer or a power cut.
+  [[nodiscard]] virtual SeStatus adopt(const std::uint8_t root[32]) noexcept = 0;
+  // `root` -> factory key, then refill(nullptr). kRefused: not the owner.
+  [[nodiscard]] virtual SeStatus release(const std::uint8_t root[32]) noexcept = 0;
 
  protected:
   ~IHardwareBinder() = default;

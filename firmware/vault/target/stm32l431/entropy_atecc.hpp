@@ -17,9 +17,9 @@ namespace knd::stm32 {
 // The I2C bus with a time limit on what goes on between two calls of start().
 // A chip that is missing or busy refuses its address at once, but when
 // something holds the bus LOW, stm32::I2c gives up on each transfer only after
-// about 120 ms (400,000 looks at a register, twice), and the ATECC608B driver
-// asks for an answer up to 61 times: 7 s for one block of a Key that would
-// work without it.
+// about 6 ms (20,000 looks at a register, twice), and the ATECC608B driver asks
+// for an answer up to 61 times: nearly half a second for one block of a Key
+// that would work without it.
 class TimedI2c final : public drv::II2c {
  public:
   static constexpr std::uint32_t kMaxMs = 100U;  // Random takes up to 23 ms, the driver waits up to 60
@@ -52,7 +52,7 @@ class TimedI2c final : public drv::II2c {
 // after an error, because it draws current while awake and AteccBinder starts
 // with a wake pulse of its own. Until its config zone is locked it answers
 // with a fixed pattern; MixedTrng recognises that, not this class.
-// On a dead bus this takes about a third of a second: the time limit, one
+// On a dead bus this takes about a tenth of a second: the time limit, one
 // transfer that began just before it, and the try to send the chip to sleep.
 class AteccEntropy final : public vault::IEntropySource {
  public:

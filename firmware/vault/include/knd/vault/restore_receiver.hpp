@@ -75,7 +75,12 @@ class RestoreReceiver {
   // can type the words again (kNeedWords).
   [[nodiscard]] Status verify(const std::uint8_t* backup_key) noexcept;
   // Step 6 (state kVerified).
+  // kChipBound: the secure element belongs to another vault. Nothing changed;
+  // free it with that vault's words (VaultSession::release_chip) and call again.
   [[nodiscard]] Status commit(VaultSession& session, const std::uint8_t* pin, std::size_t pin_len) noexcept;
+  // The restored vault's owner root for the secure element, for
+  // VaultSession::chip_free_for(). nullptr unless the state is kVerified.
+  const std::uint8_t* owner_root() const noexcept { return state_ == State::kVerified ? root_ : nullptr; }
   void cancel() noexcept;
 
  private:
@@ -99,6 +104,7 @@ class RestoreReceiver {
   std::uint8_t mac_[32] = {};
   std::uint8_t page_buf_[2048] = {};
   std::uint8_t mvk_[32] = {};
+  std::uint8_t root_[32] = {};  // VaultSession::derive_owner_root of the words
 };
 
 }  // namespace knd::vault

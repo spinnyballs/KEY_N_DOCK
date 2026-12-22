@@ -13,6 +13,7 @@ endif()
 add_library(knd_vault_core STATIC
   src/record_log.cpp
   src/strike_log.cpp
+  src/atecc_limit.cpp
   src/vault_store.cpp
   src/vault_session.cpp
   src/entry.cpp
@@ -34,7 +35,7 @@ add_library(knd_vault_core STATIC
   src/oled_port.cpp
 )
 target_include_directories(knd_vault_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
-target_link_libraries(knd_vault_core PUBLIC knd_shared knd_crypto)
+target_link_libraries(knd_vault_core PUBLIC knd_shared knd_crypto knd_drivers)
 
 option(KND_SANITIZE "Build host tests with ASan + UBSan (GCC/Clang)" OFF)
 
@@ -95,6 +96,7 @@ if(KND_TARGET STREQUAL "stm32l431")
     COMMAND ${CMAKE_OBJCOPY} -O ihex $<TARGET_FILE:knd_vault_fw> $<TARGET_FILE_DIR:knd_vault_fw>/knd_vault_fw.hex
     COMMAND ${CMAKE_OBJCOPY} -O binary $<TARGET_FILE:knd_vault_fw> $<TARGET_FILE_DIR:knd_vault_fw>/knd_vault_fw.bin
     COMMAND ${CMAKE_SIZE} $<TARGET_FILE:knd_vault_fw>
+    COMMAND ${CMAKE_COMMAND} -DNM=${CMAKE_NM} -DFILES=$<TARGET_FILE:knd_vault_fw> -P ${KND_ATECC_LOCK_CHECK}
     VERBATIM)
   # Bring-up / self-test image (bringup_plan.md §6): RTT console always.
   add_executable(knd_key_bringup
@@ -102,7 +104,14 @@ if(KND_TARGET STREQUAL "stm32l431")
     target/stm32l431/startup.cpp
     target/stm32l431/syscalls.cpp
     ../bringup/key/key_bringup.cpp
+    ../bringup/common/src/atecc_setup.cpp
   )
+  if(KND_ATECC_LOCK)  # option in bringup/CMakeLists.txt
+    if(KND_RELEASE)
+      message(FATAL_ERROR "KND_RELEASE cannot use KND_ATECC_LOCK")
+    endif()
+    target_compile_definitions(knd_key_bringup PRIVATE KND_ATECC_LOCK=1)
+  endif()
   target_include_directories(knd_key_bringup PRIVATE target/stm32l431)
   target_link_libraries(knd_key_bringup PRIVATE knd_vault_core knd_drivers knd_bringup_common)
   target_compile_definitions(knd_key_bringup PRIVATE KND_RTT=1)
@@ -112,6 +121,8 @@ if(KND_TARGET STREQUAL "stm32l431")
   add_custom_command(TARGET knd_key_bringup POST_BUILD
     COMMAND ${CMAKE_OBJCOPY} -O ihex $<TARGET_FILE:knd_key_bringup> $<TARGET_FILE_DIR:knd_key_bringup>/knd_key_bringup.hex
     COMMAND ${CMAKE_SIZE} $<TARGET_FILE:knd_key_bringup>
+    COMMAND ${CMAKE_COMMAND} -DNM=${CMAKE_NM} -DFILES=$<TARGET_FILE:knd_key_bringup> -DWANT_LOCK=${KND_ATECC_LOCK}
+            -P ${KND_ATECC_LOCK_CHECK}
     VERBATIM)
 elseif(KND_TARGET STREQUAL "host")
   # Compile-only check of the register-level STM32L431 drivers on the host,
@@ -120,12 +131,21 @@ elseif(KND_TARGET STREQUAL "host")
   target_link_libraries(knd_vault_target_compile_check PRIVATE knd_vault_core knd_drivers)
   target_compile_definitions(knd_vault_target_compile_check PRIVATE KND_INSECURE_DEV_BINDER=1)
   # ... and of the Key bring-up image and the product main() (RTT on).
-  add_library(knd_key_bringup_compile_check OBJECT ../bringup/key/key_bringup.cpp target/stm32l431/main.cpp)
+  add_library(knd_key_bringup_compile_check OBJECT ../bringup/key/key_bringup.cpp target/stm32l431/main.cpp
+                                                   ../bringup/common/src/atecc_setup.cpp)
   target_include_directories(knd_key_bringup_compile_check PRIVATE target/stm32l431)
   target_link_libraries(knd_key_bringup_compile_check PRIVATE knd_vault_core knd_drivers knd_bringup_common)
   target_compile_definitions(knd_key_bringup_compile_check PRIVATE KND_RTT=1)
   if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(knd_key_bringup_compile_check PRIVATE -Wall -Wextra -Werror)
+  endif()
+  # ... and of the bring-up image that can lock an ATECC608B.
+  add_library(knd_key_bringup_atecclock_compile_check OBJECT ../bringup/key/key_bringup.cpp)
+  target_include_directories(knd_key_bringup_atecclock_compile_check PRIVATE target/stm32l431)
+  target_link_libraries(knd_key_bringup_atecclock_compile_check PRIVATE knd_vault_core knd_drivers knd_bringup_common)
+  target_compile_definitions(knd_key_bringup_atecclock_compile_check PRIVATE KND_RTT=1 KND_ATECC_LOCK=1)
+  if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(knd_key_bringup_atecclock_compile_check PRIVATE -Wall -Wextra -Werror)
   endif()
   if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(knd_vault_target_compile_check PRIVATE -Wall -Wextra -Werror)
@@ -134,10 +154,23 @@ endif()
 
 if(KND_BUILD_HOST_TESTS)
   foreach(t test_crypto test_storage test_totp test_comms test_ir_backup test_restore test_entry
-            test_text_picker test_app test_app_entry test_app_monkey)
+            test_text_picker test_app test_app_entry test_app_monkey test_atecc_limit)
     add_executable(vault_${t} tests/${t}.cpp)
     target_include_directories(vault_${t} PRIVATE tests)
     target_link_libraries(vault_${t} PRIVATE knd_vault_core)
+    add_test(NAME vault_${t} COMMAND vault_${t})
+  endforeach()
+  # The whole PIN try limit: the byte-level chip simulator under the real
+  # driver, protocol, vault session and flash code.
+  foreach(t test_pin_limit_stack test_pin_limit_cuts test_pin_limit_noise test_chip_swap test_app_monkey_chip)
+    add_executable(vault_${t} tests/${t}.cpp)
+    target_include_directories(vault_${t} PRIVATE tests ../shared/tests)
+    target_link_libraries(vault_${t} PRIVATE knd_vault_core)
+    if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+      target_compile_options(vault_${t} PRIVATE -Wall -Wextra -Wpedantic -Wshadow -Wconversion
+                                                -Wno-sign-conversion -Werror
+                                                -O1)  # thousands of runs, slow with sanitizers
+    endif()
     add_test(NAME vault_${t} COMMAND vault_${t})
   endforeach()
   # OLED power gate and bus selector, with the Key's display adapter

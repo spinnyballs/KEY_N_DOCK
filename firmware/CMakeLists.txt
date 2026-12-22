@@ -19,11 +19,16 @@ add_library(knd_drivers STATIC
   shared/src/rtc_chip.cpp
   shared/src/ssd1306.cpp
   shared/src/atecc608.cpp
+  shared/src/atecc608_plan.cpp
 )
 target_link_libraries(knd_drivers PUBLIC knd_shared)
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
   target_compile_options(knd_drivers PRIVATE -Wall -Wextra -Wpedantic -Wshadow -Wconversion
                                              -Wno-sign-conversion -Werror)
+  if(KND_SANITIZE)  # option in vault/CMakeLists.txt
+    target_compile_options(knd_drivers PUBLIC -fsanitize=address,undefined -fno-omit-frame-pointer)
+    target_link_options(knd_drivers PUBLIC -fsanitize=address,undefined)
+  endif()
 endif()
 
 # host      : hardware-independent cores + unit tests (default)
@@ -63,4 +68,15 @@ if(KND_BUILD_HOST_TESTS)
   target_include_directories(shared_test_drivers PRIVATE vault/tests)
   target_link_libraries(shared_test_drivers PRIVATE knd_drivers knd_crypto)
   add_test(NAME shared_test_drivers COMMAND shared_test_drivers)
+
+  # Byte-level ATECC608B simulator (shared/tests/sim_atecc608.hpp) and its own
+  # self-test. Other tests include the header to run the driver against it.
+  add_executable(shared_test_sim_atecc608 shared/tests/test_sim_atecc608.cpp)
+  target_include_directories(shared_test_sim_atecc608 PRIVATE vault/tests shared/tests)
+  target_link_libraries(shared_test_sim_atecc608 PRIVATE knd_drivers knd_crypto)
+  if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(shared_test_sim_atecc608 PRIVATE -Wall -Wextra -Wpedantic -Wshadow -Wconversion
+                                                            -Wno-sign-conversion -Werror)
+  endif()
+  add_test(NAME shared_test_sim_atecc608 COMMAND shared_test_sim_atecc608)
 endif()

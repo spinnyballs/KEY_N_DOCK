@@ -24,6 +24,9 @@
 //      before a Restore over an existing vault, from the lock menu too. A
 //      forgotten PIN is replaced right after the 24 words opened the vault;
 //      without a new PIN the Key locks again
+//   Swapped PIN chip: if the chip isn't the vault's own, "NEW CHIP?" comes
+//      before that new PIN. NO opens the vault for this session without a PIN
+//      and leaves the chip alone
 //   Secrets typed or shown while no vault is open (a first setup, the 24
 //      words, a half-typed PIN) are dropped after 10 min without a press
 
@@ -64,7 +67,8 @@ class App {
   static constexpr std::uint32_t kLockAfterTypeMs = 30000U;   // security D1 (Roshan)
   static constexpr std::uint32_t kSessionCapMs = 600000U;     // security D1
   // Secrets in RAM without an open vault (see secret_held()). Longer than the
-  // auto-lock: people write 24 words on paper during the setup.
+  // auto-lock: people write 24 words on paper during the setup. With an open
+  // vault only for the words of another one, see typing_old_words().
   static constexpr std::uint32_t kSecretIdleMs = 600000U;
   // The two D1 locks wait while a text that was started isn't saved yet,
   // and come 30 s after it is saved or given up; at 20 min they wait no more.
@@ -89,6 +93,8 @@ class App {
     kRestoreRx, kRestoreCode, kRestoreWords, kRestoreReplace, kRestorePin, kRestorePinConfirm,
     kConfirm, kMessage,
     kReauth,  // PIN asked again before a sensitive action (security D1)
+    kReleaseWords,  // the 24 words of the vault the PIN chip still belongs to
+    kNewChip,       // "NEW CHIP?": the words opened the vault, but the PIN chip isn't its own
     // Adding and editing entries (app_entry.cpp). kNewLabel is the name of a
     // new or edited entry; kText is every other text typed on the Key.
     kText, kCheck, kKeepOld, kOwnEntry, kEdit, kUsers, kUserCard, kUsedBy,
@@ -99,14 +105,16 @@ class App {
   App(const App&) = delete;
   App& operator=(const App&) = delete;
 
-  void begin(std::uint32_t now_ms) noexcept;
+  // `booted`: what VaultSession::begin() returned.
+  void begin(std::uint32_t now_ms, Status booted) noexcept;
   void on_button(ui::Btn b, std::uint32_t now_ms) noexcept;
   void on_dock(bool docked, std::uint32_t now_ms) noexcept;
   void on_ir_frame(const IrFrame& f, std::uint32_t now_ms) noexcept;
   void tick(std::uint32_t now_ms) noexcept;
 
   // How long until tick() locks the open session by itself: 2 min without a
-  // press, 30 s after typing, or the 10 min cap, whichever comes first. With
+  // press, 30 s after typing, or the 10 min cap, whichever comes first (while
+  // the words of another vault are typed: 10 min and 20 min). With
   // no session open but a secret in RAM (a setup in progress, typed words, a
   // half-typed PIN): until tick() drops that, 10 min after the last press.
   // tick() does it exactly when this reads 0. main() sets the sleep timer
@@ -203,7 +211,7 @@ class App {
   void go(View v) noexcept;
   void draw() noexcept;
   void draw_menu(const char* title, const Menu& m) noexcept;
-  void message(const char* l1, const char* l2, View next) noexcept;
+  void message(const char* l1, const char* l2, View next, const char* l3 = "") noexcept;
   void confirm(const char* q, Act a, View back, const char* name = nullptr) noexcept;
   void back_hint() noexcept;  // "U+D: BACK" at the bottom, when there is room
   void lock_hint() noexcept;  // what was typed, and how long until D1 locks
@@ -212,6 +220,7 @@ class App {
   // flows
   void start_setup() noexcept;
   void start_pin_entry(View v, std::size_t len, bool long_press) noexcept;
+  void lock_screen() noexcept;  // asks the chip for its tries: about 0.04 s
   void open_session(std::uint32_t now_ms) noexcept;  // timers, recents and index of a just opened vault
   void after_unlock(std::uint32_t now_ms) noexcept;  // the first screen of an open vault
   void lock_now() noexcept;
@@ -234,6 +243,11 @@ class App {
   void arm_pin_wait(std::uint32_t now_ms) noexcept;
   bool pin_waiting(std::uint32_t now_ms) const noexcept;
   bool dock_transfer() const noexcept;
+  // "OLD VAULT" after "NEW CHIP?": 24 words, a few hundred presses, with the
+  // vault open. A Restore closes the vault for that; here its key is needed
+  // right after. Nothing can be typed out or read on these screens, so the
+  // 2 min and the 10 min limits don't count there.
+  bool typing_old_words() const noexcept;
   void finish_backup() noexcept;
   void full_wipe() noexcept;
   void build_index() noexcept;
@@ -314,13 +328,32 @@ class App {
   std::size_t pin_len_setting() const noexcept;
   bool long_press_setting() const noexcept;
 
+  // PIN chip (the ATECC608B counts PIN tries too, see VaultSession)
+  void new_vault() noexcept;     // checks the chip, then the PIN screens of the setup
+  void ask_replace() noexcept;   // Restore: "replace vault?"
+  void restore_pin() noexcept;   // Restore: checks the chip, then the new PIN
+  // Shows what is wrong with the chip and returns true; false for any status
+  // that isn't about the chip. A chip that belongs to another vault leads to
+  // kReleaseWords, everything else back to `back`.
+  bool chip_trouble(Status st, View back) noexcept;
+  void after_release(Status st) noexcept;  // the old vault's words were typed
+  // "KEEP WORDS" for the screen after a wipe, or "" when the chip is free: else
+  // the next new vault asks for the old 24 words once. Also when it is silent.
+  const char* keep_words() noexcept;
+  void ask_new_chip() noexcept;      // after the 24 words: did the owner change the chip himself?
+  void take_new_chip() noexcept;     // he did
+  void open_without_pin() noexcept;  // the vault is open by its words, and no PIN goes with this chip
+  void go_on_without_pin() noexcept;  // that, and the first screen of the open vault
+  void new_pin_after_words() noexcept;
+  void chip_note() noexcept;     // after a good unlock: warns when the chip has not its 10 tries again
+
   AppDeps d_;
   ui::Screen scr_;
   View view_ = View::kLocked;
   View msg_next_ = View::kHome;
   View confirm_back_ = View::kHome;
   Act act_ = Act::kNone;
-  char msg_[2][ui::kCols + 1U] = {};
+  char msg_[3][ui::kCols + 1U] = {};
   char confirm_q_[ui::kCols + 1U] = {};
   char confirm_name_[16] = {};
   Menu menu_;
@@ -382,7 +415,7 @@ class App {
   std::size_t new_pin_len_ = 8U;
   bool new_pin_long_ = true;
   bool pin_after_words_ = false;  // NEW PIN step after the 24 words: done, or locked again
-  bool words_session_ = false;    // opened with the words, new PIN not saved: don't ask for a PIN
+  bool words_session_ = false;    // opened with the words, no new PIN saved: don't ask for a PIN
 
   // setup
   std::uint8_t setup_key_[32] = {};

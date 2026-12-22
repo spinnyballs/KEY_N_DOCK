@@ -26,30 +26,41 @@ To put everything on `PATH` in a PowerShell window:
 
 | Image | Command (from the repo root, after `knd_env.ps1`) | Output |
 | :--- | :--- | :--- |
-| Host tests | `cmake -S firmware -B firmware/build-host -G Ninja` then `cmake --build firmware/build-host` and `ctest --test-dir firmware/build-host` | 28 test programs |
+| Host tests | `cmake -S firmware -B firmware/build-host -G Ninja` then `cmake --build firmware/build-host` and `ctest --test-dir firmware/build-host` | 38 test programs |
 | Key / Vault (STM32L431) | `cmake -S firmware -B firmware/build-vault -G Ninja -DCMAKE_TOOLCHAIN_FILE=firmware/cmake/arm-none-eabi-stm32l431.cmake -DCMAKE_BUILD_TYPE=MinSizeRel` then `cmake --build firmware/build-vault` | `build-vault/vault/knd_vault_fw.elf` / `.hex` / `.bin` |
 | Dock (RP2040) | `cmake -S firmware/dock/target/rp2040 -B firmware/build-dock -G Ninja -Dpicotool_DIR=$env:USERPROFILE/embedded/picotool/picotool -Dpioasm_DIR=$env:USERPROFILE/embedded/pico-tools/pioasm` then `cmake --build firmware/build-dock` | `build-dock/knd_dock_fw.uf2` / `.elf` |
 | Comms (nRF52840) | in an NCS shell (`nrfutil sdk-manager toolchain launch --ncs-version v3.4.3 --shell`): `west build --no-sysbuild -b knd_comms_reva firmware/comms/zephyr -d firmware/build-comms` (no MCUboot, so no sysbuild; sysbuild also can't see the app's own board folder) | `build-comms/zephyr/zephyr.hex` (185 KB of the 992 KB program area, 40 KB of 256 KB RAM). Real Keys: add `-- -DEXTRA_CONF_FILE=release.conf` and use `-d firmware/build-comms-release` |
 
-Vault build options: `-DKND_RTT=OFF` drops the RTT console (default ON for bring-up). `-DKND_INSECURE_DEV_BINDER=ON` replaces the ATECC608B with a software key derived from the STM32 unique ID, **for dev board A only** (its ATECC608B is never locked, bring-up §4.4); it gives no protection against offline PIN guessing and prints a CMake warning.
+Vault build options: `-DKND_RTT=OFF` drops the RTT console (default ON for bring-up). `-DKND_INSECURE_DEV_BINDER=ON` replaces the ATECC608B with a software key derived from the STM32 unique ID, **for dev board A only** (its ATECC608B is never locked, bring-up §4.4); it gives no protection against offline PIN guessing and prints a CMake warning. `-DKND_ATECC_LOCK=ON` puts the commands that lock an ATECC608B into the bring-up image, **for bring-up E4 only**: a lock is permanent.
 
-Sizes on 2026-12-11: Vault 62.0 KB of the 120 KB firmware area (pages 0..59), 22.4 KB of 64 KB RAM; Dock 130 KB (data area starts at `0x3EC000`).
+Flash use of the Key images on 2026-12-22, `MinSizeRel`, GCC 13.2, of the 122,880 B in pages 0..59:
+
+| Image | Flash | RAM (of 65,536 B) |
+| :--- | ---: | ---: |
+| Key app | 90,700 B | 24,172 B |
+| Key release app | 88,500 B | 22,944 B |
+| Key bring-up | 48,124 B | 2,544 B |
+| Key bring-up that can lock an ATECC608B | 77,956 B | 2,544 B |
+
+Dock on 2026-12-11: 130 KB (data area starts at `0x3EC000`).
 
 ### One command for everything (2026-12-12)
 
-`powershell -ExecutionPolicy Bypass -File firmware\tools\knd_build.ps1` runs the host tests and builds every image below, then copies the flashable files into `firmware\out\` with a `BUILD_INFO.txt` (commit, sizes, hashes). `-Only key,dock` builds a subset, and `-SkipTests` skips the host tests.
+`powershell -ExecutionPolicy Bypass -File firmware\tools\knd_build.ps1` runs the host tests and builds every image below, then copies the flashable files into `firmware\out\` with a `BUILD_INFO.txt` (commit, sizes, hashes). `-Only key,dock` builds a subset, `-SkipTests` skips the host tests, and `-AteccLock` also builds the image that can lock an ATECC608B.
 
 | Image | Output in `firmware/out/` | What it is |
 | :--- | :--- | :--- |
 | Key app | `key/knd_vault_fw.hex` / `.elf` | Product Vault image (ATECC608B binder) |
+| Key release app | `key/knd_vault_fw_release.*` | For Keys that hold real passwords (`KND_RELEASE`): no RTT, no dev binder, `NOT LOCKED` on a chip that is not at RDP 2 |
 | Key app, dev binder | `key/knd_vault_fw_devbinder.*` | Board A only (`KND_INSECURE_DEV_BINDER`) |
-| Key bring-up | `key/knd_key_bringup.*` | RTT shell + boot self-test ([day_one_checklist.md](day_one_checklist.md) B3) |
+| Key bring-up | `key/knd_key_bringup.*` | RTT shell + boot self-test ([day_one_checklist.md](day_one_checklist.md) B3). Can't lock an ATECC608B |
+| Key bring-up, ATECC608B lock | `key/knd_key_bringup_atecclock.*` | Only with `-AteccLock`. The one image that can lock an ATECC608B, **for good** ([bringup_plan.md](bringup_plan.md) §4.4, E4) |
 | Dock app / bring-up, Rev A | `dock-reva/knd_dock_fw.uf2` (production: no USB reset, no `IR` commands), `dock-reva/knd_dock_fw_dev.uf2` (bench / IR calibration), `dock-reva/knd_dock_bringup.uf2` | `KND_DOCK_BOARD=reva` (default) |
 | Dock app / bring-up, modular | `dock-pico/...` | `KND_DOCK_BOARD=pico`: stock Raspberry Pi Pico, 2 MB flash, data area `0x1EC000`, `LED_D` on GP17 |
 | Comms app / bring-up | `comms/knd_comms_fw.hex`, `comms/knd_comms_bringup.hex` | Bring-up = `-DEXTRA_CONF_FILE=bringup.conf` (RTT counters). Neither closes the debug port; `knd_flash.ps1` also tells newer chips to leave it open (§3) |
 | Comms release | `comms/knd_comms_fw_release.hex` | For Keys that hold real passwords (`release.conf`, `KND_RELEASE`): the first boot closes the SWD port. The build stops if printk, RTT, logging or a bring-up option is on |
 
-Flashing is `firmware\tools\knd_flash.ps1 <key|comms|dock> <bringup|app|app-dev|app-release|recover> [-Probe cmsis-dap|stlink|jlink] [-Dock reva|pico] [-Rtt]`, and the RTT console is `firmware\tools\knd_rtt.ps1 <key|comms>`. The raw OpenOCD commands below are what these scripts run.
+Flashing is `firmware\tools\knd_flash.ps1 <key|comms|dock> <bringup|bringup-atecclock|app|app-dev|app-release|lock|recover> [-Probe cmsis-dap|stlink|jlink] [-Dock reva|pico] [-Build] [-Rtt]` (`bringup-atecclock` and `lock` are for the Key only and ask first, because both are permanent steps), and the RTT console is `firmware\tools\knd_rtt.ps1 <key|comms>`. The raw OpenOCD commands below are what these scripts run.
 
 The cloud container can also build the Key and Dock images: `apt-get install gcc-arm-none-eabi libnewlib-arm-none-eabi libstdc++-arm-none-eabi-newlib`, plus a Pico SDK clone from GitHub (GCC 13 there, 15.2 on the laptop). The Comms image needs the nRF Connect SDK, next.
 

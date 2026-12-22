@@ -59,7 +59,7 @@ App::App(const AppDeps& d) noexcept : d_(d), restore_(d.store, d.flash), image_(
 
 App::~App() { lock_now(); }
 
-void App::begin(std::uint32_t now_ms) noexcept {
+void App::begin(std::uint32_t now_ms, Status booted) noexcept {
   last_input_ms_ = now_ms;
   ir_rx(false);
   DeviceConfigRecord& c = d_.config.data();
@@ -67,9 +67,26 @@ void App::begin(std::uint32_t now_ms) noexcept {
     // No vault, and no mark of a wipe that got to its end: the battery came
     // out in the middle of one, or VaultSession::begin() has just wiped at
     // the try limit. A Key that never had a vault does this once as well.
-    if ((c.ui_flags & kUiWiped) == 0U) finish_wipe();
+    const bool struck_out = booted == Status::kWiped;
+    const bool wiped = struck_out || (c.ui_flags & kUiWiped) == 0U;
+    if (wiped) finish_wipe();
     (void)d_.config.ensure_key_id(d_.trng);
-    start_setup();
+    // Nobody has read about this wipe yet, nor that the old words are still
+    // needed. A new Key has a free chip, or one that isn't set up.
+    const Status chip = wiped && !struck_out ? d_.session.chip_free_for(nullptr) : Status::kOk;
+    if (struck_out) {
+      message("WIPED", "TOO MANY", View::kSetupMenu, keep_words());
+    } else if (chip == Status::kChipBound) {
+      message("WIPED", "KEEP WORDS", View::kSetupMenu);
+    } else {
+      if (chip == Status::kBinderError) {
+        // It says nothing, and this may be a new Key: no message without
+        // knowing. The mark goes, so the next start asks again.
+        c.ui_flags = static_cast<std::uint8_t>(c.ui_flags & ~kUiWiped);
+        (void)d_.config.save();
+      }
+      start_setup();
+    }
   } else {
     if ((c.ui_flags & kUiWiped) != 0U) {  // the save at the end of the setup failed
       c.ui_flags = static_cast<std::uint8_t>(c.ui_flags & ~kUiWiped);
@@ -77,6 +94,7 @@ void App::begin(std::uint32_t now_ms) noexcept {
     }
     (void)d_.config.ensure_key_id(d_.trng);
     arm_pin_wait(now_ms);  // a power cut does not skip a wait (security D2)
+    // Not lock_screen(): VaultSession::begin() has just asked the chip.
     start_pin_entry(View::kLocked, pin_len_setting(), long_press_setting());
   }
 }
@@ -115,9 +133,10 @@ void App::go(View v) noexcept {
   draw();
 }
 
-void App::message(const char* l1, const char* l2, View next) noexcept {
+void App::message(const char* l1, const char* l2, View next, const char* l3) noexcept {
   std::snprintf(msg_[0], sizeof(msg_[0]), "%s", l1);
   std::snprintf(msg_[1], sizeof(msg_[1]), "%s", l2);
+  std::snprintf(msg_[2], sizeof(msg_[2]), "%s", l3);
   msg_next_ = next;
   go(View::kMessage);
 }
@@ -236,15 +255,18 @@ void App::draw() noexcept {
       scr_.add("");
       if (view_ == View::kLocked || view_ == View::kReauth) {
         const bool wait = pin_waiting(now_ms_);
+        const bool no_pin = !d_.session.has_pin();
+        const std::uint32_t left = d_.session.tries_left();
         if (wait) {
           const std::uint32_t left_s = (pin_wait_until_ - now_ms_ + 999U) / 1000U;
           if (left_s >= 60U) scr_.addf("WAIT %uM", static_cast<unsigned>((left_s + 59U) / 60U));
           else scr_.addf("WAIT %uS", static_cast<unsigned>(left_s));
-        } else {
-          scr_.addf("%u TRIES", static_cast<unsigned>(d_.session.attempts_left()));
         }
+        // Without tries there is nothing to wait for: only the words help, and they are in the menu.
+        if (no_pin) scr_.add("NO PIN");
+        else if (!wait || left == 0U) scr_.addf("%u TRIES", static_cast<unsigned>(left));
         if (view_ == View::kReauth) scr_.add("B: CANCEL");
-        else if (docked_ && !wait) scr_.add("U+D: MENU");
+        else if ((docked_ && !wait) || left == 0U || no_pin) scr_.add("U+D: MENU");
         if (view_ == View::kLocked && text_lost_) {
           scr_.add("");
           scr_.add("LAST TEXT");
@@ -283,6 +305,7 @@ void App::draw() noexcept {
     case View::kLockMenu: draw_menu("MENU", menu_); break;
     case View::kOverrideWords: words_screen("24 WORDS"); break;
     case View::kRestoreWords: words_screen("RESTORE"); break;
+    case View::kReleaseWords: words_screen("OLD VAULT"); break;
     case View::kHome: {
       std::uint64_t t = 0;
       const bool tv = now_utc(t);
@@ -377,7 +400,8 @@ void App::draw() noexcept {
       scr_.add("ENT: YES");
       scr_.add("U+D: NO");
       break;
-    case View::kRestoreReplace: draw_menu("REPLACE?", menu_); break;
+    case View::kNewChip: draw_menu("NEW CHIP?", menu_); break;
+    case View::kRestoreReplace: draw_menu(d_.store.provisioned() ? "REPLACE?" : "RESTORE?", menu_); break;
     case View::kConfirm:
       draw_menu(confirm_q_, menu_);
       if (confirm_name_[0] != '\0') {  // in full: two names can look the same in 10 columns
@@ -389,6 +413,7 @@ void App::draw() noexcept {
       scr_.clear();
       scr_.set_title(msg_[0]);
       scr_.add(msg_[1]);
+      if (msg_[2][0] != '\0') scr_.add(msg_[2]);
       scr_.add("");
       scr_.add("ENT: OK");
       break;
@@ -409,6 +434,11 @@ void App::start_setup() noexcept {
 void App::rng_error_in_setup() noexcept {
   wipe_typed();
   message("RNG ERROR", "", View::kSetupMenu);
+}
+
+void App::lock_screen() noexcept {
+  d_.session.refresh_tries();
+  start_pin_entry(View::kLocked, pin_len_setting(), long_press_setting());
 }
 
 void App::start_pin_entry(View v, std::size_t len, bool long_press) noexcept {
@@ -457,9 +487,7 @@ void App::handle(Btn b, std::uint32_t now_ms) noexcept {
           start_restore(now_ms);
           return;
         }
-        new_pin_len_ = ui::kPinMinLen;  // security D2: 10 presses, 6 symbols
-        new_pin_long_ = true;
-        start_pin_entry(View::kSetupPin, new_pin_len_, new_pin_long_);
+        new_vault();
       }
       return;
     case View::kSetupPin:
@@ -514,6 +542,17 @@ void App::handle(Btn b, std::uint32_t now_ms) noexcept {
         // length and type, so a failed save there must not say NOT SAVED.
         if (st == Status::kOk) (void)d_.config.save();
         pin_.clear();
+        if (st == Status::kChipChanged) {
+          // Another chip than the vault's, and it hasn't seen this PIN. Only
+          // the 24 words are worth the question.
+          if (pin_after_words_ || words_session_) {
+            ask_new_chip();
+          } else {
+            lock_now();
+            message("CHIP ERROR", "24 WORDS", View::kLocked);
+          }
+          return;
+        }
         // After the 24 words this is where the open vault begins. If the PIN
         // could not be saved, its owner still has none to give: this session
         // goes on without the PIN questions (start_reauth), so that they can
@@ -522,12 +561,16 @@ void App::handle(Btn b, std::uint32_t now_ms) noexcept {
         if (st == Status::kOk) words_session_ = false;
         else if (pin_after_words_) words_session_ = true;
         pin_after_words_ = false;
-        message(st == Status::kOk ? "PIN SAVED" : "NOT SAVED", st == Status::kLowBattery ? "LOW BATT" : "", next);
+        const bool chip = st == Status::kOk ? !d_.session.limit_refilled()
+                                            : st == Status::kBinderError || st == Status::kChipLimit;
+        message(st == Status::kOk ? "PIN SAVED" : "NOT SAVED",
+                chip ? "CHIP ERROR" : st == Status::kLowBattery ? "LOW BATT" : "", next);
         return;
       }
       // Restore: the one commit (D4).
       st = restore_.commit(d_.session, pin_.buffer(), pin_.length());
       pin_.clear();
+      if (chip_trouble(st, View::kRestoreReplace)) return;
       if (st != Status::kOk) {
         message("NOT SAVED", st == Status::kLowBattery ? "LOW BATT" : "TRY AGAIN", View::kRestorePin);
         return;
@@ -580,7 +623,9 @@ void App::handle(Btn b, std::uint32_t now_ms) noexcept {
             (void)d_.config.save();
           }
           if (st != Status::kOk) {
-            message("SETUP FAIL", st == Status::kLowBattery ? "LOW BATT" : "", View::kSetupMenu);
+            // After a chip error the chip may answer to the words just shown.
+            message("SETUP FAIL", st == Status::kLowBattery ? "LOW BATT" : st == Status::kBinderError ? "KEEP WORDS" : "",
+                    View::kSetupMenu);
             return;
           }
           open_session(now_ms);  // the 10 min cap counts from here, however long the setup took
@@ -618,7 +663,7 @@ void App::handle(Btn b, std::uint32_t now_ms) noexcept {
     case View::kReauth: {
       if (b == Btn::kBack && pin_.typed() == 0U) {
         pin_.clear();
-        if (!d_.session.unlocked()) start_pin_entry(View::kLocked, pin_len_setting(), long_press_setting());
+        if (!d_.session.unlocked()) lock_screen();
         else if (reauth_ == Reauth::kSettings) build_home();
         else build_dock_menu();
         return;
@@ -631,16 +676,19 @@ void App::handle(Btn b, std::uint32_t now_ms) noexcept {
       pin_.clear();
       if (st == Status::kOk) {
         reauth_action(now_ms);
+        chip_note();
       } else if (st == Status::kWiped) {
         full_wipe();
-        message("WIPED", "TOO MANY", View::kSetupMenu);
+        message("WIPED", "TOO MANY", View::kSetupMenu, keep_words());
       } else {
         lock_now();  // a wrong PIN here locks the Key
         arm_pin_wait(now_ms);
-        message(st == Status::kWrongPin     ? "WRONG PIN"
-                : st == Status::kLowBattery ? "LOW BATT"  // not tried
-                                            : "PIN ERROR",
-                "LOCKED", View::kLocked);
+        if (st == Status::kChipLimit) message("CHIP LIMIT", "24 WORDS", View::kLocked);
+        else if (st == Status::kNoPin) message("NO PIN", "24 WORDS", View::kLocked);
+        else message(st == Status::kWrongPin     ? "WRONG PIN"
+                     : st == Status::kLowBattery ? "LOW BATT"  // not tried
+                                                 : "PIN ERROR",
+                     "LOCKED", View::kLocked);
       }
       return;
     }
@@ -661,13 +709,18 @@ void App::handle(Btn b, std::uint32_t now_ms) noexcept {
       if (st == Status::kOk) {
         open_session(now_ms);
         after_unlock(now_ms);
+        chip_note();
       } else if (st == Status::kWiped) {
         full_wipe();
-        message("WIPED", "TOO MANY", View::kSetupMenu);
+        message("WIPED", "TOO MANY", View::kSetupMenu, keep_words());
       } else if (st == Status::kWrongPin) {
         char l2[ui::kCols + 1U];
-        std::snprintf(l2, sizeof(l2), "%u LEFT", static_cast<unsigned>(d_.session.attempts_left()));
+        std::snprintf(l2, sizeof(l2), "%u LEFT", static_cast<unsigned>(d_.session.tries_left()));
         message("WRONG PIN", l2, View::kLocked);
+      } else if (st == Status::kChipLimit) {
+        message("CHIP LIMIT", "24 WORDS", View::kLocked);
+      } else if (st == Status::kNoPin) {
+        message("NO PIN", "24 WORDS", View::kLocked);
       } else {
         message("NOT TRIED", st == Status::kLowBattery ? "LOW BATT" : "ERROR", View::kLocked);
       }
@@ -675,7 +728,7 @@ void App::handle(Btn b, std::uint32_t now_ms) noexcept {
     }
     case View::kLockMenu:
       if (menu_.move(b)) { draw(); return; }
-      if (b == Btn::kBack) { start_pin_entry(View::kLocked, pin_len_setting(), long_press_setting()); return; }
+      if (b == Btn::kBack) { lock_screen(); return; }
       if (b != Btn::kEnter) return;
       if (menu_.sel() == 1U) {
         start_reauth(Reauth::kRestore);  // this menu only exists with a vault on the Key
@@ -683,19 +736,27 @@ void App::handle(Btn b, std::uint32_t now_ms) noexcept {
         words_.reset();
         go(View::kOverrideWords);
       } else {
-        start_pin_entry(View::kLocked, pin_len_setting(), long_press_setting());
+        lock_screen();
       }
       return;
     case View::kOverrideWords:
+    case View::kReleaseWords:
     case View::kRestoreWords: {
+      const bool release = view_ == View::kReleaseWords;
       const bool restore = view_ == View::kRestoreWords;
       if (b == Btn::kUp || b == Btn::kUpLong) words_.prev();
       else if (b == Btn::kDown || b == Btn::kDownLong) words_.next();
       else if (b == Btn::kEnter) words_.select();
       else if (b == Btn::kBack && !words_.back()) {
+        if (release && d_.session.unlocked()) {  // came from "NEW CHIP?" and hasn't got those words
+          words_.wipe();
+          go_on_without_pin();
+          return;
+        }
+        if (release) { lock_now(); return; }  // the session forgets the words of an old vault, too
         words_.wipe();
         if (restore) { restore_.cancel(); ir_rx(false); }
-        if (d_.session.unlocked()) build_home(); else start_pin_entry(View::kLocked, pin_len_setting(), long_press_setting());
+        if (d_.session.unlocked()) build_home(); else lock_screen();
         if (restore && !d_.store.provisioned()) start_setup();
         return;
       }
@@ -708,20 +769,19 @@ void App::handle(Btn b, std::uint32_t now_ms) noexcept {
         return;
       }
       Status st;
-      if (restore) {
+      if (release) {
+        st = d_.session.release_chip(key);
+      } else if (restore) {
         st = restore_.verify(key);
       } else {
         st = d_.session.unlock_with_backup_key(key);
       }
       crypto::wipe(key, sizeof(key));
       words_.wipe();
+      if (release) { after_release(st); return; }
       if (restore) {
         if (st == Status::kOk) {
-          menu_.clear();
-          menu_.add("NO", 0);
-          menu_.add("YES", 1);
-          if (d_.store.provisioned()) go(View::kRestoreReplace);
-          else start_pin_entry(View::kRestorePin, new_pin_len_ = ui::kPinMinLen, new_pin_long_ = true);
+          if (d_.store.provisioned()) ask_replace(); else restore_pin();
         } else if (restore_.state() == RestoreReceiver::State::kFailed) {
           ir_rx(false);
           message("BAD FILE", "NO RESTORE", d_.store.provisioned() ? View::kLocked : View::kSetupMenu);
@@ -741,10 +801,8 @@ void App::handle(Btn b, std::uint32_t now_ms) noexcept {
       // The step can't be skipped: a vault left open with a PIN nobody knows
       // would only move the problem to the next lock.
       open_session(now_ms);
-      pin_after_words_ = true;
-      new_pin_len_ = ui::kPinMinLen;
-      new_pin_long_ = true;
-      start_pin_entry(View::kNewPin, new_pin_len_, new_pin_long_);
+      if (d_.session.chip_changed()) ask_new_chip();
+      else new_pin_after_words();
       return;
     }
 
@@ -844,6 +902,10 @@ void App::handle(Btn b, std::uint32_t now_ms) noexcept {
       if (b != Btn::kEnter) return;
       switch (menu_.sel()) {
         case 0:
+          if (words_session_ && d_.session.chip_changed()) {  // no PIN before that question has a YES
+            ask_new_chip();
+            break;
+          }
           new_pin_len_ = ui::kPinMinLen;  // security D2: 10 presses, 6 symbols
           new_pin_long_ = true;
           pin_after_words_ = false;
@@ -917,7 +979,7 @@ void App::handle(Btn b, std::uint32_t now_ms) noexcept {
         restore_.cancel();
         ir_rx(false);
         if (d_.session.unlocked()) build_dock_menu();
-        else if (d_.store.provisioned()) start_pin_entry(View::kLocked, pin_len_setting(), long_press_setting());
+        else if (d_.store.provisioned()) lock_screen();
         else start_setup();
       }
       return;
@@ -940,13 +1002,21 @@ void App::handle(Btn b, std::uint32_t now_ms) noexcept {
     case View::kRestoreReplace:
       if (menu_.move(b)) { draw(); return; }
       if (b == Btn::kEnter && menu_.sel() == 1U) {
-        new_pin_len_ = ui::kPinMinLen;
-        new_pin_long_ = true;
-        start_pin_entry(View::kRestorePin, new_pin_len_, new_pin_long_);
+        restore_pin();
       } else if (b == Btn::kEnter || b == Btn::kBack) {
         restore_.cancel();
+        d_.session.lock();  // also forgets the old vault's words, if they were typed
+        if (!d_.store.provisioned()) { start_setup(); return; }
         message("KEPT OLD", "VAULT", d_.session.unlocked() ? View::kHome : View::kLocked);
       }
+      return;
+
+    case View::kNewChip:
+      if (menu_.move(b)) { draw(); return; }
+      // NO leaves the vault and the chip as they are. Someone who suspects a
+      // swap gets at his passwords and can make a Backup, without a PIN.
+      if (b == Btn::kEnter && menu_.sel() == 1U) take_new_chip();
+      else if (b == Btn::kEnter || b == Btn::kBack) go_on_without_pin();
       return;
 
     // ---------------------------------------------------------- generic
@@ -970,7 +1040,7 @@ void App::handle(Btn b, std::uint32_t now_ms) noexcept {
           case View::kHome: build_home(); break;
           case View::kSettings: build_settings(); go(View::kSettings); break;
           case View::kSetupMenu: start_setup(); break;
-          case View::kLocked: start_pin_entry(View::kLocked, pin_len_setting(), long_press_setting()); break;
+          case View::kLocked: lock_screen(); break;
           case View::kEntry: build_entry_menu(); go(View::kEntry); break;
           case View::kDock: build_dock_menu(); break;
           case View::kEdit: build_edit_menu(); go(View::kEdit); break;
@@ -983,6 +1053,15 @@ void App::handle(Btn b, std::uint32_t now_ms) noexcept {
             go(View::kRestoreWords);
             break;
           case View::kOverrideWords: go(View::kOverrideWords); break;
+          case View::kRestoreReplace: ask_replace(); break;
+          case View::kCheckin:  // these three only after chip_note(); start again, the Key may have been lifted
+          case View::kBackup:
+          case View::kPair:
+            if (!docked_) build_home();
+            else if (msg_next_ == View::kCheckin) start_checkin(now_ms);
+            else if (msg_next_ == View::kPair) start_pair(now_ms);
+            else start_backup();
+            break;
           default: go(msg_next_); break;
         }
       }
@@ -1025,12 +1104,120 @@ void App::do_act(Act a, std::uint32_t now_ms) noexcept {
     case Act::kDiscard: discard_text(); break;
     case Act::kWipeAll:
       full_wipe();
-      message("WIPED", "", View::kSetupMenu);
+      // The wipe frees the chip, unless that failed. One that belongs to
+      // another vault wants other words than those: NEW VAULT will ask.
+      message("WIPED", d_.session.wiped_with_foreign_chip() ? "" : keep_words(), View::kSetupMenu);
       break;
     default:
       build_home();
       break;
   }
+}
+
+// ------------------------------------------------------------------ PIN chip (ATECC608B try limit)
+
+void App::new_vault() noexcept {
+  // Before the PIN and the 24 words: a chip that belongs to another vault or
+  // doesn't work would only fail the setup at its very end.
+  if (chip_trouble(d_.session.chip_free_for(nullptr), View::kSetupMenu)) return;
+  new_pin_len_ = ui::kPinMinLen;  // security D2: 10 presses, 6 symbols
+  new_pin_long_ = true;
+  start_pin_entry(View::kSetupPin, new_pin_len_, new_pin_long_);
+}
+
+void App::ask_replace() noexcept {
+  menu_.clear();
+  menu_.add("NO", 0);
+  menu_.add("YES", 1);
+  go(View::kRestoreReplace);
+}
+
+void App::restore_pin() noexcept {
+  // After "replace vault?", not before it: this may ask for the old vault's 24
+  // words. With that vault still in flash they are only checked here, and its
+  // chip goes right before the commit; without one they free the chip at once.
+  if (chip_trouble(d_.session.chip_free_for(restore_.owner_root()), View::kRestoreReplace)) return;
+  new_pin_len_ = ui::kPinMinLen;
+  new_pin_long_ = true;
+  start_pin_entry(View::kRestorePin, new_pin_len_, new_pin_long_);
+}
+
+bool App::chip_trouble(Status st, View back) noexcept {
+  switch (st) {
+    case Status::kChipBound:
+      words_.reset();
+      message("OLD VAULT", "24 WORDS", View::kReleaseWords);
+      return true;
+    case Status::kChipSetup: message("CHIP", "NOT SET UP", back); return true;
+    case Status::kChipLimit:
+    case Status::kBinderError: message("CHIP ERROR", "", back); return true;
+    default: return false;
+  }
+}
+
+void App::after_release(Status st) noexcept {
+  if (st != Status::kOk) {
+    const bool wrong = st == Status::kAuthFailed;
+    message(wrong ? "WRONG" : "CHIP ERROR", wrong ? "WORDS" : "", View::kReleaseWords);
+  } else if (d_.session.unlocked()) {  // only "NEW CHIP?" comes here with the vault open
+    // Those words have used up the session's 10 min (typing_old_words()). Only
+    // the right ones start them again: the question alone must not buy time.
+    unlocked_at_ = now_ms_;
+    take_new_chip();
+  } else if (restore_.state() == RestoreReceiver::State::kVerified) {
+    restore_pin();
+  } else {
+    new_vault();
+  }
+}
+
+const char* App::keep_words() noexcept {
+  return d_.session.chip_free_for(nullptr) == Status::kOk ? "" : "KEEP WORDS";
+}
+
+void App::ask_new_chip() noexcept {
+  pin_after_words_ = true;  // the question belongs to that step: the Dock has to wait
+  menu_.clear();
+  menu_.add("NO", 0);
+  menu_.add("YES", 1);
+  go(View::kNewChip);
+}
+
+void App::take_new_chip() noexcept {
+  const Status st = d_.session.accept_chip();
+  if (st == Status::kOk) {
+    new_pin_after_words();
+    return;
+  }
+  if (st != Status::kChipBound) open_without_pin();
+  const View next = docked_ ? View::kDock : View::kHome;
+  if (!chip_trouble(st, next)) message("NOT SAVED", st == Status::kLowBattery ? "LOW BATT" : "", next);
+}
+
+void App::open_without_pin() noexcept {
+  // As when the new PIN after the words can't be saved: nobody loses his
+  // passwords over the chip. NEW PIN in the Settings leads back to the question.
+  pin_after_words_ = false;
+  words_session_ = true;
+}
+
+void App::go_on_without_pin() noexcept {
+  open_without_pin();
+  if (docked_) build_dock_menu(); else build_home();
+}
+
+void App::new_pin_after_words() noexcept {
+  pin_after_words_ = true;
+  new_pin_len_ = ui::kPinMinLen;
+  new_pin_long_ = true;
+  start_pin_entry(View::kNewPin, new_pin_len_, new_pin_long_);
+}
+
+void App::chip_note() noexcept {
+  if (!d_.session.unlocked() || d_.session.limit_refilled()) return;
+  char l2[ui::kCols + 1U];
+  std::snprintf(l2, sizeof(l2), "%u LEFT", static_cast<unsigned>(d_.session.tries_left()));
+  message("PIN CHIP", l2, view_ == View::kMessage ? msg_next_ : view_);  // then on to what is up now
 }
 
 // ------------------------------------------------------------------ unlock / lock
@@ -1091,7 +1278,7 @@ void App::lock_now() noexcept {
   if (!d_.store.provisioned()) {
     start_setup();
   } else {
-    start_pin_entry(View::kLocked, pin_len_setting(), long_press_setting());
+    lock_screen();
   }
 }
 
@@ -1531,7 +1718,7 @@ void App::after_restore(std::uint32_t now_ms) noexcept {
   (void)d_.config.save();
   ir_rx(false);
   open_session(now_ms);
-  message("RESTORED", fp_, View::kHome);
+  message("RESTORED", d_.session.limit_refilled() ? fp_ : "CHIP ERROR", View::kHome);
 }
 
 void App::on_ir_frame(const IrFrame& f, std::uint32_t now_ms) noexcept {
@@ -1600,6 +1787,11 @@ bool App::dock_transfer() const noexcept {
   return view_ == View::kBackup || view_ == View::kRestoreRx || view_ == View::kPair || view_ == View::kCheckin;
 }
 
+bool App::typing_old_words() const noexcept {
+  return d_.session.unlocked() &&
+         (view_ == View::kReleaseWords || (view_ == View::kMessage && msg_next_ == View::kReleaseWords));
+}
+
 std::uint32_t App::ms_until_lock(std::uint32_t now_ms) const noexcept {
   if (!d_.session.unlocked()) {
     if (!secret_held()) return kNoLockDue;
@@ -1617,15 +1809,17 @@ std::uint32_t App::ms_until_lock(std::uint32_t now_ms) const noexcept {
   // transfer with the Dock does not hold it back.
   if (type_lock_ && !open_text) at_most(until(type_lock_at_));
   if (!dock_transfer()) {  // these keep the Key awake and unlocked
+    const bool words = typing_old_words();
     const std::uint32_t idle = now_ms - last_input_ms_;  // D11 auto-lock
-    at_most(idle < kAutoLockMs ? kAutoLockMs - idle : 0U);
+    const std::uint32_t idle_max = words ? kSecretIdleMs : kAutoLockMs;
+    at_most(idle < idle_max ? idle_max - idle : 0U);
     const std::uint32_t age = now_ms - unlocked_at_;     // security D1: 10 min cap on any session
     if (cap_due_) {
       if (!open_text || !cap_waits_) at_most(until(cap_at_));
-    } else if (!open_text) {
+    } else if (!open_text && !words) {
       at_most(age < kSessionCapMs ? kSessionCapMs - age : 0U);
     }
-    at_most(age < kTypingCapMs ? kTypingCapMs - age : 0U);  // text or not
+    at_most(age < kTypingCapMs ? kTypingCapMs - age : 0U);  // text, words or not
   }
   return due;
 }
@@ -1753,7 +1947,7 @@ void App::tick(std::uint32_t now_ms) noexcept {
 void App::session_limits(std::uint32_t now_ms) noexcept {
   const bool open = text_started();
   if (type_lock_ && open) type_lock_at_ = now_ms + kLockAfterTypeMs;
-  if (!dock_transfer() && !cap_due_ && now_ms - unlocked_at_ >= kSessionCapMs) {
+  if (!dock_transfer() && !typing_old_words() && !cap_due_ && now_ms - unlocked_at_ >= kSessionCapMs) {
     cap_due_ = true;
     cap_waits_ = open;
     cap_at_ = now_ms;

@@ -225,7 +225,7 @@ void restore_to_blank(dsim::Rig& dock, const std::vector<std::string>& words, st
 void restore_over_a_vault(dsim::Rig& dock, const std::vector<std::string>& words) {
   sim::KeyRig k(31);
   k.rtc.utc = dock.rtc.t;
-  (void)setup_key(k);
+  const auto old_words = setup_key(k);
   add_entry(k, "OLD");
   k.press(Btn::kEnterLong);
   Link l{k, dock, {}, false};
@@ -280,6 +280,10 @@ void restore_over_a_vault(dsim::Rig& dock, const std::vector<std::string>& words
   }
   CHECK(k.view() == View::kRestoreReplace);
   CHECK(k.pick("YES"));
+  CHECK(k.shows("OLD VAULT") && k.shows("24 WORDS"));  // its chip answers to other words
+  k.press(Btn::kEnter);
+  type_words_on_key(k, old_words);
+  CHECK(k.view() == View::kRestorePin);
   k.presses("EEEEUUUUEU");
   k.presses("EEEEUUUUEU");
   CHECK(k.shows("RESTORED"));

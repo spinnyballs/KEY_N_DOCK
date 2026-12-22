@@ -4,12 +4,14 @@
 #   powershell -ExecutionPolicy Bypass -File firmware\tools\knd_build.ps1            # everything
 #   ... knd_build.ps1 -Only key,dock                                                   # a subset
 #   ... knd_build.ps1 -SkipTests                                                       # no host tests
+#   ... knd_build.ps1 -Only key -AteccLock                                             # also the image below
 #
 # Parts: tests (host unit tests), key (Vault app + key_bringup), dock (Rev A
 # and Pico builds, app + bring-up), comms (app + bring-up + release; needs the
 # nRF Connect SDK v3.4.3 toolchain, see docs/firmware_toolchain.md).
 # Output (firmware/out/):
 #   key/knd_vault_fw.hex  key/knd_vault_fw_release.hex  key/knd_vault_fw_devbinder.hex  key/knd_key_bringup.hex
+#   key/knd_key_bringup_atecclock.hex  (only with -AteccLock: bring-up image that can lock an ATECC608B FOR GOOD, E4)
 #   dock-reva/knd_dock_fw.uf2  dock-reva/knd_dock_fw_dev.uf2  dock-reva/knd_dock_bringup.uf2
 #   dock-pico/knd_dock_fw.uf2  dock-pico/knd_dock_fw_dev.uf2  dock-pico/knd_dock_bringup.uf2
 #   (knd_dock_fw = production: no USB reset to BOOTSEL, no IR commands;
@@ -20,6 +22,7 @@
 param(
   [string[]]$Only = @('tests', 'key', 'dock', 'comms'),
   [switch]$SkipTests,
+  [switch]$AteccLock,
   [string]$NcsVersion = 'v3.4.3',
   [string]$NcsWorkspace = ''
 )
@@ -65,7 +68,7 @@ if (($Only -contains 'tests') -and -not $SkipTests) {
 if ($Only -contains 'key') {
   $tc = "$fw/cmake/arm-none-eabi-stm32l431.cmake"
   Step 'key: app + bring-up' {
-    Run cmake @('-S', $fw, '-B', "$fw/build-vault", '-G', 'Ninja', "-DCMAKE_TOOLCHAIN_FILE=$tc", '-DCMAKE_BUILD_TYPE=MinSizeRel', '-DKND_INSECURE_DEV_BINDER=OFF')
+    Run cmake @('-S', $fw, '-B', "$fw/build-vault", '-G', 'Ninja', "-DCMAKE_TOOLCHAIN_FILE=$tc", '-DCMAKE_BUILD_TYPE=MinSizeRel', '-DKND_INSECURE_DEV_BINDER=OFF', '-DKND_ATECC_LOCK=OFF')
     Run cmake @('--build', "$fw/build-vault")
     Copy-Out "$fw/build-vault/vault/knd_vault_fw.hex" 'key' 'knd_vault_fw.hex'
     Copy-Out "$fw/build-vault/vault/knd_vault_fw.elf" 'key' 'knd_vault_fw.elf'
@@ -89,6 +92,17 @@ if ($Only -contains 'key') {
     Run cmake @('--build', "$fw/build-vault-dev", '--target', 'knd_vault_fw')
     Copy-Out "$fw/build-vault-dev/vault/knd_vault_fw.hex" 'key' 'knd_vault_fw_devbinder.hex'
     Copy-Out "$fw/build-vault-dev/vault/knd_vault_fw.elf" 'key' 'knd_vault_fw_devbinder.elf'
+  }
+  # Bring-up E4 (bringup_plan.md 4.4): the only image that can lock an ATECC608B, which is
+  # PERMANENT. Built on request only, and an old one does not stay in out/.
+  Remove-Item -Force -ErrorAction SilentlyContinue "$out/key/knd_key_bringup_atecclock.hex", "$out/key/knd_key_bringup_atecclock.elf"
+  if ($AteccLock) {
+    Step 'key: bring-up that can lock the ATECC608B' {
+      Run cmake @('-S', $fw, '-B', "$fw/build-vault-atecclock", '-G', 'Ninja', "-DCMAKE_TOOLCHAIN_FILE=$tc", '-DCMAKE_BUILD_TYPE=MinSizeRel', '-DKND_ATECC_LOCK=ON')
+      Run cmake @('--build', "$fw/build-vault-atecclock", '--target', 'knd_key_bringup')
+      Copy-Out "$fw/build-vault-atecclock/vault/knd_key_bringup.hex" 'key' 'knd_key_bringup_atecclock.hex'
+      Copy-Out "$fw/build-vault-atecclock/vault/knd_key_bringup.elf" 'key' 'knd_key_bringup_atecclock.elf'
+    }
   }
 }
 

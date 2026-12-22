@@ -52,16 +52,18 @@ Status StrikeLog::load(bool vault_present) noexcept {
     return format();
   }
   outstanding_ = 0;
-  next_ = kDwordsPerPage;
+  next_ = 1;
   const std::uint32_t base = page_addr(active_);
   for (std::uint32_t i = 1; i < kDwordsPerPage; ++i) {
     const std::uint64_t v = read_dword(flash_, base + i * 8U);
-    if (v == ~0ULL) {
-      next_ = i;
-      break;
-    }
+    // Unused. Don't stop here: a write that failed and left its double-word
+    // blank makes a gap, with later entries behind it. (append() skips it.)
+    if (v == ~0ULL) continue;
+    next_ = i + 1U;
     if (v == kSuccessMarker) {
       outstanding_ = 0;
+    } else if (v == kVoidMarker) {
+      if (outstanding_ > 0U) --outstanding_;
     } else {
       ++outstanding_;  // 0 = strike; anything else = torn write, count it
     }
@@ -132,7 +134,17 @@ Status StrikeLog::record_strike() noexcept {
   return s;
 }
 
+Status StrikeLog::void_strike() noexcept {
+  if (outstanding_ == 0U) return Status::kOk;
+  const Status s = append(kVoidMarker);
+  if (s == Status::kOk) --outstanding_;
+  return s;
+}
+
 Status StrikeLog::record_success() noexcept {
+  // No log at all: erased by a wipe on a battery too low to write a new one,
+  // or lost, and then load() counted it as full. This starts it again.
+  if (active_ < 0) return format();
   const Status s = append(kSuccessMarker);
   if (s == Status::kOk) outstanding_ = 0;
   return s;
@@ -142,6 +154,7 @@ bool StrikeLog::erase_all() noexcept {
   const bool a = flash_.erase_page(kPageA);
   const bool b = flash_.erase_page(kPageB);
   active_ = -1;
+  outstanding_ = 0;
   return a && b;
 }
 

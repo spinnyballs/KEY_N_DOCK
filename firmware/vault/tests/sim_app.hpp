@@ -147,11 +147,12 @@ struct KeyRig {
   void boot() {
     app.reset();
     flash.reboot();
+    binder.reboot();
     session.lock();
-    (void)session.begin();
+    const knd::vault::Status booted = session.begin();
     config.load();
     app.emplace(knd::vault::AppDeps{session, store, config, flash, trng, rtc, ir, comms});
-    app->begin(now);
+    app->begin(now, booted);
   }
   knd::vault::App& a() { return *app; }
   const knd::ui::Screen& scr() { return app->screen(); }

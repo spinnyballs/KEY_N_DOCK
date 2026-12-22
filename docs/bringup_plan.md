@@ -56,7 +56,7 @@ Ground rules for the whole bring-up:
 - Every powered step uses a **current-limited** source. Note the current at every step; an unexpected jump is the first sign of a fault.
 - Record every measurement in the results tables (§9). A step passes only when its numbers are written down.
 - **Never set STM32 RDP Level 2** on a dev board (it permanently locks SWD). Stay at RDP Level 0 for all of bring-up. Never write nRF52840 `APPROTECT` from test firmware (`knd_flash.ps1` sets it to "open" from outside, C3).
-- The ATECC608B config and data zone locks are **permanent**. Lock only on the chosen spare (decision R2: carrier B's `U12`), never on carrier A.
+- The ATECC608B config and data zone locks are **permanent**. Lock a spare chip first and follow the steps in §4.4 (E4). Never lock the one on carrier A.
 - If `R_JMP_D` is removed to measure the Dock current, keep the meter (or a jumper) across `JP_DOCK` whenever the Pico runs. Otherwise the Pico's GPIOs back-power the unpowered Dock half through its I2C, SD and button pull-ups.
 
 ---
@@ -146,7 +146,7 @@ Each chip gets a pass/fail list. The test firmware that drives them is listed in
 | V5 | `PA5` `VBUS_SENSE` EXTI: plug/unplug `J1`. | One edge per plug/unplug. On the AAA alone with no cable, `PA5` reads LOW and `VBUS_SENSE` is below 0.1 V (see 1.3). |
 | V6 | I2C1 scan (`PB6`/`PB7`, command `i2c`) with the OLED unplugged, then plugged and powered (`oled pwr 1`). When the OLED was found on its own bus, `i2c` lists I2C2 (`PB13`/`PB14`) as well. | `0x52` (RV-3028) and `0x60` (ATECC608B) without the OLED; `0x3C` added with it. While `U11` is empty (2026-12-19) only `0x60` answers; with the RX8900 adapter wired on (§4.2a) the clock answers at `0x32`. Logic analyzer on `J_LA_K` 4–5: rise time < 1 µs at 100 kHz and **< 300 ns at 400 kHz** (O2 runs the bus at 400 kHz; the OLED module's own pull-ups add to `R_I2C1/2`; note the combined value). |
 | V7 | TRNG: read 1 MB, run a quick health check (no stuck words, byte histogram flat). | TRNG ready, no seed/clock errors. |
-| V7a | Mixed random numbers: flash the Key app (RTT build) and read the boot line `RNG self-test ... ATECC608B random counts: ...`. Reset 20 times. | `ok (fault 0)` every time. `counts: no` as long as the ATECC608B's config zone is not locked (so always on board A): the Key then uses the TRNG alone, which is fine on a dev board. `counts: yes` on a chip whose config is locked; a real Key must say `yes`. Check that with `key app` (RTT) after the lock of its chip (E4) and before `app-release`, which has no RTT and needs none for this: its PIN key is an HMAC from the same chip, so with a chip that is missing or not locked setup fails. See that once on board A: `key app` (no dev binder) must end setup with `SETUP FAIL`. On `FAILED`, the fault numbers are in `firmware/vault/include/knd/vault/entropy.hpp` (`Fault`); fault 1 is an error of the TRNG itself, and the next request tries again. |
+| V7a | Mixed random numbers: flash the Key app (RTT build) and read the boot line `RNG self-test ... ATECC608B random counts: ...`. Reset 20 times. | `ok (fault 0)` every time. `counts: no` as long as the ATECC608B's config zone is not locked (so always on board A): the Key then uses the TRNG alone, which is fine on a dev board. `counts: yes` on a chip whose config is locked; a real Key must say `yes`. Check that with `key app` (RTT) after the lock of its chip (E4) and before `app-release`, which has no RTT and needs none for this: its PIN key is an HMAC from the same chip, so with a chip that is missing or not set up no vault can be made. See that once on board A: `key app` (no dev binder) must show `CHIP` / `NOT SET UP` at `NEW VAULT`. On `FAILED`, the fault numbers are in `firmware/vault/include/knd/vault/entropy.hpp` (`Fault`); fault 1 is an error of the TRNG itself, and the next request tries again. |
 | V8 | Flash: erase/program/read-back a page in bank A and bank B; time a page erase and a 2 KB program. | Correct data; record times (used by the Restore ACK timing in #7). |
 | V9 | **Torn-write ECC (handoff #8 item 9):** cut power during a double-word program (bench PSU switched by a GPIO-driven MOSFET or a manual pull during a long program loop), reboot, read the torn double-word. | NMI fires with `FLASH_ECCR.ECCD`; the handler clears it and the read is skipped; no HardFault. Repeat ≥ 20 cuts. |
 | V10 | **PBKDF2 timing (handoff #8 item 4, key_firmware_plan §4):** run 16,384 iterations at the production clock. | Record ms. Target ≤ ~1 s unlock; adjust the iteration count if not. |
@@ -219,15 +219,48 @@ The adapter adds about 0.7 µA (1.4 µA at most) to the Key's sleep current (row
 
 ### 4.4 ATECC608B (`U12`, on the carrier)
 
-Decision D5 (reopened 2026-12-13): the ATECC608B must enforce the PIN try limit itself ([security/atecc_try_limit.md](security/atecc_try_limit.md)), and the permanent config lock is tried on a spare chip first.
+Decision D5 (reopened 2026-12-13): the ATECC608B counts the PIN tries itself. The firmware for it is written, but it has only run on a simulated chip, so nobody knows yet if a real one does the same. How it works, the meaning of every test (P1 to P29 and CUT) and the list of hard stops are in [security/atecc_try_limit.md](security/atecc_try_limit.md). Nothing in this section has been done on a real chip yet.
 
 | # | Test | Pass |
 | :--- | :--- | :--- |
-| E1 | Wake (SDA low ≥ 60 µs), read the revision with `Info`. | Valid response with CRC; wakes and sleeps reliably 1,000 times. |
-| E2 | Read the config zone and serial number. | Matches the documented factory config. |
-| E3 | `Random` (before lock it returns a fixed test pattern; note it), `SHA` command. | SHA matches a known vector. |
-| E4 | **On the spare only (decision R2: carrier B's `U12`):** write the planned slot config, lock config, write the secrets, lock data; run the `IHardwareBinder` flow and the try-limit design. | Output matches the host reference; repeated power cycles give the same result. Only after this passes, repeat on carrier A. |
+| E1 | Wake (SDA low ≥ 60 µs), read the revision with `Info` (command `atecc`). | Valid response with CRC, revision ends in `03` (608B; a 608A ends in `02`); wakes and sleeps reliably 1,000 times. |
+| E2 | Read the config zone and serial number (command `atecc plan`). | Matches the factory config that the plan expects: no line `setup config would REFUSE this chip`. |
+| E3 | `Random` (command `atecc rand`; before lock it returns a fixed test pattern, note it), `SHA` command (no command of its own; P15 of the spare test in E4 compares it with the STM32). | P15 PASS. |
+| E4 | **Set up and lock a spare chip, then measure it.** Steps below. | The spare test ends with `OK every test passed`, `atecc cuttest` is OK after about 30 power cuts, and `atecc plan` of the real chip is as expected. Only then lock the chip of the real Key. |
 | E5 | Sleep current with the chip in sleep. | Adds < 1 µA to STOP2 (datasheet sleep current is well below). |
+
+**E4, step by step.** The two locks are permanent. A chip that is locked with a wrong setting can't be repaired, only replaced. So a spare chip goes first, and the chip of the real Key goes last.
+
+*Which chips.* Order at least 3 to 5 loose `ATECC608B-MAHDA-T` (`C17561150`, the same type as `U12`), so that one or two can be used up. Don't take a "Trust" type (TNGTLS, TFLXTLS): these arrive already locked. The first spare is a loose chip on an adapter, or carrier B's `U12` (decision R2). A loose chip is safer: if a test fails, carrier B is not lost. It can't be on the same I2C bus as a `U12`, because both have the address `0x60`. So connect it to a U1 breakout on a breadboard: 3.3 V, GND, `PB6` = SCL, `PB7` = SDA, with a 4.7 kΩ pull-up on each of the two lines and 100 nF at the chip's supply pin, as on the carrier.
+
+*Which image.* The normal image `key bringup` can't lock a chip. Its only command that writes to the chip is `atecc cuttest` (step 10). It works only on a chip that is already set up and has the factory key or the test key. The commands that lock are in a separate image. Build it with `knd_build.ps1 -Only key -AteccLock`; a normal build deletes it again. Use a stable supply for the whole test (bench PSU or USB), not an old AAA.
+
+`<serial>` is the serial number that `atecc` shows after `SN` (18 characters, starts with `0123`). You type it so that you can't lock the wrong chip by mistake.
+
+1. Flash the normal image (`knd_flash.ps1 key bringup`) and save everything to a file: `knd_rtt.ps1 key -Log atecc_spare1.txt`.
+2. `atecc`: write down the revision and the serial number. `LockValue` and `LockConfig` must both be `0x55` (not locked). If not, stop: this chip can't be used.
+3. `atecc plan`: reads the chip and shows which bytes would change. It changes nothing. Compare the new bytes with the table in [security/atecc_try_limit.md](security/atecc_try_limit.md) section 3. If it says `setup config would REFUSE this chip`, stop and send the output. The line `CRC of ...` must say `planned 0x8aa5`, the number for this plan. You type it in step 5. If the image shows another number, it is older or newer than this document: stop.
+4. Flash the lock image: `knd_flash.ps1 key bringup-atecclock`. The script asks you to type `ATECCLOCK`. If it warns that the images are from another commit, stop, build again (`knd_build.ps1 -Only key -AteccLock`) and flash again. The warning is new and has never run. It can also miss an old image, so the CRC in step 5 is the real check. Start the log again. `knd_rtt.ps1` was changed on 2026-12-22 so that the last lines show, and has not been run since: check with `atecc` that the whole answer appears before you lock anything.
+5. `atecc setup config <serial> 8aa5`: writes the config, reads it back, compares it and locks it. **Permanent.** The last word is the CRC from step 3. If it is missing, or if this image has another plan, nothing is written.
+6. `atecc setup data <serial>`: fills all slots, locks them, then checks the chip: 10 HMACs that must be answered, an 11th that must be refused, and one hand-over to a test owner and back. On the simulated chip it takes about 11 s and uses 54 counts. **Permanent.** If it says `This firmware does not fit this chip yet`, one try costs more counts than we think. Keep the chip, lock no other one, do step 8 and send the output.
+7. If the power fails in step 5 or 6, run the same command again. It is made for that.
+8. `atecc sparetest <serial>`: runs 27 tests and prints PASS, FAIL, NOT TESTED or a value for each one, and HAND for the others. On the simulated chip it takes a bit more than a minute and uses 448 of the 2 million counts that a chip has in its life. At the end the chip has the factory key and 10 tries again. If the power fails, run it again.
+9. Send the log file, also when everything is PASS. The last line says how it goes on:
+   - `OK every test passed`: go on with step 10.
+   - `HARD STOP`: stop here and keep the chip. No real chip may be locked. Hard stops are P1 to P8 (with P6b and P8b), P13, P14 and P23 to P29 (P28b and P28c only measure). If the line says `maybe only the firmware has to change`, the plan can still be good.
+   - `NOT DONE`: at least one test got no clear answer. That says nothing against the chip. Check the wires, run step 8 again and send both outputs. Lock no other chip before it says OK.
+   - `... failed that are no hard stop`: stop here too, until somebody has found out why.
+10. **The cut test, only on the spare chip.** It shows if a power cut in a write can damage more than the slot that is written. No data sheet says so. Type `atecc cuttest` (the lock image and the normal image both have it). It first checks the chip, prints 8 digits and then counts.
+    - While it counts, cut the supply of the whole Key at any moment. Don't cut only the chip: it would still get some power through the I2C pull-ups.
+    - Power it again, start the log again (it adds to the same file), and type `atecc cuttest <8 digits>`. It says what the cut has left, repairs it and checks the chip. It must say `OK slot 2 answers ...` with the same 8 digits, and the count must never go down.
+    - Do this about 30 times. The line `found:` shows where the cut fell. `half written` means that you have hit a write. `test owner` means that you were between two writes. If you never see `half written`, do more cuts.
+    - Let the last run end by itself. It takes about 3 minutes with the longest command times and ends with `OK 200 hand-overs`.
+    - `ERR slot 2 has CHANGED`, or an `ERR` that comes again without a cut: lock no real chip, keep this one and send the output.
+    - Wear: at most 302 writes to one slot and about 32 counts for each start. The chip is made for 400,000 writes and 2 million counts.
+11. If all of this is OK and the spare is carrier B's `U12`: flash `knd_flash.ps1 key app` and make a test vault. Type one wrong PIN and see `9 LEFT`. Type the right PIN, lock, and see `10 TRIES`. Take the power away for a minute and unlock again. Then use Settings, `WIPE ALL`: it must show `WIPED` without `KEEP WORDS`.
+12. Now the chip of the real Key: steps 1 to 7, with its own log file. The spare test is not needed there. Don't run the cut test on it. The CRC line must show the same number as on the spare. Flash the normal image or the product image afterwards, so that no board keeps the lock image.
+
+Before step 6 is done on a chip, the product image `key app` shows `CHIP` / `NOT SET UP` at `NEW VAULT` and makes no vault. Carrier A keeps an unlocked chip and uses `key app-dev`. That image has no try limit from the chip and is never for a real vault.
 
 ### 4.5 U2 breakout (nRF52840 Comms) and the `U9` one-way buffer (#6)
 
@@ -320,7 +353,7 @@ Builds for this set: the Key images are the same as for Rev A. Since 2026-12-18 
 
 | Image | Target / toolchain | Console | Contents |
 | :--- | :--- | :--- | :--- |
-| `key_bringup` | STM32L431, `arm-none-eabi-gcc` + CMake (same toolchain file as Phase B), LL drivers or bare registers | **RTT** over SWD, plus OLED | Command shell: `led`, `btn`, `adc`, `i2c` (scan), `rtc` / `rtc set` / `rtc fix` (EEPROM) / `rtc clkout 0/1` / `rtc alarm [s]` (3.6a), `lse` (R2), `atecc info/rand/sha` (lock commands behind a `--spare` build flag), `oled` (test pattern), `oled pwr 0/1`, `oled bus`, `comms on/off`, `usb on/off`, `ping N` (115200 frames to Comms), `pa9 high` (test C4 only), `trng`, `flash erase/prog/time`, `pbkdf2 N`, `stop2 [s]` (3.1, 3.6; with seconds it wakes itself, 3.6b), `ir ...` (see the #7 plan) |
+| `key_bringup` | STM32L431, `arm-none-eabi-gcc` + CMake (same toolchain file as Phase B), LL drivers or bare registers | **RTT** over SWD, plus OLED | Command shell: `led`, `btn`, `adc`, `i2c` (scan), `rtc` / `rtc set` / `rtc fix` (EEPROM) / `rtc clkout 0/1` / `rtc alarm [s]` (3.6a), `lse` (R2), `atecc` / `atecc rand` / `atecc plan` (these only read), `atecc cuttest` (writes, spare chip only; the lock commands are in a separate image built with `KND_ATECC_LOCK`, §4.4), `oled` (test pattern), `oled pwr 0/1`, `oled bus`, `comms on/off`, `usb on/off`, `ping N` (115200 frames to Comms), `pa9 high` (test C4 only), `trng`, `flash erase/prog/time`, `pbkdf2 N`, `stop2 [s]` (3.1, 3.6; with seconds it wakes itself, 3.6b), `ir ...` (see the #7 plan) |
 | `comms_bringup` | nRF52840, Zephyr / nRF Connect SDK (`firmware/comms/zephyr/` cut down) | `LED_C` blink codes; counters readable over SWD (RTT) | UART RX on `P0.08` at 115200 with the real frame parser and a good/bad frame counter; BLE advertising + LESC bond with a fixed passkey; USB HID keyboard that types a test string; GPIO toggle mode for C6 |
 | `dock_bringup` | RP2040 (Pico), Pico SDK | **USB CDC** (`stdio_usb`) | Shell: `led`, `btn`, `i2c scan`, `rtc ...`, `oled test`, `flash id/erase/prog`, `sd init/write/read/bench`, `time` (same `TIME` lines as the real firmware), `ir ...` |
 | `ir_cal` | Modes inside `key_bringup` and `dock_bringup` | Dock CSV over USB CDC | Pattern generator and bit-error counter, see [ir_calibration_plan.md](ir_calibration_plan.md) §4 |
@@ -340,7 +373,7 @@ All of: 1.1–1.9, 1.11, 3.1, 3.3, 3.4, 3.7, C1–C2, C4, C8 (the `USB_EN = 0` h
 | # | Question | Recommendation |
 | :--- | :--- | :--- |
 | R1 | Power the carrier alone first, and plug in the U2 breakout only after stage 1 and §4.1 pass? (On Rev A this was "reflow `U2` after the power tests".) | Yes: a power fault then can't reach either MCU, and the OVP tests run without them. |
-| R2 | Which ATECC608B is the "spare" for the permanent lock (D5)? | Carrier B's `U12` after carrier A passes stage 2, or a loose `ATECC608B-MAHDA-T` + UDFN-8 adapter if you want both carriers lockable. |
+| R2 | Which ATECC608B is the "spare" for the permanent lock (D5)? | Carrier B's `U12` after carrier A passes stage 2, or a loose `ATECC608B-MAHDA-T` + UDFN-8 adapter. The loose chip is safer (§4.4). |
 | R3 | Which debug probes and scope do you have? | 2× Raspberry Pi Debug Probe covers all three chips with RTT; a PPK2 makes the µA tests much easier. |
 | R4 | Keep bring-up firmware in the repo (`firmware/bringup/`)? | Yes, so the measurements can be reproduced on carrier B and later on #12/#13. |
 | R5 | How many of each board to assemble? | 2 carriers, 2 U1 and 2 U2 breakouts (JLC assembles at least 2); the bare PCBs left over are spares. More breakouts are cheap if you want swap-in spares. Confirm when ordering. |
@@ -372,4 +405,5 @@ All of: 1.1–1.9, 1.11, 3.1, 3.3, 3.4, 3.7, C1–C2, C4, C8 (the `USB_EN = 0` h
 | R3 RTC grace min | | | | |
 | V8 page erase / program ms | | | | |
 | V10 PBKDF2 16,384 it ms | | | | |
+| E4 spare chip: serial / counts per HMAC (P1) / hard stops | | | | |
 | S3 max SD SPI clock | | | | |

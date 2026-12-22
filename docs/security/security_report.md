@@ -21,7 +21,9 @@ Attack ids in the last column of each table point back to the source: **D** = Do
 | F11 | Random numbers mix the STM32 TRNG, the ATECC608B and the chip ID, with a self-test at start-up. |
 | New | The full wipe cut the Comms power before the Bluetooth bonds were erased; it now waits 1 s. |
 
-Still open: F2 (try limit in the ATECC608B, its own pull request), F9, showing where the Key is about to type and "forget host" (F8, F12), re-keying (F6), F13. None of the fixes has run on hardware yet; the checks are in [bringup_plan.md](../bringup_plan.md).
+F2 (try limit in the ATECC608B) is coded, but it has run on a simulated chip only. It stays open until a real spare chip has passed bring-up E4.
+
+Still open: F9, showing where the Key is about to type and "forget host" (F8, F12), re-keying (F6), F13. None of the fixes has run on hardware yet; the checks are in [bringup_plan.md](../bringup_plan.md).
 
 ---
 
@@ -32,7 +34,7 @@ Still open: F2 (try limit in the ATECC608B, its own pull request), F9, showing w
 **The passwords are lost through five doors, and all five are fixable or at least shrinkable:**
 
 1. **An unlocked Key is fully open.** Anyone who picks it up within 2 minutes can pair their own phone or switch to USB with no PIN, keep it awake forever, and type out every entry. Found independently by two reviews (A1, C4).
-2. **The PIN try limit is only STM32 software.** The ATECC608B will answer HMAC queries from anyone on its I2C bus with no limit, and the STM32L4's read protection has a published glitch bypass. A motivated thief can read the key block and brute-force a 3-button PIN in hours to a day (A2). The strike counter also resets to zero if its header is glitched (A3). **This has a hard deadline: the ATECC608B config must be redesigned before the first chip is locked at bring-up (E4), because the lock is permanent.**
+2. **The PIN try limit is only STM32 software.** The ATECC608B will answer HMAC queries from anyone on its I2C bus with no limit, and the STM32L4's read protection has a published glitch bypass. A motivated thief can read the key block and brute-force a 3-button PIN in hours to a day (A2). The strike counter also resets to zero if its header is glitched (A3). **This has a hard deadline: the ATECC608B config must be redesigned before the first chip is locked at bring-up (E4), because the lock is permanent.** *Status 2026-12-22: the redesign is coded, but tested on a simulated chip only; see the note under F2.*
 3. **The planned lock-down is not enforced.** `KND_RTT` is ON by default, the dev binder can be flashed, the flash script has no "lock" step, and the firmware never checks its own RDP level. A Key that is "used for a few days before Phase D" falls to a $5 probe (S3.1, A11).
 4. **The Dock is not trustworthy for the 24 words.** It is an RP2040 with no secure boot, and the current build lets any PC it is plugged into reflash it silently over USB. A tampered Dock does nothing harmful until the 24 words are typed on it, and then it has every backup ever made (D1–D3, S3.4). Today the Dock is the default place to type them.
 5. **The human side.** The 24 words on paper, a PIN filmed in public, phishing pages and host malware. The design cannot stop these, but it can make the words rarer to use, changeable, and never typed on the Dock by default.
@@ -113,6 +115,7 @@ Each finding groups the attacks above that share one cause. Overlaps between rev
 - PIN space: 3 symbols × 10 presses = 59,049 (under an hour at the chip's speed); 6 × 8 = 1.68 M (about a day); 6 × 10 = 60 M (weeks).
 - *Found by:* stolen-Key review (A2) and supply-chain review (S3.1 fix 4, S3.5 I2C tap).
 - **Deadline:** the ATECC608B config zone is permanent once locked. The fix must be designed before bring-up E4 locks the first chip.
+- **Status 2026-12-22:** the chip now counts the PIN tries itself: 10 tries, and only the right PIN or the 24 words give new ones. This is coded and tested on a simulated chip, not on a real one. No chip is locked yet; a spare chip goes first (bring-up E4). The I2C bus is still not encrypted. Design and limits: [atecc_try_limit.md](atecc_try_limit.md).
 
 ### F3. The strike log fails open (attack 10)
 - `StrikeLog::load()` formats to zero strikes when no valid header is found (`strike_log.cpp:40-45`). One glitch on the compare gives 9 more tries.
@@ -200,7 +203,7 @@ These become impossible or much more expensive after a fixed point.
 
 | Fix | Closes | Deadline | Why it is fixed in time |
 | :--- | :--- | :--- | :--- |
-| **ATECC608B try limit in the chip:** limited-use bind key on Counter 0 with a counter-match value moved forward only after a good unlock; `CheckMac` authorisation; IO protection key (encrypted I2C); several SE HMAC rounds per try. Reopen D5. Test on the spare chip. | F2, F3, F9 (bus tap) | **Before bring-up E4 locks the first ATECC608B config zone** | The config zone is permanent per chip |
+| **ATECC608B try limit in the chip:** limited-use bind key on Counter 0 with a counter-match value moved forward only after a good unlock; `CheckMac` authorisation; IO protection key (encrypted I2C); several SE HMAC rounds per try. Reopen D5. Test on the spare chip. *Status 2026-12-22: the limit on Counter 0 is coded, on a simulated chip only, and a refill needs a `CheckMac` proof of the owner key. Not built: encrypted I2C (IO protection does not cover the HMAC answer) and several rounds per try.* | F2, F3, F9 (bus tap) | **Before bring-up E4 locks the first ATECC608B config zone** | The config zone is permanent per chip |
 | **RDP level and release image:** `KND_RELEASE` build (RTT off, dev binder refused at compile time), boot check of RDP, `nSWBOOT0`/`nBOOT0`, write protection on pages 0–59 and BOR; `NOT LOCKED` / `DEV` on screen; `knd_flash.ps1 key lock` and `comms lock` with read-back; `CONFIG_NRF_APPROTECT_LOCK=y` | F4, F10 | **Before any Key holds real passwords** | After RDP 2 there are no firmware updates, so the image must be right first |
 | **Final Key PCB (#12):** potting dam standard; buttons, `VAULT_TX` and I2C on inner layers; SWD and `BOOT0` pads covered; ferrite + capacitor on the nRF52840 supply | F9, side channels | **Before the final Key PCB is ordered** (draft in progress now) | Copper cannot change after fab |
 | **Final Dock chip (#13):** RP2350 (signed boot, OTP keys) instead of RP2040; no SWD pads; BOOTSEL inside the case; tamper seal | F5 | **Before the final Dock PCB** | Only hardware closes the RP2040 reflash |
@@ -233,11 +236,11 @@ These become impossible or much more expensive after a fixed point.
 
 ## 5. Open decisions for Roshan
 
-Each has a recommendation. None has been decided yet.
+Each has a recommendation. None had been decided on 2026-12-12.
 
 | # | Decision | Options | Recommendation | Deadline |
 | :-: | :--- | :--- | :--- | :--- |
-| 1 | **Reopen D5: secure element enforces the PIN try limit** | Keep STM32 strike log as the only limit / ATECC608B counter-limited, authorised, encrypted bind | Reopen it. It is the only fix that changes attack 8 from "a day" to "not practical" | Before bring-up E4 |
+| 1 | **Reopen D5: secure element enforces the PIN try limit** | Keep STM32 strike log as the only limit / ATECC608B counter-limited, authorised, encrypted bind | Reopen it. It is the only fix that changes attack 8 from "a day" to "not practical". *Decided 2026-12-13: reopened* | Before bring-up E4 |
 | 2 | **RDP Level 2 on real Keys** | Level 1 (can regress, RAM readable) / Level 2 (permanent, no firmware updates ever) | Level 2, with the boot check, on any Key that holds real passwords. Accept that a bug fix means a new Key plus a Restore | Before first real use |
 | 3 | **Where the 24 words are typed in a Restore** | Dock by default (today) / Key by default, Dock opt-in / Key only | Key by default, Dock as opt-in after `picotool verify` | Before Restore UI is final |
 | 4 | **PIN retry delay and PIN length** | No delay (today) / growing delay after the 3rd wrong try; keep 3-symbol option / require 6 symbols or 10 presses | Add the delay; make 6 symbols × 10 presses the default and drop 3-symbol PINs | Any time (changes D2) |

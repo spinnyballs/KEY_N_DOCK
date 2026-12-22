@@ -9,6 +9,7 @@
 //   dword 0      page header [u32 magic "KNDS"][u32 seq], written LAST on rotation
 //   dword 1..255 0x0000000000000000 = strike
 //                kSuccessMarker      = correct PIN, counter reset
+//                kVoidMarker         = the strike before it does not count
 //                0xFFFFFFFFFFFFFFFF  = unused
 //                anything else       = torn write, counted as a strike (fail safe)
 //
@@ -29,6 +30,7 @@ class StrikeLog {
   static constexpr std::uint32_t kPageA = 60U;
   static constexpr std::uint32_t kPageB = 61U;
   static constexpr std::uint64_t kSuccessMarker = 0x5A5AA5A5C3C33C3CULL;
+  static constexpr std::uint64_t kVoidMarker = 0x3CC3A55A69965AA5ULL;
 
   StrikeLog(hal::IFlash& flash, hal::IBattery& battery) noexcept : flash_(flash), battery_(battery) {}
 
@@ -44,7 +46,12 @@ class StrikeLog {
   // checked; on any error the caller must refuse the attempt.
   [[nodiscard]] Status record_strike() noexcept;
 
-  // Persists a success marker (resets outstanding() to 0).
+  // Takes back the last strike: the PIN was never checked, because the secure
+  // element gave no answer. (It counts its own tries, so nobody gains one.)
+  [[nodiscard]] Status void_strike() noexcept;
+
+  // Persists a success marker (resets outstanding() to 0). Makes a new log if
+  // there is none.
   [[nodiscard]] Status record_success() noexcept;
 
   [[nodiscard]] bool erase_all() noexcept;

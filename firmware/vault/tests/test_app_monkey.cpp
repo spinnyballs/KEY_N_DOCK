@@ -64,8 +64,8 @@ const char* view_name(View v) {
       "SetupMenu", "SetupPin", "SetupPinConfirm", "SetupWords", "SetupQuiz", "Locked", "LockMenu", "OverrideWords",
       "Home", "Browse", "Entry", "Totp", "NewRecipe", "NewUser", "NewLabel", "NewPreview", "Settings", "NewPin",
       "NewPinConfirm", "BlePair", "Dock", "Checkin", "Backup", "Pair", "RestoreRx", "RestoreCode", "RestoreWords",
-      "RestoreReplace", "RestorePin", "RestorePinConfirm", "Confirm", "Message", "Reauth", "Text", "Check", "KeepOld",
-      "OwnEntry", "Edit", "Users", "UserCard", "UsedBy"};
+      "RestoreReplace", "RestorePin", "RestorePinConfirm", "Confirm", "Message", "Reauth", "ReleaseWords", "NewChip",
+      "Text", "Check", "KeepOld", "OwnEntry", "Edit", "Users", "UserCard", "UsedBy"};
   const auto i = static_cast<std::size_t>(v);
   return i < sizeof(kNames) / sizeof(kNames[0]) ? kNames[i] : "?";
 }
@@ -165,6 +165,7 @@ class Monkey {
     back_out_ = kBackOut[r_.below(3)];
     flat_ = kFlat[r_.below(3)];
     short_text_ = r_.chance(0.6);
+    k_.binder.power = &k_.flash;  // one battery: a cut hits both
     provision();
   }
 
@@ -185,16 +186,23 @@ class Monkey {
   // ------------------------------------------------------------ setup
 
   void provision() {
-    std::uint8_t backup[32];
-    (void)k_.trng.fill(backup, sizeof(backup));
+    chip_ok();
     k_.batt.mv = 1300;
     k_.trng.fail = false;
-    // A restart first: after a wipe on a low battery the strike log is only
-    // made anew at the next start, and a setup before that fails.
+    // WIPE ALL frees the chip, or says KEEP WORDS: then the old ones do it.
+    if (k_.session.chip_free_for(nullptr) == Status::kChipBound) {
+      must(keep_words_, "WIPED said nothing, but the chip still belongs to the old vault");
+      must(k_.session.release_chip(backup_) == Status::kOk, "the old words don't free the chip");
+    }
+    keep_words_ = false;
+    (void)k_.trng.fill(backup_, sizeof(backup_));
+    // A restart first: it takes back a flash fault that is armed and has not
+    // hit yet. The setup needs none, not even after a wipe on a low battery,
+    // which leaves no strike log: provision() writes a new one.
     k_.boot();
     pin_ = "UuDdEUDEUD";
     maybe_pins_.clear();
-    const Status st = k_.session.provision(reinterpret_cast<const std::uint8_t*>(pin_.data()), 10, backup, 1U);
+    const Status st = k_.session.provision(reinterpret_cast<const std::uint8_t*>(pin_.data()), 10, backup_, 1U);
     must(st == Status::kOk, "provision " + std::to_string(static_cast<int>(st)));
     k_.config.data().pin_len = 10;
     k_.config.data().output = static_cast<std::uint8_t>(r_.below(5));
@@ -266,6 +274,15 @@ class Monkey {
     }
     if (r_.chance(2.0 * flat_)) k_.batt.mv = static_cast<std::uint16_t>(r_.chance(0.6) ? 1300U : 1040U + r_.below(12));
     if (r_.chance(0.02)) k_.trng.fail = r_.chance(0.15);
+    if (r_.chance(0.01)) {  // the PIN chip: a lost answer, silence, or a power cut
+      const std::uint32_t t = r_.below(10);
+      k_.binder.fault = t < 5U ? sim::SimBinder::Fault::kGlitch : t < 8U ? sim::SimBinder::Fault::kSilent : sim::SimBinder::Fault::kPowerCut;
+      k_.binder.fault_after = r_.chance(0.5);
+      k_.binder.steps_until_fault = r_.below(8);
+      ++stats()["chip fault"];
+      log("chip fault " + std::to_string(t));
+    }
+    if (r_.chance(0.02)) chip_ok();
     if (r_.chance(0.01)) k_.rtc.valid = !r_.chance(0.2);
     if (r_.chance(0.01)) { dock(!k_.a().docked()); return; }
     if (r_.chance(0.02)) {  // time passes
@@ -279,6 +296,11 @@ class Monkey {
     if (r_.chance(0.1)) { button(random_button()); return; }
     if (r_.chance(0.02)) { raw_buttons(); return; }
     act();
+  }
+
+  void chip_ok() {
+    k_.binder.no_answer = false;
+    k_.binder.steps_until_fault = -1;
   }
 
   Btn random_button() {
@@ -491,6 +513,7 @@ class Monkey {
   // From any screen of a locked Key to an open session.
   void unlock_now() {
     k_.batt.mv = 1300;
+    chip_ok();
     for (int tries = 0; tries < 24 && ok_ && !k_.session.unlocked() && k_.store.provisioned(); ++tries) {
       if (!k_.a().display_on()) button(Btn::kUp);
       for (int i = 0; i < 40 && ok_ && k_.view() != View::kLocked; ++i) button(Btn::kBack);
@@ -613,6 +636,7 @@ class Monkey {
         return;
       }
       k_.flash.reboot();  // one failed write, the Key keeps running
+      k_.binder.dead = false;
     } else {
       track(c, acted);
     }
@@ -623,6 +647,9 @@ class Monkey {
   void settle(const Ctx& c, bool acted) {
     if (!ok_) return;
     if (!k_.store.provisioned()) {
+      if (c.title == "WIPE ALL?" && c.sel == "YES") {
+        keep_words_ = k_.shows("KEEP WORDS") || k_.view() != View::kMessage;  // the second: a power cut
+      }
       if (!model_.empty()) {
         must(c.title == "WIPE ALL?" && c.sel == "YES", "the vault is gone");
         model_.clear();
@@ -1137,6 +1164,8 @@ class Monkey {
   sim::KeyRig k_;
   std::string pin_ = "UuDdEUDEUD";
   std::vector<std::string> maybe_pins_;
+  std::uint8_t backup_[32] = {};
+  bool keep_words_ = false;
   std::map<std::uint16_t, EntryPlaintext> model_;
   long ops_ = -1;
   long cut_in_ = -1;

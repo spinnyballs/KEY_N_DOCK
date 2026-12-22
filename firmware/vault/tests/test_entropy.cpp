@@ -980,7 +980,8 @@ void a_key_with_a_dead_trng_can_still_be_read() {
     sim::SimFlash blank;
     knd::vault::VaultStore store2{blank, battery, rng};
     knd::vault::StrikeLog strikes2{blank, battery};
-    knd::vault::VaultSession session2{store2, strikes2, rng, binder};
+    sim::SimBinder chip2;
+    knd::vault::VaultSession session2{store2, strikes2, rng, chip2};
     CHECK(session2.begin() == Status::kNotProvisioned);
     CHECK(session2.provision(kPin, sizeof(kPin), words.data(), 1000U) == Status::kTrngError);
     CHECK(!session2.unlocked());
@@ -1061,10 +1062,10 @@ class SimAteccBus final : public knd::drv::II2c {
   }
 
  private:
-  // I2c::wait() and then I2c::finish() each give up after 400,000 looks at
-  // the status register, about 60 ms at 80 MHz.
+  // I2c::wait() and then I2c::finish() each give up after 20,000 looks at the
+  // status register, about 3 ms at 80 MHz.
   bool stuck() {
-    if (dead) clock.now += 120U;
+    if (dead) clock.now += 6U;
     return dead;
   }
   void answer(const Bytes& data) {
@@ -1121,11 +1122,11 @@ void a_dead_bus_costs_little_time() {
     CHECK(!src.read32(out));
     CHECK(all_zero(Bytes(out, out + 32)));
     CHECK(bus.last_was_sleep);  // tried all the same: the bus may have come free
-    CHECK(bus.clock.now - t0 <= 350U);
+    CHECK(bus.clock.now - t0 <= 120U);
     MixedTrng rng(hw, src, kUid);
     CHECK(rng.begin());
     CHECK(!rng.second_source_ok());
-    CHECK(bus.clock.now - t0 <= 3U * 350U);
+    CHECK(bus.clock.now - t0 <= 3U * 120U);
     // It is asked again each time, so it counts as soon as it works.
     bus.dead = bus.dead_after_wake = false;
     (void)take(rng, 32);

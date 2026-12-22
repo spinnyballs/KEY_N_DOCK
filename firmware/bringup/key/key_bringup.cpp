@@ -7,9 +7,10 @@
 // the self-test once and shows PASS/FAIL on the OLED and the RTT console.
 // Then it waits for commands (type "help").
 //
-// Throwaway quality by design, but it never prints secrets and never locks
-// the ATECC608B (locking is a one-way step done separately on the spare chip,
-// decision R2). Flash tests only touch page 127 and only when it is erased,
+// Throwaway quality by design, but it never prints secrets. The normal image
+// can't lock the ATECC608B: that one-way step (E4, spare chip first, decision
+// R2) needs the image built with -DKND_ATECC_LOCK=ON and the chip's serial
+// number typed in. Flash tests only touch page 127 and only when it is erased,
 // unless "force" is given.
 
 #include <cstdint>
@@ -17,6 +18,7 @@
 #include <cstring>
 
 #include "devices.hpp"
+#include "knd/bringup/atecc_setup.hpp"
 #include "knd/bringup/ir_cal.hpp"
 #include "knd/bringup/shell.hpp"
 #include "knd/drivers/atecc608.hpp"
@@ -473,7 +475,49 @@ void c_lse(const Args&) {
   out("LSE stopped, CLKOUT off again");
 }
 
+// E4 (atecc_setup.hpp). The output comes in bursts and the RTT buffer drops
+// what does not fit, so give the host time after each line.
+void out_slowly(const char* line) {
+  out(line);
+  g_clock.delay_ms(25U);
+}
+bool random_bytes(std::uint8_t* dst, std::size_t len) { return g_trng.fill(dst, len); }
+
 void c_atecc(const Args& a) {
+  const bringup::AteccBench bench{g_atecc, out_slowly, random_bytes, now_ms};
+  if (a.is(1, "plan")) {
+    (void)bringup::atecc_show_plan(bench);
+    return;
+  }
+  if (a.is(1, "cuttest")) {  // spare chip only: refused when a vault owns the chip
+    (void)bringup::atecc_cuttest(bench, a.v[2]);
+    return;
+  }
+#if defined(KND_ATECC_LOCK)
+  if (a.is(1, "setup") && a.is(2, "config") && a.has(3)) {
+    (void)bringup::atecc_setup_config(bench, a.v[3], a.v[4]);
+    return;
+  }
+  if (a.is(1, "setup") && a.is(2, "data") && a.has(3)) {
+    (void)bringup::atecc_setup_data(bench, a.v[3]);
+    return;
+  }
+  if (a.is(1, "sparetest") && a.has(2)) {
+    (void)bringup::atecc_sparetest(bench, a.v[2]);
+    return;
+  }
+  if (a.is(1, "setup") || a.is(1, "sparetest")) {
+    out("ERR atecc setup config <serial> <CRC> | atecc setup data <serial> | atecc sparetest <serial>");
+    out("    <serial> = the 18 hex digits after SN in the answer to: atecc");
+    out("    <CRC> = the planned CRC in the answer to: atecc plan. Compare the plan with the docs first.");
+    return;
+  }
+#else
+  if (a.is(1, "setup") || a.is(1, "sparetest")) {
+    out("ERR this image can't lock a chip: flash bringup-atecclock (knd_flash.ps1)");
+    return;
+  }
+#endif
   if (!g_atecc.wake()) {
     out("ERR no wake response (0x60)");
     return;
@@ -827,7 +871,14 @@ const bringup::Command kCmds[] = {
             "settings, alarm for a stop2 wake",
      c_rtc},
     {"lse", ": R2, STM32 LSE in bypass mode from the RV-3028 CLKOUT", c_lse},
-    {"atecc", "[rand]: ATECC608B revision, serial, lock state (never locks)", c_atecc},
+#if defined(KND_ATECC_LOCK)
+    {"atecc", "[rand|plan|cuttest|setup config <SN> <CRC>|setup data <SN>|sparetest <SN>]: ATECC608B. SETUP IS FOR GOOD",
+     c_atecc},
+#else
+    {"atecc", "[rand|plan|cuttest [<8 digits>]]: ATECC608B revision, serial, locks; plan = config; cuttest: "
+              "SPARE chip only",
+     c_atecc},
+#endif
     {"oled", "[off|pwr <0|1>|bus]: test pattern / sleep / Q_OLED supply / which I2C bus", c_oled},
     {"comms", "[on [usb]|off]: Comms rails (U7/U8) and PA9", c_comms},
     {"ping", "[n]: send n PING frames to Comms", c_ping},
@@ -871,6 +922,9 @@ int main() {
   g_clock.delay_ms(200U);  // give the host time to attach RTT
   out("");
   out("=== KEY_N_DOCK key_bringup (Key STM32L431) ===");
+#if defined(KND_ATECC_LOCK)
+  out("*** THIS IMAGE CAN LOCK THE ATECC608B FOR GOOD (atecc setup ...). Flash bringup again when done. ***");
+#endif
   (void)selftest();
   out("type help");
 

@@ -7,6 +7,7 @@
 #include "knd/drivers/atecc608.hpp"
 #include "knd/drivers/rtc_chip.hpp"
 #include "knd/drivers/ssd1306.hpp"
+#include "knd/vault/atecc_limit.hpp"
 #include "knd/vault/hal.hpp"
 #include "knd/vault/oled_port.hpp"
 #include "knd/vault/ui/screen.hpp"
@@ -31,31 +32,37 @@ class RtcClock final : public hal::IRtc {
   drv::RtcChip& rtc_;
 };
 
-// U12: HMAC-SHA256 with the secret in slot kBindSlot (decision D5). Wakes the
-// chip, runs one HMAC, puts it back to sleep. Fails closed: no chip, a CRC
-// error or an unlocked/unconfigured chip means bind() returns false and the
+// U12: HMAC-SHA256 with the secret in slot 2, which the chip itself answers
+// only ten times until a right PIN or the 24 words refill it (decision D5,
+// knd/vault/atecc_limit.hpp). Fails closed: no chip, a CRC error, no tries
+// left or an unlocked/unconfigured chip means bind() returns false and the
 // PIN cannot unlock.
-class AteccBinder final : public hal::IHardwareBinder {
- public:
-  // ASSUMPTION: slot 2 holds the HMAC key. The final slot config is written
-  // on the spare chip first (bring-up E4, decision R2) and may change this.
-  static constexpr std::uint8_t kBindSlot = 2U;
-  explicit AteccBinder(drv::Atecc608& se) noexcept : se_(se) {}
-  bool bind(const std::uint8_t in[32], std::uint8_t out[32]) noexcept override;
-
- private:
-  drv::Atecc608& se_;
-};
+using AteccBinder = vault::AteccLimit;
 
 #if defined(KND_INSECURE_DEV_BINDER)
 // DEV BOARD ONLY (CMake option KND_INSECURE_DEV_BINDER, default OFF): stands
 // in for an ATECC608B whose config isn't locked yet (board A is never
 // locked, bring-up plan §4.4), so the whole Key app can run before E4. The
 // key is derived from the STM32 unique ID, which a flash dump also reveals:
-// this gives NO protection against offline PIN guessing.
+// this gives NO protection against offline PIN guessing. It has no try limit
+// either: always ten tries, and it takes any owner root.
 class InsecureDevBinder final : public hal::IHardwareBinder {
  public:
   bool bind(const std::uint8_t in[32], std::uint8_t out[32]) noexcept override;
+  bool tries_left(std::uint32_t& n) noexcept override {
+    n = hal::kSeTryWindow;
+    return true;
+  }
+  hal::SeStatus settle() noexcept override { return hal::SeStatus::kOk; }
+  hal::SeStatus check_setup() noexcept override { return hal::SeStatus::kOk; }
+  // No real chip has this number: one that is fitted later is a new chip.
+  bool serial_number(std::uint8_t sn[9]) noexcept override {
+    for (std::size_t i = 0; i < 9U; ++i) sn[i] = 0U;
+    return true;
+  }
+  hal::SeStatus refill(const std::uint8_t*) noexcept override { return hal::SeStatus::kOk; }
+  hal::SeStatus adopt(const std::uint8_t[32]) noexcept override { return hal::SeStatus::kOk; }
+  hal::SeStatus release(const std::uint8_t[32]) noexcept override { return hal::SeStatus::kOk; }
 };
 #endif
 

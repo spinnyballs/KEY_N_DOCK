@@ -3,9 +3,11 @@
 // SimFlash enforces STM32L4 programming rules and can inject a power cut after
 // N flash operations (erase or program), leaving the operation in flight torn.
 
+#include <array>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <optional>
 #include <vector>
 
 #include "knd/hw_config.hpp"
@@ -109,17 +111,134 @@ class SimBattery final : public knd::hal::IBattery {
   std::uint16_t mv = 1300;
 };
 
+// The ATECC608B with its PIN try limit, as IHardwareBinder describes it: a
+// use counter, a match value (a multiple of 32) that bind() stops at, and an
+// owner whose root is needed to move the match. As it comes: set up, owned by
+// nobody, 10 tries.
+//
+// Faults. Every bus command that matters is one "step": the change of the
+// count, the match or the owner, and one per read-only call. The step number
+// steps_until_fault goes wrong: with fault_after it happened and only the
+// answer is lost, otherwise it didn't happen. What follows depends on `fault`:
+//   kGlitch    the next steps work again
+//   kSilent    the chip says nothing more (no_answer stays set)
+//   kPowerCut  the Key lost power: nothing works until reboot(), and the
+//              flash in `power` dies with it. The other way round too: once
+//              that flash is dead, so is the chip.
 class SimBinder final : public knd::hal::IHardwareBinder {
  public:
+  using SeStatus = knd::hal::SeStatus;
+  using Root = std::array<std::uint8_t, 32>;
+  enum class Fault : std::uint8_t { kGlitch, kSilent, kPowerCut };
+  static constexpr std::uint32_t kWindow = knd::hal::kSeTryWindow;
+  static constexpr std::uint32_t kMatchMax = 2097120U;
+
   bool bind(const std::uint8_t in[32], std::uint8_t out[32]) noexcept override {
     ++calls;
-    if (fail) return false;
+    if (fail || !alive() || !set_up || count >= match) return false;
+    if (!step([&] { ++count; })) return false;
     knd::crypto::hmac_sha256(secret, sizeof(secret), in, 32, out);
+    ++answers;
     return true;
   }
+  bool tries_left(std::uint32_t& n) noexcept override {
+    if (!alive() || !step([] {})) return false;
+    n = tries();
+    return true;
+  }
+  SeStatus settle() noexcept override {
+    if (!alive() || !step([] {})) return SeStatus::kNoAnswer;
+    if (tries() <= kWindow) return SeStatus::kOk;
+    return step([&] { count = match - kWindow; }) ? SeStatus::kOk : SeStatus::kNoAnswer;
+  }
+  SeStatus check_setup() noexcept override {
+    if (!alive() || !step([] {})) return SeStatus::kNoAnswer;
+    return set_up ? SeStatus::kOk : SeStatus::kNotConfigured;
+  }
+  bool serial_number(std::uint8_t sn[9]) noexcept override {
+    if (!alive() || !step([] {})) return false;
+    std::memcpy(sn, serial.data(), serial.size());
+    return true;
+  }
+  SeStatus refill(const std::uint8_t* root) noexcept override {
+    if (!alive()) return SeStatus::kNoAnswer;
+    if (!set_up) return SeStatus::kNotConfigured;
+    const std::uint32_t m = (count + kWindow + 31U) & ~31U;
+    if (m > kMatchMax) return SeStatus::kWornOut;
+    if (!owned_by(root)) return step([] {}) ? SeStatus::kRefused : SeStatus::kNoAnswer;
+    // Match first, then the count: a cut in between leaves up to 41 tries.
+    if (!step([&] { match = m; })) return SeStatus::kNoAnswer;
+    if (!step([&] { count = m - kWindow; })) return SeStatus::kNoAnswer;
+    ++refills;
+    return SeStatus::kOk;
+  }
+  SeStatus adopt(const std::uint8_t root[32]) noexcept override { return change_owner(nullptr, root); }
+  SeStatus release(const std::uint8_t root[32]) noexcept override { return change_owner(root, nullptr); }
+
+  // ---- state and helpers for tests
+  std::uint32_t tries() const { return match > count ? match - count : 0U; }
+  bool owned_by(const std::uint8_t* root) const {
+    if (root == nullptr) return !owner.has_value();
+    return owner.has_value() && std::memcmp(owner->data(), root, 32) == 0;
+  }
+  void reboot() {
+    dead = false;
+    steps_until_fault = -1;
+  }
+
   std::uint8_t secret[32] = {0x5E, 0xC2, 0xE7};  // stands in for the ATECC608B slot key
-  bool fail = false;
-  int calls = 0;
+  std::array<std::uint8_t, 9> serial = {0x01, 0x23, 0x10, 0x20, 0x30, 0x40, 0x50, 0x60, 0xEE};
+  bool fail = false;       // bind() fails without using a try; the rest of the chip works
+  int calls = 0;           // bind() calls
+  std::uint32_t answers = 0;  // bind() answers: what an attacker is after
+  std::uint32_t refills = 0;  // refills that went all the way
+  std::uint32_t count = 22;
+  std::uint32_t match = 32;
+  std::optional<Root> owner;  // empty: the factory key
+  bool set_up = true;         // false: bring-up E4 not done
+  bool no_answer = false;     // no chip, or a dead one
+
+  long steps_until_fault = -1;  // < 0 = never
+  bool fault_after = false;
+  Fault fault = Fault::kGlitch;
+  SimFlash* power = nullptr;
+  bool dead = false;
+  long steps = 0;
+
+ private:
+  bool alive() const { return !no_answer && !dead && (power == nullptr || !power->dead); }
+  SeStatus change_owner(const std::uint8_t* from, const std::uint8_t* to) noexcept {
+    if (!alive()) return SeStatus::kNoAnswer;
+    if (!set_up) return SeStatus::kNotConfigured;
+    if (owned_by(from)) {
+      const bool ok = step([&] {
+        owner.reset();
+        if (to != nullptr) std::memcpy(owner.emplace().data(), to, 32);
+      });
+      if (!ok) return SeStatus::kNoAnswer;
+    }
+    return refill(to);  // refused unless the change went through, now or earlier
+  }
+  template <typename Apply>
+  bool step(Apply apply) noexcept {
+    ++steps;
+    if (steps_until_fault == 0) {
+      steps_until_fault = -1;
+      if (fault_after) apply();
+      if (fault == Fault::kSilent) no_answer = true;
+      if (fault == Fault::kPowerCut) {
+        dead = true;
+        if (power != nullptr) {
+          power->dead = true;
+          power->ops_until_cut = -1;
+        }
+      }
+      return false;
+    }
+    if (steps_until_fault > 0) --steps_until_fault;
+    apply();
+    return true;
+  }
 };
 
 }  // namespace sim

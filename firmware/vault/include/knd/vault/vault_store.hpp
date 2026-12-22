@@ -49,6 +49,10 @@ struct KeyBlock {
   std::uint8_t salt[16];
   WrappedKey pin_wrap;     // MVK wrapped by KEK_pin (PIN + ATECC608B binding)
   WrappedKey backup_wrap;  // MVK wrapped by KEK_backup (24-word Backup Key)
+  // The secure element's owner root, sealed with the MVK for one serial number
+  // (VaultSession), so a PIN unlock can give that element, and no other, its
+  // full set of tries again. All zero = none stored (exported images).
+  std::uint8_t cm_link[32];
 };
 
 struct HeaderRecord {
@@ -58,14 +62,14 @@ struct HeaderRecord {
   std::uint16_t record_bytes;
   std::uint32_t live_map;    // bit p-1: data page p is live in bank B
   KeyBlock keys;
-  std::uint8_t reserved[28];
-  std::uint32_t reserved2;
   std::uint32_t crc32;
 };
 #pragma pack(pop)
 
 static_assert(sizeof(WrappedKey) == 60U, "WrappedKey layout");
 static_assert(sizeof(HeaderRecord) == 192U, "HeaderRecord must be 192 B (10 per page)");
+static_assert(offsetof(HeaderRecord, keys) == 16U && offsetof(HeaderRecord, crc32) == 188U,
+              "cm_link took the reserved bytes; everything else stays where it was");
 
 class VaultStore {
  public:
@@ -76,10 +80,14 @@ class VaultStore {
   bool provisioned() const noexcept { return provisioned_; }
   const HeaderRecord& header() const noexcept { return header_; }
 
+  // Enough charge for a flash write? Every commit asks this itself.
+  [[nodiscard]] bool battery_ok() noexcept;
+
   // Erases both banks and writes the first header (generation 1).
   [[nodiscard]] Status format(const KeyBlock& keys) noexcept;
 
-  // Replaces the key block (PIN change) with one header commit.
+  // Replaces the key block (PIN change) with one header commit, and erases the
+  // older headers: they hold the MVK wrapped under the old PIN.
   [[nodiscard]] Status update_keys(const KeyBlock& keys) noexcept;
 
   // Decrypts one slot. kEmpty if unused, kAuthFailed on tamper/corruption.
@@ -111,17 +119,18 @@ class VaultStore {
   [[nodiscard]] Status stage_page(std::uint32_t p, const std::uint8_t data[2048]) noexcept;
   // One header commit makes every staged page live with `keys`; the header
   // generation is at least `min_generation` (slots of the restored image
-  // carry the image's generations). Then the old copies are erased.
+  // carry the image's generations). The pages of the replaced vault are
+  // the staging copies from then on: call discard_staging() to erase them.
   [[nodiscard]] Status commit_restore(const KeyBlock& keys, std::uint32_t min_generation) noexcept;
   // Erases all staging copies (cancelled or failed restore). Best effort.
   void discard_staging() noexcept;
 
  private:
   std::uint32_t data_page_index(std::uint32_t page_in_bank, bool bank_b) const noexcept;
-  bool battery_ok() noexcept;
   bool page_blank(std::uint32_t page) noexcept;
+  // `alone`: erases the older headers too (they hold wraps of older PINs).
   Status commit_header(std::uint32_t new_live_map, const KeyBlock& keys,
-                       std::uint32_t min_generation = 0U) noexcept;
+                       std::uint32_t min_generation = 0U, bool alone = false) noexcept;
 
   hal::IFlash& flash_;
   hal::IBattery& battery_;
