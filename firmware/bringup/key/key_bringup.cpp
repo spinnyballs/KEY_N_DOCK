@@ -317,6 +317,14 @@ void c_i2c(const Args&) {
 // off.
 bool g_alarm_wake = false;
 
+// INT is open-drain and the adapter has no pull-up, so PC13 gets the STM32's
+// own for as long as an alarm is set. Without it the pulse can't be seen on
+// the pin while the Key is awake.
+void set_alarm_wake(bool on) {
+  g_alarm_wake = on;
+  g_gpio.configure(board::kRtcIntN, on ? hal::PinMode::kInputPullUp : hal::PinMode::kAnalog);
+}
+
 // Clock alarm wake (bring-up 3.6). The chip's INT pin has to be wired to PC13
 // by hand first (the adapter has a hole for it): the carrier does not connect
 // it.
@@ -327,13 +335,13 @@ void rtc_alarm(const Args& a) {
       out(g_rtc.kind() == RtcKind::kNone ? kNoRtc : "ERR");
       return;
     }
-    // A look at the pin itself: pull-up on, read, back to Analog. HIGH is
+    // A look at the pin itself: pull-up on, read, back to what it was. HIGH is
     // also what an unwired pin reads, and what it reads after the alarm: both
     // chips only pulse INT for 7.8 ms, too short to see here.
     g_gpio.configure(board::kRtcIntN, hal::PinMode::kInputPullUp);
     g_clock.delay_ms(2U);
     const bool low = !g_gpio.read(board::kRtcIntN);
-    g_gpio.configure(board::kRtcIntN, hal::PinMode::kAnalog);
+    set_alarm_wake(g_alarm_wake);
     OUTF("alarm fired %d  PC13 (INT) reads %s  wake on PC13 at the next stop2: %s", fired ? 1 : 0, low ? "LOW" : "HIGH",
          g_alarm_wake ? "yes" : "no");
     return;
@@ -344,7 +352,7 @@ void rtc_alarm(const Args& a) {
     return;
   }
   if (sec == 0U) {
-    g_alarm_wake = false;
+    set_alarm_wake(false);
     out(g_rtc.wake_cancel() ? "OK alarm cancelled" : g_rtc.kind() == RtcKind::kNone ? kNoRtc : "ERR");
     return;
   }
@@ -352,7 +360,7 @@ void rtc_alarm(const Args& a) {
     out(g_rtc.kind() == RtcKind::kNone ? kNoRtc : "ERR");
     return;
   }
-  g_alarm_wake = true;
+  set_alarm_wake(true);
   OUTF("OK INT goes LOW for 7.8 ms %s %lu s. Type stop2 now: this time it also wakes on PC13.",
        g_rtc.kind() == RtcKind::kRx8900 ? "every" : "in", static_cast<unsigned long>(sec));
 }
@@ -681,7 +689,7 @@ void c_stop2(const Args& a) {
   if (g_alarm_wake) {
     // One sleep per `rtc alarm`. Whatever woke it, switch the timer off: the
     // RX8900's would come round again.
-    g_alarm_wake = false;
+    set_alarm_wake(false);
     (void)g_rtc.wake_cancel();
   }
 }
