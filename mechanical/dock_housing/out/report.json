@@ -1,0 +1,555 @@
+{
+ "params": {
+  "width": 68.0,
+  "depth": 62.5,
+  "corner_r": 9.0,
+  "wall": 2.2,
+  "front_h": 7.5,
+  "slope_deg": 40.0,
+  "seat_z": 28.7,
+  "seat_y1": 44.5,
+  "back_top": 48.0,
+  "back_corner_r": 14.0,
+  "pcb_w": 62.0,
+  "pcb_l": 40.0,
+  "pcb_t": 1.6,
+  "pcb_y0": 19.5,
+  "pcb_z0": 9.0,
+  "pcb_holes": [
+   [
+    -27.5,
+    35.0
+   ],
+   [
+    27.5,
+    35.0
+   ],
+   [
+    -27.5,
+    56.0
+   ],
+   [
+    27.5,
+    56.0
+   ]
+  ],
+  "ir_pitch": 15.0,
+  "ir_part_h": 2.8,
+  "ir_gap": 3.0,
+  "usb_x": 0.0,
+  "usb_body": [
+   8.94,
+   7.35,
+   3.26
+  ],
+  "usb_hole": [
+   10.0,
+   4.2
+  ],
+  "usb_recess": [
+   13.0,
+   7.6
+  ],
+  "usb_recess_d": 1.0,
+  "sd_y": 45.6,
+  "sd_body": [
+   13.8,
+   13.0,
+   1.5
+  ],
+  "sd_slot": [
+   12.4,
+   2.2
+  ],
+  "sd_card": [
+   11.0,
+   15.0,
+   0.75
+  ],
+  "sd_mouth": -0.49,
+  "sd_card_out": 1.3,
+  "sd_finger_d": 7.5,
+  "sd_dip": 1.8,
+  "cell_x": 0.0,
+  "cell_y": 41.0,
+  "cell_body": [
+   33.0,
+   16.2,
+   5.5
+  ],
+  "cell_d": 20.0,
+  "cell_t": 3.2,
+  "dip_r": 14.0,
+  "dip_z": 26.7,
+  "key_clear": 0.5,
+  "key_front_y": 31.5,
+  "tub_wall": 2.0,
+  "floor_t": 2.0,
+  "ir_hole_d": 4.6,
+  "ir_win_d": 9.0,
+  "ir_win_t": 1.0,
+  "ir_tube_d": 8.4,
+  "ir_tube_air": 0.4,
+  "mag_d": 5.0,
+  "mag_t": 2.0,
+  "mag_clear": 0.15,
+  "mag_skin": 0.6,
+  "mag_dy": 3.25,
+  "panel_t": 2.0,
+  "glass": [
+   26.7,
+   19.26,
+   1.5
+  ],
+  "glass_d": 1.0,
+  "module": [
+   27.3,
+   27.8,
+   1.0
+  ],
+  "module_s0": 2.5,
+  "glass_off": 3.3,
+  "active": [
+   21.74,
+   10.86
+  ],
+  "active_off": 2.1,
+  "header_h": 2.5,
+  "ui_t": 1.6,
+  "ui_w": 62.0,
+  "ui_s": [
+   2.4,
+   31.0
+  ],
+  "ui_holes": [
+   [
+    -28.4,
+    4.9
+   ],
+   [
+    28.4,
+    4.9
+   ],
+   [
+    -21.6,
+    28.2
+   ],
+   [
+    21.6,
+    28.2
+   ]
+  ],
+  "pad_x": 22.6,
+  "sw_body": 5.1,
+  "sw_pads": 7.0,
+  "sw_h": 1.5,
+  "sw_dx": 5.4,
+  "sw_dy": 6.4,
+  "pad_arm": 7.5,
+  "pad_half": [
+   6.6,
+   7.4
+  ],
+  "pad_up": 1.2,
+  "pad_air": 0.4,
+  "pad_flange": [
+   1.7,
+   2.7
+  ],
+  "pad_lip": 1.0,
+  "pad_room": 0.4,
+  "ok_d": 5.0,
+  "ok_hole": 5.8,
+  "ok_up": 0.7,
+  "ffc_x": -20.0,
+  "ffc_len": 100.0,
+  "ffc_in": 3.5,
+  "ffc_w": 6.5,
+  "ffc_body": [
+   11.5,
+   5.5,
+   2.0
+  ],
+  "ffc_y0": 20.5,
+  "ffc_s0": 6.0,
+  "led_x": -22.6,
+  "base_t": 3.0,
+  "base_clear": 0.25,
+  "post_d": 6.0,
+  "screw_d": 2.4,
+  "head_d": 4.6,
+  "head_t": 1.6,
+  "pilot_d": 1.7,
+  "hatch": [
+   38.0,
+   23.0
+  ],
+  "hatch_t": 1.8,
+  "foot_d": 8.0,
+  "foot_t": 0.6,
+  "ballast": [
+   9.0,
+   14.0,
+   4.0
+  ],
+  "pcb_z1": 10.6,
+  "floor_z": 16.4,
+  "key_y0": 37.2,
+  "ir_y": 39.0,
+  "module_d1": 3.5,
+  "ui_d0": 6.0,
+  "slope_len": 32.98134512944075,
+  "active_s": 15.199999999999998,
+  "glass_s": 13.099999999999998
+ },
+ "bbox": {
+  "shell": [
+   -34.0,
+   34.0,
+   -0.0,
+   62.5,
+   -0.0,
+   48.0
+  ],
+  "base": [
+   -32.4,
+   32.4,
+   1.2,
+   60.9,
+   0.0,
+   9.0
+  ],
+  "hatch": [
+   -19.0,
+   19.0,
+   24.3,
+   53.9,
+   0.0,
+   4.0
+  ],
+  "dpad": [
+   15.0,
+   30.2,
+   5.53,
+   20.43,
+   8.87,
+   22.62
+  ],
+  "dpad_ok": [
+   19.1,
+   26.1,
+   9.52,
+   17.15,
+   11.65,
+   19.17
+  ]
+ },
+ "solids": {
+  "shell": 1,
+  "base": 1,
+  "hatch": 1,
+  "dpad": 1,
+  "dpad_ok": 1
+ },
+ "volume_cm3": {
+  "shell": 28.03,
+  "base": 9.27,
+  "hatch": 1.63,
+  "dpad": 0.54,
+  "dpad_ok": 0.12
+ },
+ "checks": {
+  "part_part": {},
+  "part_ref": {},
+  "part_key": {},
+  "ref_ref": {},
+  "key_lift_mm3": {
+   "0.0 mm": 0.0,
+   "3.0 mm": 0.0,
+   "8.0 mm": 0.0,
+   "15.0 mm": 0.0,
+   "30.0 mm": 0.0
+  },
+  "light_path_blocked_mm3": [
+   0.0,
+   0.0
+  ],
+  "plastic_between_ir_parts_mm": {
+   "0.2 above the board": 0.0,
+   "0.6 above the board": 2.4,
+   "1.0 above the board": 2.4,
+   "1.8 above the board": 3.8,
+   "2.7 above the board": 3.8,
+   "3.5 above the board": 7.43,
+   "5.0 above the board": 6.0
+  },
+  "ir_x_key_vs_dock": [
+   15.0,
+   15.0
+  ],
+  "finger_on_button_mm3": {
+   "button at Key Y 14": 0.0,
+   "button at Key Y 22": 0.0,
+   "button at Key Y 30": 0.0
+  },
+  "screwdriver_blocked_mm3": [
+   0.0,
+   0.0,
+   0.0,
+   0.0
+  ],
+  "cable_mm": {
+   "loop_drawn": 82.9,
+   "free_length": 93.0,
+   "slack": 10.1
+  },
+  "dpad_pressed_mm3": {
+   "up": 0.0,
+   "down": 0.0,
+   "left": 0.0,
+   "right": 0.0
+  },
+  "dpad_held_mm3": {
+   "up": [
+    29.18,
+    12.06
+   ],
+   "down": [
+    29.18,
+    12.06
+   ],
+   "left": [
+    29.18,
+    12.06
+   ],
+   "right": [
+    29.18,
+    12.06
+   ]
+  },
+  "lip_top_in_key_Y": 10.5,
+  "key_screen_starts_at_key_Y": 12.78,
+  "hall_field_mT": {
+   "seated": 36.0,
+   "1 mm up": 22.8,
+   "5 mm up": 5.1,
+   "10 mm up": 1.3,
+   "20 mm up": 0.2
+  }
+ },
+ "stability": {
+  "empty": {
+   "mass_g": 70,
+   "cg_y": 36.0,
+   "cg_z": 13.5,
+   "tips_back_deg": 61.6,
+   "tips_forward_deg": 66.5
+  },
+  "with Key": {
+   "mass_g": 135,
+   "cg_y": 39.0,
+   "cg_z": 30.8,
+   "tips_back_deg": 35.6,
+   "tips_forward_deg": 47.8
+  }
+ },
+ "placement": {
+  "main": {
+   "size": [
+    62.0,
+    40.0,
+    1.6
+   ],
+   "holes_d2_4": [
+    [
+     3.5,
+     15.5
+    ],
+    [
+     58.5,
+     15.5
+    ],
+    [
+     3.5,
+     36.5
+    ],
+    [
+     58.5,
+     36.5
+    ]
+   ],
+   "Q101_receiver": [
+    23.5,
+    19.5
+   ],
+   "D101_ir_led": [
+    38.5,
+    19.5
+   ],
+   "J101_usb_c": {
+    "at": [
+     31.0,
+     40.0
+    ],
+    "mouth": "0.5 past the back edge"
+   },
+   "J102_microsd": {
+    "at": [
+     62.0,
+     26.1
+    ],
+    "mouth": "0.49 inside the right edge"
+   },
+   "BT101_coin_cell_bottom": [
+    31.0,
+    21.5
+   ],
+   "J103_cable": {
+    "at": [
+     11.0,
+     3.75
+    ],
+    "opens_toward": "back edge (+y)"
+   },
+   "keepout": [
+    {
+     "what": "IR tube foot, no part above 0.3 mm except the IR part itself",
+     "at": [
+      23.5,
+      19.5
+     ],
+     "d": 8.4
+    },
+    {
+     "what": "IR tube foot, no part above 0.3 mm except the IR part itself",
+     "at": [
+      38.5,
+      19.5
+     ],
+     "d": 8.4
+    },
+    {
+     "what": "under the pocket: parts up to 3.4 mm",
+     "x": [
+      12.0,
+      50.0
+     ],
+     "y": [
+      9.5,
+      37.5
+     ]
+    },
+    {
+     "what": "under the magnets: parts up to 2.8 mm",
+     "at": [
+      31.0,
+      19.5
+     ],
+     "d": 14.0
+    },
+    {
+     "what": "under the cable: parts up to 1.5 mm",
+     "x": [
+      7.5,
+      14.5
+     ],
+     "y": [
+      6.5,
+      40.0
+     ]
+    }
+   ]
+  },
+  "front": {
+   "size": [
+    62.0,
+    28.6,
+    1.6
+   ],
+   "holes_d2_4": [
+    [
+     2.6,
+     2.5
+    ],
+    [
+     59.4,
+     2.5
+    ],
+    [
+     9.4,
+     25.8
+    ],
+    [
+     52.6,
+     25.8
+    ]
+   ],
+   "J202_oled_pins": [
+    [
+     27.19,
+     26.55
+    ],
+    [
+     29.73,
+     26.55
+    ],
+    [
+     32.27,
+     26.55
+    ],
+    [
+     34.81,
+     26.55
+    ]
+   ],
+   "dpad_buttons": {
+    "SW201_press": {
+     "at": [
+      53.6,
+      12.8
+     ],
+     "pads_along": "y"
+    },
+    "SW202_up": {
+     "at": [
+      53.6,
+      19.2
+     ],
+     "pads_along": "x"
+    },
+    "SW203_down": {
+     "at": [
+      53.6,
+      6.4
+     ],
+     "pads_along": "x"
+    },
+    "SW204_left": {
+     "at": [
+      48.2,
+      12.8
+     ],
+     "pads_along": "y"
+    },
+    "SW205_right": {
+     "at": [
+      59.0,
+      12.8
+     ],
+     "pads_along": "y"
+    }
+   },
+   "LED_D": [
+    8.4,
+    12.8
+   ],
+   "J201_cable_back_side": {
+    "at": [
+     11.0,
+     6.35
+    ],
+    "opens_toward": "top edge (+y)"
+   }
+  }
+ }
+}

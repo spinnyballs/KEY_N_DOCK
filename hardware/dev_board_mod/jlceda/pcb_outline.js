@@ -1,6 +1,6 @@
 // Plain rectangular outline, optional round-ended edge notches, plus M3 screw holes (3.2 mm NPTH). mm, origin bottom-left, y up. Re-runnable.
 // v2: the v1 snap seam and its mouse bites are gone (the IR parts moved to cabled boards); git history has the seam version.
-// Args: {board, size:[w,h], holes:[[x,y],...], notches:[{edge:"left"|"right"|"top"|"bottom", at, w, depth}]}   at = x or y of the notch centre
+// Args: {board, size:[w,h], holeD (screw hole, default 3.2), holes:[[x,y],...], notches:[{edge:"left"|"right"|"top"|"bottom", at, w, depth}]}   at = x or y of the notch centre
 const a = __CLI__.args; const M = v => v / 0.0254; const [W, H] = a.size;
 const b = (await eda.dmt_Board.getAllBoardsInfo()).find(x => x.name === a.board);
 const tab = await eda.dmt_EditorControl.openDocument(b.pcb.uuid);
@@ -24,7 +24,7 @@ log.push('outline ' + !!(await eda.pcb_PrimitivePolyline.create('', 11, eda.pcb_
 let gone = 0;   // free pads made by this script: H = screw hole, MB = v1 mouse bite
 for (const p of (await eda.pcb_PrimitivePad.getAll()) || []) if (/^(MB|H)\d+$/.test(p.getState_PadNumber())) { await eda.pcb_PrimitivePad.delete(p.getState_PrimitiveId()); gone++; }
 let i = 0;
-for (const [x, y] of a.holes || []) await eda.pcb_PrimitivePad.create(12, 'H' + (++i), M(x), M(y), 0, ['ELLIPSE', M(3.2), M(3.2)], '', ['ROUND', M(3.2)], 0, 0, 0, false, 0);
+for (const [x, y] of a.holes || []) await eda.pcb_PrimitivePad.create(12, 'H' + (++i), M(x), M(y), 0, ['ELLIPSE', M(a.holeD || 3.2), M(a.holeD || 3.2)], '', ['ROUND', M(a.holeD || 3.2)], 0, 0, 0, false, 0);
 log.push(`removed ${gone} free pads, made ${i} holes`);
 await eda.pcb_Document.save?.();
 return log;

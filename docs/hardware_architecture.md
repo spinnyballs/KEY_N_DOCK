@@ -142,6 +142,9 @@ Moving `U2` (`MDBT50Q-1MV2`) to `B.Cu` and removing the OLED ZIF gives **100% si
 
 ## 4. Standalone Optical Dock Hardware Architecture (Single-Sided Economic PCBA)
 
+> [!NOTE]
+> **Final Dock, decided by Roshan on 2026-12-22:** the chip is the **`RP2354A`** (RP2350 with 2 MB flash inside, no `W25Q64JV`) and the controls are a **flat D-pad over five buttons** on `GPIO18` to `GPIO22` (no `Restore` / `USB MSC` buttons). The current draft of both final Dock boards is [dock_final_draft.md](dock_final_draft.md); where this section and 5.3 differ from it, the draft is newer. The text below describes the `RP2040` version.
+
 The Dock PCB (**`62.0 × 40.0 × 1.6 mm`**, 4-layer FR4, 100% Economic single-sided SMT on Top `F.Cu`) sits horizontally beneath the sculpted MJF PA12 cradle floor, expanded from `56 × 38 mm` to provide clean mechanical clearance around the `CR2032` holder, `Molex` push-push microSD, and `Ø7 mm` optical baffles:
 
 - **MCU (Locked Bare RP2040):** Bare **`RP2040`** (`C2040`, `LQFN-56`, `7.0 × 7.0 mm`, 87k in stock) + **`W25Q64JVZEIQ`** (`C571262`, 8 MB 3.3 V QSPI flash, 3.1k in stock) + **`12 MHz` Basic Crystal** (`X322512MSB4SI`, `C9002`, `$0` Basic) + **`2× 27 Ω` USB Series Resistors** (`C25190`, `$0` Preferred). *(Standard Raspberry Pi Pico / XIAO RP2040 is used only for Phase 1 breadboard bring-up, never on the final Dock PCB.)*
