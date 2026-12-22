@@ -255,6 +255,30 @@ void power_cuts() {
   CHECK_EQ(s.open_full, 0);
 }
 
+// The flash has its own count of wrong PINs, and it must not depend on the
+// chip's: once the chip has counted a try, the strike is on the flash.
+void strike_comes_first() {
+  const State vault = vault_state();
+  int counted = 0;
+  for (const Cut mode : {Cut::kBefore, Cut::kAfter, Cut::kTorn}) {
+    for (long n = 0;; ++n) {
+      Key k(vault);
+      boot(k);
+      const std::uint32_t before = k.count();
+      k.wire.cut_mode = mode;
+      k.wire.cut_at = k.wire.commands + n;
+      (void)k.unlock(kWrongPin);
+      if (!k.wire.dead) break;
+      if (k.count() == before) continue;
+      ++counted;
+      Key b(k.save());
+      boot(b);
+      CHECK_EQ(b.strikes.outstanding(), 1U);
+    }
+  }
+  CHECK(counted > 3);
+}
+
 // ------------------------------------------------------------------ one power loss after another
 // A Key whose battery contact is worn: every second thing he does dies at a
 // random step, and nothing is ever repaired in between. Two vaults, two PINs,
@@ -357,6 +381,7 @@ void one_loss_after_another() {
 
 int main() {
   power_cuts();
+  strike_comes_first();
   one_loss_after_another();
   return check::finish("vault_test_pin_limit_cuts");
 }

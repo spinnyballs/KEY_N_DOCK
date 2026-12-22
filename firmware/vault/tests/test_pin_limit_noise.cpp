@@ -161,6 +161,41 @@ void noise_on_the_bus() {
                        });
 }
 
+// The wire comes off for a moment, at any time during an unlock. Up to 0.2 s
+// the firmware itself takes away what a half refill left behind. If it is
+// longer, up to 41 tries stay until the next unlock or start.
+void loose_wire() {
+  const State vault = vault_state();
+  int runs = 0, no_refill = 0, over_ten = 0;
+  for (const std::uint32_t ms : {30U, 120U, 200U, 1000U}) {
+    for (std::uint32_t at = 0; at < 900U; at += 7U) {
+      Key k(vault);
+      boot(k);
+      // Close to the end of a match step, for the longest refill.
+      k.chip.nvm.counter[0] = k.match() - 9U;
+      k.bus.hmac_starts = 0;
+      k.bus.loose_from_us = k.wire.now_us + at * 1000U;
+      k.bus.loose_to_us = k.bus.loose_from_us + ms * 1000U;
+      const Status st = k.unlock(kPin);
+      ++runs;
+      CHECK(k.bus.hmac_starts <= 1);
+      CHECK(st == Status::kOk || st == Status::kBinderError);
+      CHECK_EQ(k.strikes.outstanding(), 0U);
+      const std::uint32_t guesses = guesses_left(k.chip);
+      CHECK(guesses <= 41U);
+      if (ms <= 200U) CHECK(guesses <= 10U);
+      no_refill += st == Status::kOk && !k.session.limit_refilled() ? 1 : 0;
+      over_ten += guesses > 10U ? 1 : 0;
+      k.wire.delay_us(3000000U);
+      CHECK(k.unlock(kPin) == Status::kOk);
+      CHECK(chip_is_good(k.chip, kWords));
+    }
+  }
+  std::printf("  wire off for 30 to 1000 ms: %d times, %d unlocks without a refill, %d with more than ten guesses\n",
+              runs, no_refill, over_ten);
+  CHECK(no_refill > 20);
+}
+
 // The STM32 resets (its watchdog, a debugger, a dip that only it feels) while
 // the chip keeps its power: half a packet in its buffer, awake, busy, or with
 // an HMAC under way. The next start must cope with whatever it finds.
@@ -314,6 +349,7 @@ void woken_by_the_oled() {
 int main() {
   noise_on_the_bus();
   noisy_unlocks();
+  loose_wire();
   resets_with_a_live_chip();
   broken_flash();
   woken_by_the_oled();

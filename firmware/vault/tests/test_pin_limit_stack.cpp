@@ -789,6 +789,7 @@ class Middle final : public knd::drv::II2c {
   Middle(sim::SimAtecc608& chip, sim::SimAteccBus& wire) : chip_(chip), wire_(wire) {}
   int forged = 0;
   bool only_listen = false;
+  bool try_zeros = false;  // his guess for the 24 bytes: zeros, or an HMAC from the chip
   bool write(std::uint8_t addr, const std::uint8_t* d, std::size_t n) noexcept override {
     if (!only_listen && addr == 0x60U && n == 72U && d[2] == 0x12U && d[4] == 0x18U) swap_match_write(d);
     nonce_ = addr == 0x60U && n > 3U && d[0] == 0x03U && d[2] == 0x16U;
@@ -826,9 +827,12 @@ class Middle final : public knd::drv::II2c {
     if (rand_out_.size() < 33U) return;
     // What the chip itself can tell about the 24 bytes.
     const Bytes m = cat({ascii("KND-ATECC-FILL-v1"), rand_out()});
-    (void)ask({0x47U, 0x04U, 0x04U, 0x00U});
-    const Bytes fill = ask(cat({{0x47U, 0xC2U, static_cast<std::uint8_t>(m.size()), 0x00U}, m}));
-    if (fill.size() != 35U || fill[0] != 35U) return;
+    Bytes fill = zeros(35U);
+    if (!try_zeros) {
+      (void)ask({0x47U, 0x04U, 0x04U, 0x00U});
+      fill = ask(cat({{0x47U, 0xC2U, static_cast<std::uint8_t>(m.size()), 0x00U}, m}));
+      if (fill.size() != 35U || fill[0] != 35U) return;
+    }
     const std::uint32_t match = (chip_.nvm.counter[0] + 41U) / 32U * 32U;
     const Bytes plain = cat({le32(match), le32(match), Bytes(fill.begin() + 1, fill.begin() + 25)});
     Key32 session;
@@ -853,9 +857,12 @@ void somebody_in_the_middle() {
   Middle middle(chip, wire);
   knd::drv::Atecc608 se(middle);
   knd::vault::AteccLimit limit(se);
-  (void)limit.refill(owner_root(kWords).data());
-  CHECK_EQ(middle.forged, 0);
-  CHECK(le32_at(chip.nvm.data[3]) < 1000U);
+  for (const bool z : {false, true}) {
+    middle.try_zeros = z;
+    (void)limit.refill(owner_root(kWords).data());
+    CHECK_EQ(middle.forged, 0);
+    CHECK(le32_at(chip.nvm.data[3]) < 1000U);
+  }
   // What he can't know: a plain hash with the key in the middle. The chip has
   // no command that computes this from slot 4.
   middle.only_listen = true;

@@ -189,6 +189,7 @@ class KeyBus final : public knd::drv::II2c {
   Noise noise = Noise::kNone;
   long noise_at = -1;          // the write or the answered read with this number
   std::uint32_t permille = 0;  // or: this share of all transfers, in a repeatable order
+  std::uint64_t loose_from_us = 0, loose_to_us = 0;  // a loose wire: no transfer gets through in this time
   long writes = 0, reads = 0;
   std::uint32_t disturbed = 0;
   int hmac_starts = 0;  // SHA HMAC start commands for slot 2 that the firmware sent
@@ -209,7 +210,7 @@ class KeyBus final : public knd::drv::II2c {
     follow_flash();
     const bool command = addr == 0x60U && n >= 8U && d[0] == 0x03U;
     if (command && d[2] == 0x47U && d[3] == 0x04U && d[4] == 0x02U && d[5] == 0x00U) ++hmac_starts;
-    if (halted) return false;
+    if (halted || loose()) return false;
     const long i = writes++;
     const Noise hit = pick(i, Noise::kLoseWrite, Noise::kFlipWrite);
     if (hit == Noise::kLoseWrite) return false;
@@ -234,7 +235,7 @@ class KeyBus final : public knd::drv::II2c {
   }
   [[nodiscard]] bool read(std::uint8_t addr, std::uint8_t* out, std::size_t n) noexcept override {
     follow_flash();
-    if (halted) return false;
+    if (halted || loose()) return false;
     const bool was = chip_.awake();
     const bool ok = wire_.read(addr, out, n);
     clock(was);
@@ -272,6 +273,7 @@ class KeyBus final : public knd::drv::II2c {
   }
 
  private:
+  bool loose() const { return wire_.now_us >= loose_from_us && wire_.now_us < loose_to_us; }
   Noise pick(long i, Noise lose, Noise flip_it) {
     Noise hit = Noise::kNone;
     if (i == noise_at && (noise == lose || noise == flip_it)) hit = noise;
