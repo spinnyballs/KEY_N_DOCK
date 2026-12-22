@@ -129,6 +129,10 @@ knd_ble_adv_t knd_ble_policy_adv(const knd_ble_policy* p) {
 
 bool knd_ble_policy_must_drop(const knd_ble_policy* p) { return p->linked && !p->link_ok; }
 
+bool knd_ble_policy_may_read(const knd_ble_policy* p) {
+  return p->linked && p->link_ok && (p->mode == KND_BLE_PAIRING || p->link_l4);
+}
+
 bool knd_ble_policy_secure(const knd_ble_policy* p) {
   return p->mode == KND_BLE_NORMAL && p->linked && p->link_ok && p->link_slot == p->slot && p->link_l4;
 }

@@ -8,7 +8,8 @@ the Vault, docs/protocols.md §2) and types keystrokes over BLE HID or USB HID.
 | Portable core: UART ring (512 B), frame parser (CRC-16, resync), command dispatcher, keystroke queue | `include/knd_comms/comms_core.h`, `src/comms_core.c` | PC (host tests) and Zephyr |
 | Bluetooth rules: who may connect, who may pair, when a link is cut | `include/knd_comms/ble_policy.h`, `src/ble_policy.c` | PC (host tests) and Zephyr |
 | Host tests: Vault `CommsLink` encoder into the parser, bad frames, ring overflow, queue expiry, refused modes, Bluetooth rules, fuzz | `tests/` | PC |
-| Zephyr app: UART ISR, BLE HID (4 host slots = 4 identities, LESC only), USB HID, LED, flash and debug-port locks (`lockdown.c`), devicetree overlay | `zephyr/` | nRF Connect SDK v3.4.3 (builds; Bluetooth part tried in simulation, not run on hardware yet) |
+| Zephyr app: UART ISR, BLE HID (4 host slots, each with a Bluetooth identity of its own, LESC only), USB HID, LED, flash and debug-port locks (`lockdown.c`), devicetree overlay | `zephyr/` | nRF Connect SDK v3.4.3 (builds; not run on hardware yet) |
+| Simulation: the real Bluetooth code against simulated phones and a stranger | `sim/` ([README](sim/README.md)) | Linux with the same SDK and BabbleSim |
 
 ## Rules the core enforces
 
@@ -33,21 +34,29 @@ the Vault, docs/protocols.md §2) and types keystrokes over BLE HID or USB HID.
 | | Normal use (`MODE_BLE`) | PAIR HOST (`PAIR`) |
 |---|---|---|
 | On the air | An advert with no name, no service and no "discoverable" flag, from an address that changes | Name, keyboard icon, HID service, discoverable |
-| Who can connect | Only the host bonded to that slot; the radio ignores everyone else | Anyone |
+| Who can connect | Only the host bonded to that slot; the radio ignores everyone else (one exception below) | Anyone |
+| What can be read | Nothing before the link is LESC L4, not even the name | Name, maker and device type; the keyboard part only at L4 |
 | Pairing | Refused | One attempt, with the 6-digit code on the Key's OLED |
-| Ends | A link that is not LESC L4 in 5 s is cut. A dropped host can come back | After success, after one failure, or after 180 s |
+| Ends | A link that is not LESC L4 in 3 s is cut. A dropped host can come back | After success, after one failure, or after 180 s |
 
 - The Key knows a phone that changes its own address by the key the phone gave
   it when pairing (resolving list), so those still reconnect.
 - One host sits in one slot. Pairing it again in another slot moves it there.
-- Before pairing a host that was paired before, remove `KEY_N_DOCK` from its
-  Bluetooth list: it would come with its old key, which the Key has forgotten.
-  Do the same on the old host when a slot gets a new one, or it keeps knocking
-  and slows the new one down.
-- Not covered: someone who copies the address of a bonded host that doesn't
-  change its address can connect for up to 5 s. They get no keys and can't
-  pair, but they can keep the real host out while they try. A host that was
-  once paired can still recognise that slot's changing address later.
+- `PAIR` and `WIPE_BONDS` give the slot a new Bluetooth identity, so a host that
+  was paired before no longer recognises the Key and can't follow it. Its old
+  `KEY_N_DOCK` entry is dead; remove it from that host's Bluetooth list, or it
+  has two with the same name after pairing again.
+- Not covered: someone who recorded any address a bonded host has used since it
+  was paired can send from that address and connect, for up to 3 s at a time and
+  as often as they like. Changing addresses don't help here, because the radio
+  only checks that an address was made with the host's key, not when. They get
+  no keys, can't pair, and can read no value: they only see the list of
+  services, which is that of a plain Bluetooth keyboard (someone who has studied
+  a Key could still recognise it). But they can keep the real host out while
+  they are near. If a slot won't connect, use USB or go elsewhere.
+- Not covered: a deleted bond is never used again, but its bytes stay in the
+  chip's flash until the storage reuses that page. Reading them needs the debug
+  port, which the release image closes, or an attack on the chip itself.
 
 ## Locks
 
@@ -57,7 +66,9 @@ the Vault, docs/protocols.md §2) and types keystrokes over BLE HID or USB HID.
   of `zephyr/src/lockdown.c`.
 - **Stack canaries**, and RAM that can't run code.
 - **Debug port:** closed by the release image only. `knd_flash.ps1 comms
-  recover` opens it again and erases the chip.
+  recover` opens it again and erases the chip. Newer chips also close it by
+  themselves at every power-up unless told not to; `knd_flash.ps1` does that
+  when it flashes a development image (docs/firmware_toolchain.md §3).
 
 ## Build and test (host)
 
@@ -68,8 +79,8 @@ ninja -C build && ctest --test-dir build
 
 ## Zephyr build
 
-In an NCS shell (`nrfutil sdk-manager toolchain launch --ncs-version v3.4.3 --shell`,
-see docs/firmware_toolchain.md):
+In an NCS shell (`nrfutil sdk-manager toolchain launch --ncs-version v3.4.3 --shell`;
+for Linux see docs/firmware_toolchain.md):
 
 ```bash
 west build --no-sysbuild -b knd_comms_reva firmware/comms/zephyr -d firmware/build-comms
@@ -77,7 +88,7 @@ west build --no-sysbuild -b knd_comms_reva firmware/comms/zephyr -d firmware/bui
 
 | Image | Add after `--` | For |
 |---|---|---|
-| app | nothing | development; never touches the debug port |
+| app | nothing | development; leaves the debug port open |
 | bring-up | `-DEXTRA_CONF_FILE=bringup.conf` | RTT counters; add `-DCONFIG_KND_FLASH_TEST=y` for the flash lock test |
 | release | `-DEXTRA_CONF_FILE=release.conf` | Keys that hold real passwords; the first boot closes the debug port |
 
@@ -96,5 +107,6 @@ west build --no-sysbuild -b knd_comms_reva firmware/comms/zephyr -d firmware/bui
 
 Check at bring-up (docs/bringup_plan.md C7 to C16): the HID report
 characteristic index used for notify (`hids.attrs[5]`), that hosts accept
-SC-only passkey pairing, that they reconnect to a hidden advert, and how long
-that takes (the 8 s hold must cover it).
+SC-only passkey pairing, that they reconnect to a hidden advert, how long that
+takes (the 8 s hold must cover it), that the link is encrypted well inside the
+3 s limit, and that they keep showing the name `KEY_N_DOCK`.

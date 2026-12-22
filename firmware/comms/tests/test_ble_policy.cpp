@@ -114,6 +114,23 @@ void failed_encryption_drops() {
   CHECK(knd_ble_policy_adv(&p) == KND_BLE_ADV_HIDDEN);
 }
 
+// The name and the like: open to all in PAIR HOST, else only at L4.
+void names_are_not_for_strangers() {
+  knd_ble_policy p{};
+  CHECK(!knd_ble_policy_may_read(&p));
+  CHECK(knd_ble_policy_start(&p, 1, true));
+  CHECK(knd_ble_policy_connected(&p, 1, true, 0));  // or someone with that host's old address
+  CHECK(!knd_ble_policy_may_read(&p));
+  CHECK(knd_ble_policy_security(&p, true));
+  CHECK(knd_ble_policy_may_read(&p));
+  CHECK(knd_ble_policy_start(&p, 0, true));  // other slot: this link is on its way out
+  CHECK(!knd_ble_policy_may_read(&p));
+  p = mid_pairing();
+  CHECK(knd_ble_policy_may_read(&p));
+  CHECK(!knd_ble_policy_security(&p, false));
+  CHECK(!knd_ble_policy_may_read(&p));
+}
+
 void slow_encryption_drops() {
   const std::uint32_t t0 = 0xFFFFF000U;  // also across the 32-bit wrap
   knd_ble_policy p{};
@@ -344,6 +361,7 @@ void fuzz() {
     }
     if (knd_ble_policy_adv(&p) == KND_BLE_ADV_OPEN) CHECK(p.mode == KND_BLE_PAIRING && !p.linked);
     if (knd_ble_policy_adv(&p) == KND_BLE_ADV_HIDDEN) CHECK(bond[p.slot] && !p.linked);
+    if (knd_ble_policy_may_read(&p) && p.mode != KND_BLE_PAIRING) CHECK(p.link_l4 && !knd_ble_policy_must_drop(&p));
     if (knd_ble_policy_passkey_ok(&p)) CHECK(p.mode == KND_BLE_PAIRING && window_paired && p.linked);
   }
   CHECK(accepted > 100);
@@ -360,6 +378,7 @@ int main() {
   no_bond_no_advert();
   normal_mode_never_pairs();
   failed_encryption_drops();
+  names_are_not_for_strangers();
   slow_encryption_drops();
   a_clock_slightly_behind_is_harmless();
   mode_and_slot_changes_cut_the_old_host();

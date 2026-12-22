@@ -30,10 +30,11 @@ extern "C" {
 /* In the window: a phone that connects but never starts pairing is dropped,
  * so it can't keep the user's own phone out. The passkey stays valid. */
 #define KND_BLE_PAIR_IDLE_MS 30000u
-/* NORMAL: encryption with a stored key takes well under a second. 5 s still
- * leaves time for a second try inside the 8 s keystrokes wait
- * (KND_COMMS_HOLD_MS). */
-#define KND_BLE_SECURE_MS 5000u
+/* NORMAL: encrypting with a stored key takes nine connection intervals
+ * (../sim): 0.45 s at 50 ms, 0.9 s at a very slow 100 ms. 3 s is over three
+ * times that. Not longer, because a stranger can use up this time (README.md,
+ * "Not covered") while keys wait at most 8 s (KND_COMMS_HOLD_MS). */
+#define KND_BLE_SECURE_MS 3000u
 
 typedef enum { KND_BLE_OFF = 0, KND_BLE_NORMAL, KND_BLE_PAIRING } knd_ble_mode_t;
 
@@ -98,6 +99,9 @@ void knd_ble_policy_pair_failed(knd_ble_policy* p);
 void knd_ble_policy_tick(knd_ble_policy* p, uint32_t now_ms);
 knd_ble_adv_t knd_ble_policy_adv(const knd_ble_policy* p);
 bool knd_ble_policy_must_drop(const knd_ble_policy* p);
+/* May this link read the Key's name, maker and type? In PAIRING anyone may, the
+ * advert shows them anyway; else only at L4. */
+bool knd_ble_policy_may_read(const knd_ble_policy* p);
 /* May keys be typed? NORMAL, and this link is the chosen slot's host at L4. */
 bool knd_ble_policy_secure(const knd_ble_policy* p);
 knd_ble_event_t knd_ble_policy_take_event(knd_ble_policy* p);

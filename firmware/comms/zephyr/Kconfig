@@ -27,4 +27,15 @@ config KND_RELEASE
 	  it again. The build stops if printk, console, RTT, logging, a shell
 	  or the bring-up options are on.
 
+# How long the stack waits before it saves that a host asked for the keys (its
+# subscription). A host does that once, right after pairing, and the Vault may
+# cut the power soon after: with the SDK's 1000 ms the Key then forgot it, and
+# this host got no keys until it asked again or was paired again. 10 ms still
+# puts writes that come together into one. No extra flash wear: only a changed
+# value is written, a few small records per pairing.
+# Set here because prj.conf can't (the option has no prompt); this default wins
+# because it is read before Zephyr's.
+config BT_SETTINGS_DELAYED_STORE_MS
+	default 10
+
 source "Kconfig.zephyr"

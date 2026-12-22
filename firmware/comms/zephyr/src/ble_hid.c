@@ -1,5 +1,5 @@
-/* BLE HID keyboard (HID over GATT) with 4 host slots = 4 Bluetooth
- * identities. LESC only (CONFIG_BT_SMP_SC_ONLY) with the Vault's 6-digit
+/* BLE HID keyboard (HID over GATT) with 4 host slots, each with a Bluetooth
+ * identity of its own. LESC only (CONFIG_BT_SMP_SC_ONLY) with the Vault's 6-digit
  * passkey; keys are typed only while the link is at BT_SECURITY_L4.
  *
  * Outside PAIR HOST the Key is hidden: its advert has no name, no service and
@@ -27,7 +27,15 @@ BUILD_ASSERT(IS_ENABLED(CONFIG_BT_FILTER_ACCEPT_LIST) && IS_ENABLED(CONFIG_BT_CT
 BUILD_ASSERT(IS_ENABLED(CONFIG_BT_PRIVACY) && IS_ENABLED(CONFIG_BT_CTLR_PRIVACY));
 BUILD_ASSERT(IS_ENABLED(CONFIG_BT_SMP_SC_ONLY) && IS_ENABLED(CONFIG_BT_SMP_APP_PAIRING_ACCEPT) &&
              IS_ENABLED(CONFIG_BT_BONDING_REQUIRED));
-BUILD_ASSERT(CONFIG_BT_MAX_CONN == 1 && CONFIG_BT_ID_MAX == KND_BLE_SLOTS);
+BUILD_ASSERT(IS_ENABLED(CONFIG_BT_GATT_AUTHORIZATION_CUSTOM)); /* read_allowed */
+BUILD_ASSERT(CONFIG_BT_MAX_CONN == 1);
+
+/* Slot n uses identity n + 1. Identity 0 is never on the air: its address and
+ * key are made from numbers burned into the chip, so forget_slot could not
+ * change them. */
+BUILD_ASSERT(CONFIG_BT_ID_MAX == KND_BLE_SLOTS + 1);
+#define ID_OF(slot) ((uint8_t)((slot) + 1U))
+#define SLOT_OF(id) ((uint8_t)((id) - 1U)) /* identity 0 = 255, which no slot is */
 
 /* Boot keyboard report map (8 modifier bits, reserved byte, 6 keys). */
 static const uint8_t report_map[] = {
@@ -85,9 +93,9 @@ BT_GATT_SERVICE_DEFINE(hids,
 #define REPORT_ATTR (&hids.attrs[5])
 
 /* ---- state shared by the Bluetooth threads and the main loop ----
- * Connection and pairing callbacks run on Zephyr's Bluetooth RX work queue,
- * `recycled` on the system work queue, everything else in main. `lock` guards
- * this block; no Bluetooth call is made while it is held. */
+ * `disconnected` and `recycled` run on the system work queue, the other
+ * callbacks on Zephyr's Bluetooth RX work queue, everything else in main. `lock`
+ * guards this block; no Bluetooth call is made while it is held. */
 static struct k_spinlock lock;
 static knd_ble_policy policy;
 static struct bt_conn* conn; /* the one link; we hold a reference */
@@ -108,13 +116,13 @@ static void connected(struct bt_conn* c, uint8_t err) {
   }
   /* The stack has already turned a changing address back into the host's real
    * one here (hci_core.c, update_conn), so this really checks who it is. */
-  const uint8_t slot = bt_conn_get_info(c, &info) == 0 ? info.id : UINT8_MAX;
-  const bool bonded = slot != UINT8_MAX && bt_le_bond_exists(slot, bt_conn_get_dst(c));
+  const uint8_t id = bt_conn_get_info(c, &info) == 0 ? info.id : BT_ID_DEFAULT;
+  const bool bonded = bt_le_bond_exists(id, bt_conn_get_dst(c));
   K_SPINLOCK(&lock) {
     adv_on = KND_BLE_ADV_NONE; /* a connection ends the advert */
     conn_free = false;
     conn = bt_conn_ref(c);
-    stay = knd_ble_policy_connected(&policy, slot, bonded, k_uptime_get_32());
+    stay = knd_ble_policy_connected(&policy, SLOT_OF(id), bonded, k_uptime_get_32());
   }
   if (stay) {
     /* Ask for L4 at once; hosts that can't do LESC fail here (SC only). */
@@ -196,7 +204,33 @@ static void pairing_failed(struct bt_conn* c, enum bt_security_err reason) {
 static struct bt_conn_auth_info_cb auth_info_cb = {.pairing_complete = pairing_complete,
                                                    .pairing_failed = pairing_failed};
 
+/* Asked before a host reads any value. The name, the maker and the like need no
+ * encryption by themselves, and "bonded host only" does not keep every stranger
+ * out (README.md, "Not covered"), so outside PAIR HOST nobody gets them before
+ * the link is at L4. */
+static bool read_allowed(struct bt_conn* c, const struct bt_gatt_attr* a) {
+  /* The lists of services and characteristics are open to everyone by the
+   * Bluetooth rules (Core, vol 3 part G, 3.1, 3.3, 7.3; the hash is a checksum
+   * of them). They look like any Bluetooth keyboard's. */
+  if (bt_uuid_cmp(a->uuid, BT_UUID_GATT_PRIMARY) == 0 || bt_uuid_cmp(a->uuid, BT_UUID_GATT_CHRC) == 0 ||
+      bt_uuid_cmp(a->uuid, BT_UUID_GATT_DB_HASH) == 0) {
+    return true;
+  }
+  bool ok = false;
+  K_SPINLOCK(&lock) { ok = conn == c && knd_ble_policy_may_read(&policy); }
+  return ok;
+}
+static const struct bt_gatt_authorization_cb gatt_cb = {.read_authorize = read_allowed};
+
 /* ---- advertising: main loop only ---- */
+
+/* 20 ms is the fastest the standard allows, and Nordic's radio takes the lower
+ * end of the range. Keys wait only 8 s for the host, and one that scans to save
+ * power listens for 11 ms every 1.28 s: at 100 to 150 ms 46 % of its reconnects
+ * came in time, now 97 % (../../sim, scenario "slow"). The chip only has power
+ * while the Key is used, so the current does not matter. */
+#define ADV_INT_MIN 0x0020 /* in 0.625 ms */
+#define ADV_INT_MAX 0x0030
 
 #define ADV_RETRY_MS 100U
 #define ADV_TRIES 10U
@@ -234,9 +268,8 @@ static int start_adv(knd_ble_adv_t kind, uint8_t slot) {
   /* The own address is a resolvable private one, new at every start and every
    * CONFIG_BT_RPA_TIMEOUT, made with this identity's own key: only hosts that
    * paired with this slot can recognise it. */
-  struct bt_le_adv_param p = BT_LE_ADV_PARAM_INIT(BT_LE_ADV_OPT_CONN, BT_GAP_ADV_FAST_INT_MIN_2,
-                                                  BT_GAP_ADV_FAST_INT_MAX_2, NULL);
-  p.id = slot;
+  struct bt_le_adv_param p = BT_LE_ADV_PARAM_INIT(BT_LE_ADV_OPT_CONN, ADV_INT_MIN, ADV_INT_MAX, NULL);
+  p.id = ID_OF(slot);
   if (open) return bt_le_adv_start(&p, ad_open, ARRAY_SIZE(ad_open), NULL, 0);
 
   /* The radio itself ignores everyone but this slot's host: no connection, no
@@ -245,7 +278,7 @@ static int start_adv(knd_ble_adv_t kind, uint8_t slot) {
   int hosts = 0;
   e = bt_le_filter_accept_list_clear();
   if (e != 0) return e;
-  bt_foreach_bond(slot, let_in, &hosts);
+  bt_foreach_bond(ID_OF(slot), let_in, &hosts);
   if (hosts <= 0) return -ENOENT;
   p.options |= BT_LE_ADV_OPT_FILTER_CONN | BT_LE_ADV_OPT_FILTER_SCAN_REQ;
   return bt_le_adv_start(&p, ad_hidden, ARRAY_SIZE(ad_hidden), NULL, 0);
@@ -305,7 +338,7 @@ int knd_ble_init(void) {
   int e = bt_enable(NULL);
   if (e != 0) return e;
   settings_load();
-  /* Identities 1..3 for slots 1..3 (identity 0 = slot 0 exists already). */
+  /* The first power-up makes the slots' identities (0 exists already). */
   bt_addr_le_t addrs[CONFIG_BT_ID_MAX];
   size_t n = ARRAY_SIZE(addrs);
   bt_id_get(addrs, &n);
@@ -313,6 +346,7 @@ int knd_ble_init(void) {
   bt_set_bondable(false);
   e = bt_conn_auth_cb_register(&auth_cb);
   if (e == 0) e = bt_conn_auth_info_cb_register(&auth_info_cb);
+  if (e == 0) e = bt_gatt_authorization_cb_register(&gatt_cb);
   ready = e == 0;
   return e;
 }
@@ -320,7 +354,7 @@ int knd_ble_init(void) {
 int knd_ble_start(uint8_t slot) {
   if (!ready) return -EAGAIN;
   int bonds = 0;
-  bt_foreach_bond(slot, count_bond, &bonds);
+  bt_foreach_bond(ID_OF(slot), count_bond, &bonds);
   K_SPINLOCK(&lock) { (void)knd_ble_policy_start(&policy, slot, bonds > 0); }
   adv_fails = 0;
   apply();
@@ -332,6 +366,14 @@ void knd_ble_stop(void) {
   apply();
 }
 
+/* Deletes the slot's bond and gives the slot a new address and a new key to
+ * make changing addresses from, so its old host can't recognise it any more.
+ * Nothing may be on the air. */
+static int forget_slot(uint8_t slot) {
+  const int e = bt_id_reset(ID_OF(slot), NULL, NULL);
+  return e < 0 ? e : 0;
+}
+
 int knd_ble_pair(uint8_t slot, const char digits[6]) {
   if (!ready) return -EAGAIN;
   uint32_t pk = 0;
@@ -340,8 +382,7 @@ int knd_ble_pair(uint8_t slot, const char digits[6]) {
     pk = pk * 10U + (uint32_t)(digits[i] - '0');
   }
   knd_ble_stop();
-  /* A new host for this slot replaces the old bond. */
-  const int e = bt_unpair(slot, NULL);
+  const int e = forget_slot(slot);
   if (e != 0) return e;
   K_SPINLOCK(&lock) {
     knd_ble_policy_pair(&policy, slot, k_uptime_get_32());
@@ -396,6 +437,6 @@ int knd_ble_wipe_bonds(void) {
   knd_ble_stop();
   if (!ready) return -EAGAIN;
   int e = 0;
-  for (uint8_t id = 0; id < CONFIG_BT_ID_MAX; ++id) e |= bt_unpair(id, NULL);
+  for (uint8_t slot = 0; slot < KND_BLE_SLOTS; ++slot) e |= forget_slot(slot);
   return e;
 }
