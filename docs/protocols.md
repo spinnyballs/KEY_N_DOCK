@@ -16,6 +16,8 @@ Base address: `0x0800_0000` – `0x0803_FFFF`.
 | **Vault Bank A** | `0x0802_0000 – 0x0802_FFFF` | `64..95` | `64 KB` | Vault Header (`2 KB`, Page 64) + up to `496` fixed `128 B` encrypted entries (`62 KB`, Pages 65..95) |
 | **Vault Bank B** | `0x0803_0000 – 0x0803_FFFF` | `96..127` | `64 KB` | Spare A/B mirror bank for atomic copy-on-write page updates + read-back verification before erasing active bank |
 
+The key block in the 192 B vault header record ends with `cm_link` (`32 B`, header offset `156`, in what used to be reserved bytes): the owner root of the secure element's PIN try limit, `HMAC-SHA256(backup_key, "KND-ATECC-CM-v1")`, XORed with `HMAC-SHA256(vault key, "KND-CM-LINK-v1" || salt)`, so that a PIN unlock can give the `ATECC608B` its 10 tries again; all zero means none, and the Backup export zeroes it.
+
 ### 1.1 Fixed-Size Encrypted Entry (`128 bytes` per Slot)
 Each slot `S ∈ [0, 495]` is encrypted independently with **ChaCha20-Poly1305** (RFC 8439; chosen over AES-256-GCM on 2026-12-09 because it is constant-time in software and the `STM32L431CCT6` has no AES block; nonces from its NIST HW TRNG):
 - **Nonce (`12 B`):** Generated fresh from STM32 HW TRNG on every write.
@@ -118,7 +120,7 @@ A fixed-size snapshot of the live vault, streamed as-is from flash. Always `63,7
 
 | Offset | Size | Content |
 | :--- | ---: | :--- |
-| `0` | `192 B` | Newest vault header record (magic, generation, key block, CRC-32). **The PIN-wrapped vault key is zeroed** (CRC recomputed); only the Backup-Key wrap is kept. |
+| `0` | `192 B` | Newest vault header record (magic, generation, key block, CRC-32). **The PIN-wrapped vault key and `cm_link` (§1) are zeroed** (CRC recomputed); only the Backup-Key wrap is kept. |
 | `192` | `31 × 2048 B` | Live data pages 1..31 in logical order (`496` sealed `128 B` slots; unused slots are `0xFF`). |
 | `63,680` | `32 B` | File MAC = `HMAC-SHA256(K_file, bytes [0, 63,680))`, `K_file = HMAC-SHA256(vault key, "KND-BACKUP-FILE-v1")`. |
 

@@ -484,6 +484,254 @@ void commit_power_cut() {
   CHECK(cuts > 5);
   std::printf("  restore commit power cuts tested: %d\n", cuts);
 }
+
+// ------------------------------------------------------------------ the secure element in a Restore
+
+using sim::SimBinder;
+
+const std::uint8_t kOldWords[32] = {0x0E, 0x77};  // the vault the Key had before
+
+bool chip_owned_by(const Key& k, const std::uint8_t words[32]) {
+  std::uint8_t root[32];
+  VaultSession::derive_owner_root(words, root);
+  return k.binder.owned_by(root);
+}
+void check_all_good(const Key& k, const std::uint8_t words[32]) {
+  CHECK(k.session.unlocked());
+  CHECK(k.session.limit_refilled());
+  CHECK(chip_owned_by(k, words));
+  CHECK_EQ(k.binder.tries(), 10U);
+  CHECK_EQ(k.session.tries_left(), 10U);
+}
+bool has_password(Key& k, std::uint16_t slot, const char* pw) {
+  EntryPlaintext e{};
+  return k.session.read_entry(slot, e) == Status::kOk && std::strcmp(e.password, pw) == 0;
+}
+void strike_out(Key& k) {
+  const std::uint8_t bad[] = {'0', '0', '0', '0', '0', '0'};
+  k.session.lock();
+  for (std::uint32_t i = 0; i < kMaxPinAttempts; ++i) (void)k.session.unlock(bad, sizeof(bad));
+  CHECK(!k.store.provisioned());
+  CHECK_EQ(k.binder.tries(), 0U);
+}
+void receive(Key& k, const Source& src) {
+  k.rx.start(0);
+  MiniDock d{src.image, src.sha};
+  d.run(k);
+  CHECK(k.rx.verify(src.backup_key) == Status::kOk);
+}
+
+bool holds(const RestoreReceiver& rx, const std::uint8_t secret[32]) {
+  const auto* p = reinterpret_cast<const std::uint8_t*>(&rx);
+  for (std::size_t i = 0; i + 32U <= sizeof(rx); ++i) {
+    if (std::memcmp(p + i, secret, 32) == 0) return true;
+  }
+  return false;
+}
+
+// The normal way back after 10 wrong PINs: the same vault, the same words.
+void same_vault_after_a_strike_wipe() {
+  Source src;
+  Key& k = src.k;
+  strike_out(k);
+  CHECK(k.rx.owner_root() == nullptr);
+  receive(k, src);
+  std::uint8_t root[32];
+  VaultSession::derive_owner_root(src.backup_key, root);
+  CHECK(k.rx.owner_root() != nullptr);
+  CHECK_MEM(k.rx.owner_root(), root, 32);
+  CHECK(k.session.chip_free_for(k.rx.owner_root()) == Status::kOk);
+  CHECK(chip_owned_by(k, src.backup_key));
+  CHECK(holds(k.rx, root));
+  k.rx.cancel();  // the root leaves RAM when the Restore is given up ...
+  CHECK(k.rx.owner_root() == nullptr && !holds(k.rx, root));
+  receive(k, src);
+  CHECK(k.rx.commit(k.session, kPinNew, sizeof(kPinNew)) == Status::kOk);
+  CHECK(k.rx.owner_root() == nullptr && !holds(k.rx, root));  // ... and when it is done
+  check_all_good(k, src.backup_key);
+  CHECK(has_password(k, 17, "pw-bank-456"));
+  k.reboot();
+  CHECK(k.session.unlock(kPinNew, sizeof(kPinNew)) == Status::kOk);
+  check_all_good(k, src.backup_key);
+}
+
+// Another vault onto a Key whose chip still belongs to the old one.
+void other_vault_needs_the_old_words() {
+  Source src;
+  for (const bool wiped : {false, true}) {
+    Key k(0xD1ULL, 0x31);
+    CHECK(k.session.provision(kPinB, sizeof(kPinB), kOldWords, 64) == Status::kOk);
+    CHECK(k.session.write_entry(17, entry("old", "old-secret")) == Status::kOk);
+    if (wiped) strike_out(k);
+    k.session.lock();
+    receive(k, src);
+    const Bytes flash_before = k.flash.mem;
+    const int calls = k.binder.calls;
+    CHECK(k.session.chip_free_for(k.rx.owner_root()) == Status::kChipBound);
+    CHECK(k.rx.commit(k.session, kPinNew, sizeof(kPinNew)) == Status::kChipBound);
+    CHECK(k.rx.state() == RestoreReceiver::State::kVerified);  // can go on
+    CHECK(k.flash.mem == flash_before);
+    CHECK_EQ(k.binder.calls, calls);
+    CHECK(chip_owned_by(k, kOldWords));
+    CHECK(!k.session.unlocked());
+    CHECK(k.session.release_chip(src.backup_key) == Status::kAuthFailed);
+    CHECK(k.session.release_chip(kOldWords) == Status::kOk);
+    CHECK(k.session.chip_free_for(k.rx.owner_root()) == Status::kOk);
+    CHECK(k.binder.owned_by(nullptr));  // only looked, nothing handed over
+    CHECK(k.rx.commit(k.session, kPinNew, sizeof(kPinNew)) == Status::kOk);
+    check_all_good(k, src.backup_key);
+    CHECK(has_password(k, 17, "pw-bank-456"));
+  }
+}
+
+// With the old vault open, its own key frees the chip: no old words needed.
+void open_vault_hands_the_chip_over() {
+  Source src;
+  Key k(0xD2ULL, 0x32);
+  CHECK(k.session.provision(kPinB, sizeof(kPinB), kOldWords, 64) == Status::kOk);
+  receive(k, src);
+  CHECK(k.session.chip_free_for(k.rx.owner_root()) == Status::kOk);
+  CHECK(chip_owned_by(k, kOldWords));
+  CHECK(k.session.unlocked());
+
+  // A chip that is silent or not set up: nothing changes, the vault stays open.
+  k.binder.no_answer = true;
+  CHECK(k.session.chip_free_for(k.rx.owner_root()) == Status::kBinderError);
+  CHECK(k.rx.commit(k.session, kPinNew, sizeof(kPinNew)) == Status::kBinderError);
+  k.binder.no_answer = false;
+  k.binder.set_up = false;
+  CHECK(k.session.chip_free_for(k.rx.owner_root()) == Status::kChipSetup);
+  CHECK(k.rx.commit(k.session, kPinNew, sizeof(kPinNew)) == Status::kChipSetup);
+  k.binder.set_up = true;
+  CHECK(k.session.unlocked());
+  CHECK(chip_owned_by(k, kOldWords));
+
+  // A failed commit (low battery) can be tried again: the chip is free by then.
+  k.batt.mv = 1000;
+  CHECK(k.rx.commit(k.session, kPinNew, sizeof(kPinNew)) == Status::kLowBattery);
+  CHECK(!k.session.unlocked());
+  std::uint8_t sub[32];
+  CHECK(k.session.derive_subkey("x", sub) == Status::kLocked);
+  k.batt.mv = 1300;
+  CHECK(k.rx.commit(k.session, kPinNew, sizeof(kPinNew)) == Status::kOk);
+  check_all_good(k, src.backup_key);
+
+  // Given up instead: the old vault takes the chip back at its next unlock.
+  Key g(0xD3ULL, 0x33);
+  CHECK(g.session.provision(kPinB, sizeof(kPinB), kOldWords, 64) == Status::kOk);
+  receive(g, src);
+  g.batt.mv = 1000;
+  CHECK(g.rx.commit(g.session, kPinNew, sizeof(kPinNew)) == Status::kLowBattery);
+  g.batt.mv = 1300;
+  CHECK(g.binder.owned_by(nullptr));
+  g.reboot();
+  CHECK(g.session.unlock(kPinB, sizeof(kPinB)) == Status::kOk);
+  check_all_good(g, kOldWords);
+}
+
+// finish_restore() with a fault at every chip step and a power cut at every
+// flash operation, from every state the chip can be in.
+void faults_in_finish_restore() {
+  Source src;
+  HeaderRecord hdr;
+  std::memcpy(&hdr, src.image.data(), sizeof(hdr));
+  std::uint8_t mvk[32], root[32];
+  CHECK(VaultSession::unwrap_backup(hdr.keys, src.backup_key, mvk));
+  VaultSession::derive_owner_root(src.backup_key, root);
+
+  enum class Start { kBlank, kSameWiped, kOtherOpen };
+  for (const Start start : {Start::kBlank, Start::kSameWiped, Start::kOtherOpen}) {
+    Key base(0xE0ULL, 0x44);
+    if (start == Start::kSameWiped) {
+      CHECK(base.session.provision(kPinB, sizeof(kPinB), src.backup_key, 64) == Status::kOk);
+      strike_out(base);
+    } else if (start == Start::kOtherOpen) {
+      CHECK(base.session.provision(kPinB, sizeof(kPinB), kOldWords, 64) == Status::kOk);
+      CHECK(base.session.write_entry(17, entry("old", "old-secret")) == Status::kOk);
+      base.session.lock();
+    }
+    receive(base, src);
+
+    int runs = 0, kept_old = 0, got_new = 0, blank = 0;
+    auto one = [&](int kind, long n) {  // kind 0..5: chip fault (kind / 2) before/after; 6: flash cut
+      Key k(0xE1ULL, 0x44);
+      k.flash.mem = base.flash.mem;
+      k.binder = base.binder;
+      (void)k.session.begin();
+      if (start == Start::kOtherOpen) CHECK(k.session.unlock(kPinB, sizeof(kPinB)) == Status::kOk);
+      k.binder.power = &k.flash;
+      if (kind == 6) {
+        k.flash.ops_until_cut = n;
+      } else {
+        k.binder.fault = static_cast<SimBinder::Fault>(kind / 2);
+        k.binder.fault_after = (kind & 1) != 0;
+        k.binder.steps_until_fault = n;
+      }
+      const Status s = k.session.finish_restore(hdr.keys, mvk, hdr.generation, kPinNew, sizeof(kPinNew), root);
+      const bool hit = kind == 6 ? k.flash.dead : k.binder.steps_until_fault < 0;
+      if (!hit) CHECK(s == Status::kOk);
+      // A failure leaves the session as it was (old vault open) or locked.
+      if (s != Status::kOk && k.session.unlocked()) CHECK(has_password(k, 17, "old-secret"));
+      if (s == Status::kOk) CHECK(k.session.unlocked());
+
+      k.binder.power = nullptr;
+      k.binder.no_answer = false;
+      k.binder.reboot();
+      k.reboot();
+      CHECK(k.binder.tries() <= 10U);
+      ++runs;
+      if (!k.store.provisioned()) {
+        ++blank;
+        CHECK(start != Start::kOtherOpen);
+        CHECK(s != Status::kOk);
+        // The same Restore works now: nothing but the words of this vault is needed.
+        CHECK(k.session.finish_restore(hdr.keys, mvk, hdr.generation, kPinNew, sizeof(kPinNew), root) == Status::kOk);
+        check_all_good(k, src.backup_key);
+        return hit;
+      }
+      const bool is_new = k.session.unlock_with_backup_key(src.backup_key) == Status::kOk;
+      if (s == Status::kOk) CHECK(is_new);
+      if (is_new) {
+        ++got_new;
+        check_all_good(k, src.backup_key);
+        CHECK(k.session.unlock(kPinNew, sizeof(kPinNew)) == Status::kOk);
+        check_all_good(k, src.backup_key);
+        CHECK(has_password(k, 17, "pw-bank-456"));
+      } else {
+        ++kept_old;
+        CHECK(start == Start::kOtherOpen);
+        CHECK(k.session.unlock(kPinB, sizeof(kPinB)) == Status::kOk);
+        check_all_good(k, kOldWords);
+        CHECK(has_password(k, 17, "old-secret"));
+      }
+      return hit;
+    };
+    for (int kind = 0; kind <= 6; ++kind) {
+      for (long n = 0; n < 200; ++n) {
+        if (!one(kind, n)) break;
+      }
+    }
+    std::printf("  finish_restore: %d fault points (old %d, new %d, blank %d)\n", runs, kept_old, got_new, blank);
+    CHECK(got_new > 5);
+    CHECK((start == Start::kOtherOpen ? kept_old : blank) > 5);
+  }
+}
+
+// A link in the file (made by hand, or by some older firmware) is not used.
+void link_in_the_file_is_ignored() {
+  Source src;
+  HeaderRecord hdr;
+  std::memcpy(&hdr, src.image.data(), sizeof(hdr));
+  std::memset(hdr.keys.cm_link, 0xA5, sizeof(hdr.keys.cm_link));
+  std::uint8_t mvk[32], root[32];
+  CHECK(VaultSession::unwrap_backup(hdr.keys, src.backup_key, mvk));
+  VaultSession::derive_owner_root(src.backup_key, root);
+  Key k(0xE2ULL, 0x45);
+  CHECK(k.session.finish_restore(hdr.keys, mvk, hdr.generation, kPinNew, sizeof(kPinNew), root) == Status::kOk);
+  check_all_good(k, src.backup_key);
+  CHECK(k.session.unlock(kPinNew, sizeof(kPinNew)) == Status::kOk);
+  check_all_good(k, src.backup_key);
+}
 }  // namespace
 
 int main() {
@@ -494,5 +742,10 @@ int main() {
   restore_over_existing_vault();
   damaged_or_wrong_image();
   commit_power_cut();
+  same_vault_after_a_strike_wipe();
+  other_vault_needs_the_old_words();
+  open_vault_hands_the_chip_over();
+  faults_in_finish_restore();
+  link_in_the_file_is_ignored();
   return check::finish("test_restore");
 }

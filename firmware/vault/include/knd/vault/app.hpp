@@ -74,6 +74,7 @@ class App {
     kRestoreRx, kRestoreCode, kRestoreWords, kRestoreReplace, kRestorePin, kRestorePinConfirm,
     kConfirm, kMessage,
     kReauth,  // PIN asked again before a sensitive action (security D1)
+    kReleaseWords,  // the 24 words of the vault the PIN chip still belongs to
   };
 
   explicit App(const AppDeps& d) noexcept;
@@ -196,6 +197,17 @@ class App {
   void flush_usage() noexcept;
   std::size_t pin_len_setting() const noexcept;
   bool long_press_setting() const noexcept;
+
+  // PIN chip (the ATECC608B counts PIN tries too, see VaultSession)
+  void new_vault() noexcept;     // checks the chip, then the PIN screens of the setup
+  void ask_replace() noexcept;   // Restore: "replace vault?"
+  void restore_pin() noexcept;   // Restore: checks the chip, then the new PIN
+  // Shows what is wrong with the chip and returns true; false for any status
+  // that isn't about the chip. A chip that belongs to another vault leads to
+  // kReleaseWords, everything else back to `back`.
+  bool chip_trouble(Status st, View back) noexcept;
+  void after_release(Status st) noexcept;  // the old vault's words were typed
+  void chip_note() noexcept;     // after a good unlock: warns when the chip has not its 10 tries again
 
   AppDeps d_;
   ui::Screen scr_;

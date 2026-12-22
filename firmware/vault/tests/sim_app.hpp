@@ -148,6 +148,7 @@ struct KeyRig {
   void boot() {
     app.reset();
     flash.reboot();
+    binder.reboot();
     session.lock();
     (void)session.begin();
     config.load();

@@ -190,9 +190,9 @@ void App::draw() noexcept {
         if (left_s >= 60U) scr_.addf("WAIT %uM", static_cast<unsigned>((left_s + 59U) / 60U));
         else scr_.addf("WAIT %uS", static_cast<unsigned>(left_s));
       } else if (view_ == View::kLocked || view_ == View::kReauth) {
-        scr_.addf("%u TRIES", static_cast<unsigned>(d_.session.attempts_left()));
+        scr_.addf("%u TRIES", static_cast<unsigned>(d_.session.tries_left()));
         if (view_ == View::kReauth) scr_.add("B: CANCEL");
-        else if (docked_) scr_.add("U+D: MENU");
+        else if (docked_ || d_.session.tries_left() == 0U) scr_.add("U+D: MENU");
       } else {
         scr_.add(view_hint(pin_.long_press()));
         scr_.add("U+D: CLEAR");
@@ -225,6 +225,7 @@ void App::draw() noexcept {
     case View::kLockMenu: draw_menu("MENU", menu_); break;
     case View::kOverrideWords: words_screen("24 WORDS"); break;
     case View::kRestoreWords: words_screen("RESTORE"); break;
+    case View::kReleaseWords: words_screen("OLD VAULT"); break;
     case View::kHome: {
       std::uint64_t t = 0;
       const bool tv = now_utc(t);
@@ -335,7 +336,7 @@ void App::draw() noexcept {
       scr_.add("ENT: YES");
       scr_.add("U+D: NO");
       break;
-    case View::kRestoreReplace: draw_menu("REPLACE?", menu_); break;
+    case View::kRestoreReplace: draw_menu(d_.store.provisioned() ? "REPLACE?" : "RESTORE?", menu_); break;
     case View::kConfirm: draw_menu(confirm_q_, menu_); break;
     case View::kMessage:
       scr_.clear();
@@ -393,9 +394,7 @@ void App::handle(Btn b, std::uint32_t now_ms) noexcept {
           start_restore(now_ms);
           return;
         }
-        new_pin_len_ = ui::kPinMinLen;  // security D2: 10 presses, 6 symbols
-        new_pin_long_ = true;
-        start_pin_entry(View::kSetupPin, new_pin_len_, new_pin_long_);
+        new_vault();
       }
       return;
     case View::kSetupPin:
@@ -458,6 +457,7 @@ void App::handle(Btn b, std::uint32_t now_ms) noexcept {
       st = restore_.commit(d_.session, pin_.buffer(), pin_.length());
       pin_.clear();
       crypto::wipe(pin_first_, sizeof(pin_first_));
+      if (chip_trouble(st, View::kRestoreReplace)) return;
       if (st != Status::kOk) {
         message("NOT SAVED", st == Status::kLowBattery ? "LOW BATT" : "TRY AGAIN", View::kRestorePin);
         return;
@@ -510,7 +510,9 @@ void App::handle(Btn b, std::uint32_t now_ms) noexcept {
             (void)d_.config.save();
           }
           if (st != Status::kOk) {
-            message("SETUP FAIL", st == Status::kLowBattery ? "LOW BATT" : "", View::kSetupMenu);
+            // After a chip error the chip may answer to the words just shown.
+            message("SETUP FAIL", st == Status::kLowBattery ? "LOW BATT" : st == Status::kBinderError ? "KEEP WORDS" : "",
+                    View::kSetupMenu);
             return;
           }
           std::uint64_t t = 0;
@@ -562,13 +564,15 @@ void App::handle(Btn b, std::uint32_t now_ms) noexcept {
       if (st == Status::kOk) {
         if (reauth_ == Reauth::kBackup) start_backup();
         else { build_settings(); go(View::kSettings); }
+        chip_note();
       } else if (st == Status::kWiped) {
         full_wipe();
         message("WIPED", "TOO MANY", View::kSetupMenu);
       } else {
         lock_now();  // a wrong PIN here locks the Key
         arm_pin_wait(now_ms);
-        message(st == Status::kWrongPin ? "WRONG PIN" : "PIN ERROR", "LOCKED", View::kLocked);
+        if (st == Status::kChipLimit) message("CHIP LIMIT", "24 WORDS", View::kLocked);
+        else message(st == Status::kWrongPin ? "WRONG PIN" : "PIN ERROR", "LOCKED", View::kLocked);
       }
       return;
     }
@@ -588,13 +592,16 @@ void App::handle(Btn b, std::uint32_t now_ms) noexcept {
       if (st != Status::kOk) arm_pin_wait(now_ms);
       if (st == Status::kOk) {
         after_unlock(now_ms);
+        chip_note();
       } else if (st == Status::kWiped) {
         full_wipe();
         message("WIPED", "TOO MANY", View::kSetupMenu);
       } else if (st == Status::kWrongPin) {
         char l2[ui::kCols + 1U];
-        std::snprintf(l2, sizeof(l2), "%u LEFT", static_cast<unsigned>(d_.session.attempts_left()));
+        std::snprintf(l2, sizeof(l2), "%u LEFT", static_cast<unsigned>(d_.session.tries_left()));
         message("WRONG PIN", l2, View::kLocked);
+      } else if (st == Status::kChipLimit) {
+        message("CHIP LIMIT", "24 WORDS", View::kLocked);
       } else {
         message("NOT TRIED", st == Status::kLowBattery ? "LOW BATT" : "ERROR", View::kLocked);
       }
@@ -614,16 +621,18 @@ void App::handle(Btn b, std::uint32_t now_ms) noexcept {
       }
       return;
     case View::kOverrideWords:
+    case View::kReleaseWords:
     case View::kRestoreWords: {
+      const bool release = view_ == View::kReleaseWords;
       const bool restore = view_ == View::kRestoreWords;
       if (b == Btn::kUp || b == Btn::kUpLong) words_.prev();
       else if (b == Btn::kDown || b == Btn::kDownLong) words_.next();
       else if (b == Btn::kEnter) words_.select();
       else if (b == Btn::kBack && !words_.back()) {
         words_.wipe();
-        if (restore) { restore_.cancel(); ir_rx(false); }
+        if (restore || release) { restore_.cancel(); ir_rx(false); }
         if (d_.session.unlocked()) build_home(); else start_pin_entry(View::kLocked, pin_len_setting(), long_press_setting());
-        if (restore && !d_.store.provisioned()) start_setup();
+        if ((restore || release) && !d_.store.provisioned()) start_setup();
         return;
       }
       if (words_.mode() != bip39::WordEntry::Mode::kDone) { draw(); return; }
@@ -635,20 +644,19 @@ void App::handle(Btn b, std::uint32_t now_ms) noexcept {
         return;
       }
       Status st;
-      if (restore) {
+      if (release) {
+        st = d_.session.release_chip(key);
+      } else if (restore) {
         st = restore_.verify(key);
       } else {
         st = d_.session.unlock_with_backup_key(key);
       }
       crypto::wipe(key, sizeof(key));
       words_.wipe();
+      if (release) { after_release(st); return; }
       if (restore) {
         if (st == Status::kOk) {
-          menu_.clear();
-          menu_.add("NO", 0);
-          menu_.add("YES", 1);
-          if (d_.store.provisioned()) go(View::kRestoreReplace);
-          else start_pin_entry(View::kRestorePin, new_pin_len_ = ui::kPinMinLen, new_pin_long_ = true);
+          if (d_.store.provisioned()) ask_replace(); else restore_pin();
         } else if (restore_.state() == RestoreReceiver::State::kFailed) {
           ir_rx(false);
           message("BAD FILE", "NO RESTORE", d_.store.provisioned() ? View::kLocked : View::kSetupMenu);
@@ -664,6 +672,7 @@ void App::handle(Btn b, std::uint32_t now_ms) noexcept {
         return;
       }
       after_unlock(now_ms);
+      chip_note();
       return;
     }
 
@@ -920,11 +929,10 @@ void App::handle(Btn b, std::uint32_t now_ms) noexcept {
     case View::kRestoreReplace:
       if (menu_.move(b)) { draw(); return; }
       if (b == Btn::kEnter && menu_.sel() == 1U) {
-        new_pin_len_ = ui::kPinMinLen;
-        new_pin_long_ = true;
-        start_pin_entry(View::kRestorePin, new_pin_len_, new_pin_long_);
+        restore_pin();
       } else if (b == Btn::kEnter || b == Btn::kBack) {
         restore_.cancel();
+        if (!d_.store.provisioned()) { start_setup(); return; }
         message("KEPT OLD", "VAULT", d_.session.unlocked() ? View::kHome : View::kLocked);
       }
       return;
@@ -963,6 +971,15 @@ void App::handle(Btn b, std::uint32_t now_ms) noexcept {
             go(View::kRestoreWords);
             break;
           case View::kOverrideWords: go(View::kOverrideWords); break;
+          case View::kRestoreReplace: ask_replace(); break;
+          case View::kCheckin:  // these four only after chip_note(), and the Key may have been lifted
+          case View::kBackup:
+          case View::kPair:
+          case View::kRestoreRx:
+            if (!docked_) build_home();
+            else if (msg_next_ == View::kCheckin) start_checkin(now_ms);
+            else go(msg_next_);
+            break;
           default: go(msg_next_); break;
         }
       }
@@ -990,12 +1007,67 @@ void App::do_act(Act a, std::uint32_t now_ms) noexcept {
       break;
     case Act::kWipeAll:
       full_wipe();
-      message("WIPED", "", View::kSetupMenu);
+      // The wipe frees the chip. If that failed, the next vault needs this one's words.
+      message("WIPED", d_.session.chip_free_for(nullptr) == Status::kOk ? "" : "KEEP WORDS", View::kSetupMenu);
       break;
     default:
       build_home();
       break;
   }
+}
+
+// ------------------------------------------------------------------ PIN chip (ATECC608B try limit)
+
+void App::new_vault() noexcept {
+  // Before the PIN and the 24 words: a chip that belongs to another vault or
+  // doesn't work would only fail the setup at its very end.
+  if (chip_trouble(d_.session.chip_free_for(nullptr), View::kSetupMenu)) return;
+  new_pin_len_ = ui::kPinMinLen;  // security D2: 10 presses, 6 symbols
+  new_pin_long_ = true;
+  start_pin_entry(View::kSetupPin, new_pin_len_, new_pin_long_);
+}
+
+void App::ask_replace() noexcept {
+  menu_.clear();
+  menu_.add("NO", 0);
+  menu_.add("YES", 1);
+  go(View::kRestoreReplace);
+}
+
+void App::restore_pin() noexcept {
+  // After "replace vault?", not before it: freeing the chip takes the try limit
+  // off the old vault, so do that only for someone who gives that vault up.
+  if (chip_trouble(d_.session.chip_free_for(restore_.owner_root()), View::kRestoreReplace)) return;
+  new_pin_len_ = ui::kPinMinLen;
+  new_pin_long_ = true;
+  start_pin_entry(View::kRestorePin, new_pin_len_, new_pin_long_);
+}
+
+bool App::chip_trouble(Status st, View back) noexcept {
+  switch (st) {
+    case Status::kChipBound:
+      words_.reset();
+      message("OLD VAULT", "24 WORDS", View::kReleaseWords);
+      return true;
+    case Status::kChipSetup: message("CHIP", "NOT SET UP", back); return true;
+    case Status::kChipLimit:
+    case Status::kBinderError: message("CHIP ERROR", "", back); return true;
+    default: return false;
+  }
+}
+
+void App::after_release(Status st) noexcept {
+  if (st == Status::kAuthFailed) message("WRONG", "WORDS", View::kReleaseWords);
+  else if (st != Status::kOk) message("CHIP ERROR", "", View::kReleaseWords);
+  else if (restore_.state() == RestoreReceiver::State::kVerified) restore_pin();
+  else new_vault();
+}
+
+void App::chip_note() noexcept {
+  if (!d_.session.unlocked() || d_.session.limit_refilled()) return;
+  char l2[ui::kCols + 1U];
+  std::snprintf(l2, sizeof(l2), "%u LEFT", static_cast<unsigned>(d_.session.tries_left()));
+  message("PIN CHIP", l2, view_ == View::kMessage ? msg_next_ : view_);  // then on to what is up now
 }
 
 // ------------------------------------------------------------------ unlock / lock
@@ -1393,7 +1465,7 @@ void App::after_restore(std::uint32_t now_ms) noexcept {
   usage_.reset(tv ? t : 0U);
   build_index();
   (void)now_ms;
-  message("RESTORED", fp_, View::kHome);
+  message("RESTORED", d_.session.limit_refilled() ? fp_ : "CHIP ERROR", View::kHome);
 }
 
 void App::on_ir_frame(const IrFrame& f, std::uint32_t now_ms) noexcept {

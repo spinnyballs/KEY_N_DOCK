@@ -42,6 +42,7 @@ void RestoreReceiver::fail(Status s) noexcept {
 void RestoreReceiver::wipe_secrets() noexcept {
   crypto::wipe(page_buf_, sizeof(page_buf_));
   crypto::wipe(mvk_, sizeof(mvk_));
+  crypto::wipe(root_, sizeof(root_));
   crypto::wipe(&header_, sizeof(header_));
   crypto::wipe(mac_, sizeof(mac_));
 }
@@ -194,6 +195,7 @@ Status RestoreReceiver::verify(const std::uint8_t* backup_key) noexcept {
     fail(Status::kAuthFailed);
     return Status::kAuthFailed;
   }
+  VaultSession::derive_owner_root(key, root_);
   state_ = State::kVerified;
   return Status::kOk;
 }
@@ -201,8 +203,8 @@ Status RestoreReceiver::verify(const std::uint8_t* backup_key) noexcept {
 Status RestoreReceiver::commit(VaultSession& session, const std::uint8_t* pin, std::size_t pin_len) noexcept {
   if (state_ != State::kVerified) return Status::kInvalidArgument;
   KeyBlock kb = header_.keys;
-  crypto::wipe(&kb.pin_wrap, sizeof(kb.pin_wrap));  // exported zeroed; rebuilt for this Key
-  const Status st = session.finish_restore(kb, mvk_, header_.generation, pin, pin_len);
+  crypto::wipe(&kb.pin_wrap, sizeof(kb.pin_wrap));  // exported zeroed; rebuilt for this Key, like cm_link
+  const Status st = session.finish_restore(kb, mvk_, header_.generation, pin, pin_len, root_);
   if (st != Status::kOk) return st;  // e.g. low battery: still kVerified, can retry
   wipe_secrets();
   state_ = State::kDone;
