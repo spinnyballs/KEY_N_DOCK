@@ -169,6 +169,20 @@ bool hex_digit(char c, unsigned& v) noexcept {
   return true;
 }
 
+// Exactly `digits` hex digits (8 at most), with or without 0x in front.
+bool parse_hex(const char* text, std::size_t digits, std::uint32_t& value) noexcept {
+  if (text == nullptr) return false;
+  if (text[0] == '0' && (text[1] == 'x' || text[1] == 'X')) text += 2;
+  if (std::strlen(text) != digits) return false;
+  value = 0U;
+  for (std::size_t i = 0; i < digits; ++i) {
+    unsigned v = 0;
+    if (!hex_digit(text[i], v)) return false;
+    value = (value << 4) | v;
+  }
+  return true;
+}
+
 // Exactly 18 hex digits, equal to the serial number in `cfg`.
 bool serial_matches(const char* text, const std::uint8_t cfg[plan::kConfigBytes], std::uint8_t sn[kSnBytes]) noexcept {
   std::memcpy(sn, cfg, 4U);
@@ -356,6 +370,7 @@ bool check_finished(const AteccBench& b, const std::uint8_t sn[kSnBytes], const 
   std::uint8_t first[32], out[32];
   std::uint32_t before = 0, after = 0;
   const char* wrong = nullptr;
+  bool costs_more = false;  // than the firmware thinks: that is safe, but it counts the tries wrong
   bool ok = read_count(b.se, before);
   for (std::uint32_t i = 0; i < hal::kSeTryWindow && ok && wrong == nullptr; ++i) {
     ok = limit.bind(probe, out) && read_count(b.se, after);
@@ -365,6 +380,7 @@ bool check_finished(const AteccBench& b, const std::uint8_t sn[kSnBytes], const 
       wrong = i == 0U ? "not the HMAC-SHA256 of what was written to slot 2" : "two different answers to the same input";
     } else if (after - before != (i + 1U) * AteccLimit::kCountsPerTry) {
       wrong = "a try does not cost what AteccLimit::kCountsPerTry says";
+      costs_more = after - before > (i + 1U) * AteccLimit::kCountsPerTry;
     }
   }
   if (ok && wrong == nullptr) {
@@ -388,7 +404,9 @@ bool check_finished(const AteccBench& b, const std::uint8_t sn[kSnBytes], const 
   if (wrong != nullptr) {
     say(b, "ERR bind: %s (count %lu -> %lu)", wrong, static_cast<unsigned long>(before),
         static_cast<unsigned long>(after));
-    b.print("Don't use this chip and don't lock another one.");
+    b.print(costs_more ? "This firmware does not fit this chip yet. Keep it, lock no other one, run atecc sparetest and "
+                         "send the log."
+                       : "Don't use this chip and don't lock another one.");
     return false;
   }
 
@@ -416,10 +434,24 @@ bool check_finished(const AteccBench& b, const std::uint8_t sn[kSnBytes], const 
 }  // namespace
 
 // ------------------------------------------------------------------ setup config
-bool atecc_setup_config(const AteccBench& b, const char* serial) noexcept {
+bool atecc_setup_config(const AteccBench& b, const char* serial, const char* plan_crc) noexcept {
   std::uint8_t now[plan::kConfigBytes], want[plan::kConfigBytes], sn[kSnBytes];
   if (!find_chip(b, serial, now, sn)) {
     (void)b.se.sleep();
+    return false;
+  }
+  // The plan in this image has to be the one that was compared with the docs:
+  // an image from last week would lock last week's plan. The right number is not
+  // printed here, or it would be typed in without a look.
+  intended_config(now, want);
+  std::uint32_t typed = 0;
+  if (!parse_hex(plan_crc, 4U, typed) || typed != settings_crc(want)) {
+    (void)b.se.sleep();
+    b.print(plan_crc == nullptr
+                ? "ERR the CRC of the plan is missing: atecc setup config <serial> <CRC>. Nothing was changed."
+                : "ERR that is not the CRC of the plan in this image (4 hex digits). Nothing was changed.");
+    b.print("Compare `atecc plan` of this image with section 3 of docs/security/atecc_try_limit.md, and its planned CRC");
+    b.print("with section 8.2. Both the same: type that CRC. If not, the image is old: build and flash it again.");
     return false;
   }
   if (now[plan::kOffLockConfig] == plan::kLocked) {
@@ -433,7 +465,6 @@ bool atecc_setup_config(const AteccBench& b, const char* serial) noexcept {
     say(b, "ERR the config zone is LOCKED and byte %d is not as planned. This chip can't be used.", diff);
     return false;
   }
-  intended_config(now, want);
   const int odd = first_unexpected(now, want);
   if (odd != -1 || plan::first_difference(want) != -1) {
     (void)b.se.sleep();

@@ -99,17 +99,21 @@ class ChangedWriteBus final : public knd::drv::II2c {
 
 enum class Step { kPlan, kConfig, kData, kSpare };
 
-bool run_on(Atecc608& se, SimAteccBus& bus, Step step, const char* serial) {
+std::string planned_crc();
+bool run_on(Atecc608& se, SimAteccBus& bus, Step step, const char* serial, const char* plan_crc) {
   const AteccBench bench{se, print, random_bytes, now_ms};
   g_clock = &bus;
   g_lines.clear();
   switch (step) {
     case Step::kPlan: return knd::bringup::atecc_show_plan(bench);
-    case Step::kConfig: return knd::bringup::atecc_setup_config(bench, serial);
+    case Step::kConfig: return knd::bringup::atecc_setup_config(bench, serial, plan_crc);
     case Step::kData: return knd::bringup::atecc_setup_data(bench, serial);
     case Step::kSpare: return knd::bringup::atecc_sparetest(bench, serial);
   }
   return false;
+}
+bool run_on(Atecc608& se, SimAteccBus& bus, Step step, const char* serial) {
+  return run_on(se, bus, step, serial, planned_crc().c_str());
 }
 bool run(SimAteccBus& bus, Step step, const std::string& serial) {
   Atecc608 se(bus);
@@ -424,6 +428,41 @@ void test_refusals() {
     CHECK(run(chip, Step::kConfig, upper));
   }
 
+  // The check number of the plan: without the right one nothing is written, not even on a chip that is half done.
+  {
+    SimAtecc608 half = blank;
+    half.nvm.config[18] = kPlanned[2];
+    const std::string crc = planned_crc();  // 0x and four digits
+    std::string other = crc, upper = crc;
+    other[5] = other[5] == '0' ? '1' : '0';
+    for (char& c : upper) c = c >= 'a' && c <= 'f' ? static_cast<char>(c - 'a' + 'A') : c;
+    const auto config = [&](SimAtecc608& chip, const char* typed) {
+      SimAteccBus bus(chip);
+      Atecc608 se(bus);
+      return run_on(se, bus, Step::kConfig, sn.c_str(), typed);
+    };
+    const std::string bad[] = {"", "0x", other, other.substr(2), crc.substr(0, 5), crc.substr(2, 3), crc + "0",
+                               crc.substr(2) + "0", "0" + crc, "x" + crc.substr(2), sn, crc.substr(2, 3) + "g"};
+    for (const SimAtecc608& start : {blank, half, config_done}) {
+      for (const std::string& typed : bad) {
+        SimAtecc608 chip = start;
+        CHECK(!config(chip, typed.c_str()));
+        CHECK(same_bytes(chip, start));
+        CHECK(has_line("ERR") && has_line("Nothing was changed.") && has_line("`atecc plan`"));
+      }
+      SimAtecc608 chip = start;
+      CHECK(!config(chip, nullptr));
+      CHECK(same_bytes(chip, start));
+      CHECK(has_line("ERR the CRC of the plan is missing"));
+    }
+    CHECK(crc == "0x8aa5");  // the number in the docs
+    for (const std::string& typed : {crc, crc.substr(2), upper, upper.substr(2)}) {
+      SimAtecc608 chip = half;
+      CHECK(config(chip, typed.c_str()));
+      CHECK(config_as_planned(chip, blank, false));
+    }
+  }
+
   // Everything written but not locked: the data zone has to wait.
   {
     SimAtecc608 chip = blank;
@@ -454,8 +493,10 @@ void test_refusals() {
     CHECK(ok);
     if (!ok) std::printf("  (byte %u) %s\n", static_cast<unsigned>(i), g_lines.back().c_str());
   }
-  // Locked with something else in it.
-  for (const std::size_t i : {18U, 24U, 29U, 72U, 91U, 104U}) {
+  // Locked with something else in it. All the bytes that are in the CRC: setup data doesn't ask for that number,
+  // because it compares them itself.
+  for (std::size_t i = 16U; i < 128U; ++i) {
+    if ((i >= 52U && i <= 67U) || (i >= 84U && i <= 87U)) continue;
     SimAtecc608 chip = config_done;
     chip.nvm.config[i] = static_cast<std::uint8_t>(chip.nvm.config[i] ^ 0x01U);
     CHECK(untouched(chip, Step::kConfig, sn));
@@ -690,10 +731,13 @@ void test_setup_finds_bad_chips() {
   const struct {
     std::function<void(SimAtecc608&)> make;
     const char* says;
+    bool costs_more = false;  // no fault of the chip: the firmware has the wrong number
   } bad[] = {
       {[](SimAtecc608& c) { c.defects.wrong_hmac = true; }, "ERR bind: not the HMAC-SHA256 of what was written"},
-      {[](SimAtecc608& c) { c.opt.hmac_final_cost = 1U; }, "ERR bind: a try does not cost what"},
-      {[](SimAtecc608& c) { c.defects.hmac_update_cost = 1U; }, "ERR bind: a try does not cost what"},
+      {[](SimAtecc608& c) { c.opt.hmac_final_cost = 1U; }, "ERR bind: a try does not cost what", true},
+      {[](SimAtecc608& c) { c.opt.hmac_start_cost = 2U; }, "ERR bind: a try does not cost what", true},
+      {[](SimAtecc608& c) { c.defects.hmac_update_cost = 1U; }, "ERR bind: a try does not cost what", true},
+      {[](SimAtecc608& c) { c.opt.hmac_start_cost = 0U; }, "ERR bind: a try does not cost what"},
       {[](SimAtecc608& c) { c.defects.limit_ignored = true; }, "ERR bind: slot 2 still answers after 10 tries"},
       {[](SimAtecc608& c) { c.defects.nonce_clears_auth = true; },
        "ERR writes under the factory key: no usable answer"},
@@ -703,6 +747,10 @@ void test_setup_finds_bad_chips() {
     b.make(chip);
     CHECK(!run(chip, Step::kData, sn));
     CHECK(has_line(b.says) && !has_line("OK"));
+    CHECK_EQ(g_lines.back() == "This firmware does not fit this chip yet. Keep it, lock no other one, run atecc "
+                               "sparetest and send the log.",
+             b.costs_more);
+    CHECK(!b.costs_more || !has_line("Don't use this chip"));
     if (!has_line(b.says)) dump_lines();
   }
   SimAtecc608 chip = locked_config(blank);

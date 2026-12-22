@@ -8,7 +8,8 @@
 // - The two setup steps and the spare test only exist with KND_ATECC_LOCK
 //   (CMake option, default off). Nothing else in the firmware calls
 //   Atecc608::lock_zone(); bringup/check_no_lock.cmake keeps it that way.
-// - Each of them wants the chip's serial number typed in.
+// - Each of them wants the chip's serial number typed in, and the config lock
+//   the CRC of the plan as well: an old image has an old plan.
 // - A lock is only sent after everything that can be read back was read back
 //   and compared, and always with a CRC the chip checks against its own bytes.
 // - Any bus error or surprise stops before the lock. Both steps can be run
@@ -41,13 +42,15 @@ bool atecc_show_plan(const AteccBench& b) noexcept;
 // `serial`: the 18 hex digits `atecc` prints. All three return true only when
 // everything was as it should be, and print what happened either way.
 
-// PERMANENT. Writes the planned config bytes, compares all 128, locks the config zone.
-bool atecc_setup_config(const AteccBench& b, const char* serial) noexcept;
+// PERMANENT. Writes the planned config bytes, compares all 128, locks the
+// config zone. `plan_crc`: the planned CRC as `atecc plan` prints it, 4 hex
+// digits with or without 0x. Missing (nullptr) or wrong: nothing is written.
+bool atecc_setup_config(const AteccBench& b, const char* serial, const char* plan_crc) noexcept;
 
 // PERMANENT. Fills every slot and the OTP zone, locks them, and checks the
 // finished chip: each key by using it, 10 tries that answer and an 11th that
 // doesn't. On a chip that is locked already it only does the check, and can't
-// compare slot 2 any more.
+// compare slot 2 any more. It needs no CRC: it compares every setting itself.
 bool atecc_setup_data(const AteccBench& b, const char* serial) noexcept;
 
 // The measurements that must pass on a spare chip before a real one is locked
