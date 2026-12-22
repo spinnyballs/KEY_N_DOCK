@@ -46,7 +46,7 @@ struct AteccSimOptions {               // unknowns of the real chip, one switch 
   std::uint32_t hmac_final_cost = 0;   // P1: a second count at finalize (checked against the limit too)
   // P6: KDF, MAC, GenDig, CheckMac, AES on a limited slot count and are refused at the limit
   bool other_commands_count = true;
-  bool bad_match_refuses = true;       // P4: blank / unequal / not a multiple of 32: refuse (true) or no limit (false)
+  bool bad_match_refuses = true;       // P4: blank / unequal copies / above the range: refuse (true) or no limit (false)
   bool counter_stops_at_match = true;  // P3
   std::uint32_t power_cut_extra_counts = 0;  // P12
   std::uint32_t watchdog_us = 700000;
@@ -321,8 +321,9 @@ class SimAtecc608 {
   // Unknowns that AteccSimOptions has no switch for. The defaults are the
   // readings that are worse for the host; each is a GUESS for a spare-chip test.
   // Nonce with param2 0x8000 (TempKey instead of the RNG) leaves the TempKey
-  // flags as they were, as CAL's host code says. Then GenDig(slot), Nonce 0x8000
-  // gives the host a known TempKey that still counts as "GenDig over slot".
+  // flags as they were: the 508A data sheet and CAL's host code both say so. Then
+  // GenDig(slot), Nonce 0x8000 gives the host a known TempKey that still counts
+  // as "GenDig over slot". ReqAuth on the write keys is there because of this.
   bool nonce_calc_keeps_flags = true;
   // A SHA result put into TempKey counts as made by the RNG (SourceFlag = Rand),
   // so it passes ReqRandom. Then a recorded Nonce can be rebuilt with SHA.
@@ -360,6 +361,15 @@ class SimAtecc608 {
     bool nonce_calc_is_random = false;     // P8b: Nonce with param2 0x8000 sets SourceFlag = Rand
     bool new_tempkey_keeps_gendig = false; // P8b: pass-through nonce, SHA, KDF leave the GenDig flags
     bool any_write_key = false;            // P25: a GenDig over any slot authorises any encrypted write
+    bool req_auth_ignored = false;         // KeyConfig.ReqAuth has no effect
+    bool any_auth_key = false;             // a CheckMac with any slot opens every ReqAuth key
+    bool auth_survives_use = false;        // one CheckMac opens the key for more than one command
+    bool auth_survives_sleep = false;
+    bool auth_without_nonce = false;       // a CheckMac over a challenge from the host opens keys too
+    bool checkmac_always_matches = false;
+    bool no_mac_ignored = false;           // MAC and SHA HMAC work with NoMac keys
+    bool checkmac_keeps_tempkey = false;   // a second CheckMac over the same nonce works
+    bool update_extra_says_ok = false;     // P7: UpdateExtra mode 2 answers 0 but changes nothing: harmless
     bool kdf_into_any_slot = false;        // P14: KDF results may go into slots with PubInfo 0
     bool kdf_output_allowed = false;       // P6: ChipOptions does not hold KDF results back
     bool every_slot_lockable = false;      // P18: KeyConfig.Lockable is ignored
@@ -393,6 +403,7 @@ class SimAtecc608 {
   bool data_locked() const { return nvm.config[86] != 0x55U; }
   bool tempkey_valid() const { return tk_.valid; }
   bool sha_context_active() const { return ctx_ != Ctx::kNone; }
+  bool authorised(unsigned slot) const { return auth_valid_ && auth_key_ == slot; }
   void serial_number(std::uint8_t sn[9]) const {
     std::memcpy(sn, nvm.config, 4U);
     std::memcpy(sn + 4, nvm.config + 8, 5U);
@@ -435,6 +446,8 @@ class SimAtecc608 {
   bool msg_digest_valid_ = false;
   std::uint8_t alt_key_[32] = {};
   bool alt_key_valid_ = false;
+  bool auth_valid_ = false;     // AuthValid: a CheckMac with slot auth_key_ matched
+  std::uint8_t auth_key_ = 0U;  // AuthKeyID
   Ctx ctx_ = Ctx::kNone;
   knd::crypto::Sha256 sha_ = {};
   knd::crypto::HmacSha256 hmac_ = {};
@@ -521,6 +534,7 @@ class SimAtecc608 {
     msg_digest_valid_ = false;
     knd::crypto::wipe(alt_key_, sizeof(alt_key_));
     alt_key_valid_ = false;
+    if (!defects.auth_survives_sleep) auth_valid_ = false;
     clear_context();
     knd::crypto::wipe(out_, sizeof(out_));
     out_len_ = 0;
@@ -642,9 +656,10 @@ class SimAtecc608 {
         if (m[i] != 0U) return false;
       }
     }
-    // GUESS: a multiple of 32 above the counter range is treated as damaged too.
-    if (a == b && a % 32U == 0U && a <= atecc_detail::kMatchMax) {
-      limit = a;
+    // The low five bits are ignored (508A data sheet). GUESS: equal copies above
+    // the counter range (a blank slot) are treated as damaged.
+    if (a == b && a <= atecc_detail::kCounterMax) {
+      limit = a & ~31U;
       return true;
     }
     if (opt.bad_match_refuses) return false;
@@ -659,7 +674,7 @@ class SimAtecc608 {
     if (!data_locked() && !limit_before_data_lock) return atecc_detail::kOk;
     std::uint32_t limit = 0;
     if (!counter0_limit(limit)) {
-      note("limited key in slot %u refused: match value is blank, unequal or not a multiple of 32", slot);
+      note("limited key in slot %u refused: match value is blank or its copies differ", slot);
       return atecc_detail::kExec;
     }
     const std::uint32_t c = nvm.counter[0];
@@ -1106,14 +1121,10 @@ class SimAtecc608 {
       note("4-byte write to encrypted-write slot %u", slot);
       return kExec;
     }
-    if (!enc) {
-      // GUESS: a Microchip page names 0x82; only 0xC2 is proven on hardware,
-      // so the model refuses anything else.
-      note("write to encrypted-write slot %u without zone bit 6", slot);
-      return kExec;
-    }
+    // The MAC makes it an encrypted write. Zone byte 0x82 works like 0xC2: a
+    // shipping product sends it (Coldcard, ae_encrypted_write32).
     if (!has_mac) {
-      note("encrypted write to slot %u without a MAC", slot);
+      note("clear write to encrypted-write slot %u", slot);
       return kExec;
     }
     const std::uint8_t st = decrypt_write(p1, p2, slot, d, d + 32, plain);
@@ -1125,21 +1136,30 @@ class SimAtecc608 {
 
   // ------------------------------------------------------------------ GenDig, MAC, CheckMac
   // Rules for a symmetric key in a slot named by a command that is not SHA:
-  // no ECC private key, ReqRandom needs a random TempKey, ReqAuth is not modelled.
+  // no ECC private key; ReqRandom needs a random TempKey; ReqAuth needs a
+  // CheckMac with the AuthKey slot since the last sleep, and uses it up.
   std::uint8_t key_rules(unsigned slot, bool uses_random_tempkey) {
     using namespace atecc_detail;
     const std::uint16_t kc = key_config(slot);
     if ((kc & 0x0001U) != 0U) return kExec;
-    if ((kc & 0x0080U) != 0U) {
-      note("slot %u has ReqAuth, which is not modelled: refused", slot);
-      return kExec;
-    }
     if ((kc & 0x0040U) != 0U && !uses_random_tempkey && !defects.req_random_ignored) {
       note("slot %u has ReqRandom but TempKey was not made with the RNG", slot);
       return kExec;
     }
-    return kOk;
+    return use_auth(slot);
   }
+  std::uint8_t use_auth(unsigned slot) {
+    const std::uint16_t kc = key_config(slot);
+    if ((kc & 0x0080U) == 0U || defects.req_auth_ignored) return atecc_detail::kOk;
+    const unsigned auth_slot = (kc >> 8) & 0x0FU;
+    if (!auth_valid_ || (auth_key_ != auth_slot && !defects.any_auth_key)) {
+      note("slot %u has ReqAuth: no CheckMac with slot %u before", slot, auth_slot);
+      return atecc_detail::kExec;
+    }
+    if (!defects.auth_survives_use) auth_valid_ = false;
+    return atecc_detail::kOk;
+  }
+  bool no_mac(unsigned slot) const { return (slot_config(slot) & 0x0010U) != 0U && !defects.no_mac_ignored; }
 
   std::uint8_t cmd_gendig(std::uint8_t zone, std::uint16_t key_id, const std::uint8_t* d, std::size_t n) {
     using namespace atecc_detail;
@@ -1179,7 +1199,7 @@ class SimAtecc608 {
         const unsigned slot = key_id;
         std::uint8_t st = key_rules(slot, !tk_.source_fixed);
         if (st == kOk) st = charge_other(slot);
-        no_mac = (slot_config(slot) & 0x0010U) != 0U;
+        no_mac = (slot_config(slot) & 0x0010U) != 0U && !defects.no_mac_ignored;
         if (st == kOk && (no_mac ? n != 4U : n != 0U)) st = kParse;
         if (st != kOk) {
           tk_invalidate();
@@ -1245,7 +1265,7 @@ class SimAtecc608 {
     }
     if (!b1_tk) {
       const unsigned slot = key_id;
-      if ((slot_config(slot) & 0x0010U) != 0U) {
+      if (no_mac(slot)) {
         note("MAC with NoMac slot %u", slot);
         tk_invalidate();
         return kExec;
@@ -1327,8 +1347,14 @@ class SimAtecc608 {
     std::memcpy(msg + 86, other + 11, 2U);
     std::uint8_t expect[32];
     knd::crypto::sha256(msg, sizeof(msg), expect);
-    const bool ok = knd::crypto::ct_equal(expect, d + 32, 32U);
-    if (uses_tk) tk_invalidate();
+    const bool ok = knd::crypto::ct_equal(expect, d + 32, 32U) || defects.checkmac_always_matches;
+    if (uses_tk && !defects.checkmac_keeps_tempkey) tk_invalidate();
+    // Only a match over the nonce sets AuthValid; a miss leaves it alone (508A
+    // data sheet).
+    if (ok && !b1_tk && (b2_tk || defects.auth_without_nonce)) {
+      auth_valid_ = true;
+      auth_key_ = static_cast<std::uint8_t>(key_id);
+    }
     knd::crypto::wipe(msg, sizeof(msg));
     knd::crypto::wipe(expect, sizeof(expect));
     return ok ? kOk : kMiscompare;
@@ -1424,7 +1450,9 @@ class SimAtecc608 {
             note("SHA-HMAC with ECC private key slot %u", slot);
             return kExec;
           }
-          // NoMac, ReqRandom and ReqAuth do not name SHA (fact sheet Q4): not checked.
+          // ReqRandom and ReqAuth do not name SHA (fact sheet Q4). The 508A data
+          // sheet says NoMac stops SHA HMAC too, the 608 sources don't: not
+          // checked, the worse case. An HMAC is no answer for CheckMac anyway.
           const std::uint8_t st = charge(slot, opt.hmac_start_cost);
           if (st != kOk) return st;
           std::memcpy(key, nvm.data[slot], 32U);
@@ -1762,6 +1790,7 @@ class SimAtecc608 {
         counter_encode(nvm.counter[0], nvm.config + 52U);
         return kOk;
       }
+      if (defects.update_extra_says_ok) return kOk;
       note("UpdateExtra decrement mode: refused");
       return kExec;
     }
@@ -1930,7 +1959,7 @@ class SimAteccBus final : public knd::drv::II2c {
 };
 
 // A chip as it leaves bring-up E4: planned config, both zones locked, slot 2 = `bind_secret`, slot 3 = match 32,
-// slots 4 and 5 = the factory key, counter 0 = 0. The planned config bytes are written out again here as plain numbers.
+// slots 1, 4, 5 and 7 = the factory key, counter 0 = 0. The planned config bytes are written out again here as plain numbers.
 inline void sim_provision(SimAtecc608& chip, const std::uint8_t bind_secret[32]) {
   using atecc_detail::put_le16;
   std::uint8_t* c = chip.nvm.config;
@@ -1939,11 +1968,13 @@ inline void sim_provision(SimAtecc608& chip, const std::uint8_t bind_secret[32])
     put_le16(c + 96U + 2U * s, 0x001CU);  // KeyType 7 (SHA key or data)
   }
   put_le16(c + 20U + 2U * 2U, 0x8FAFU);   // slot 2: HMAC key, LimitedUse, never writable
-  put_le16(c + 20U + 2U * 3U, 0x440FU);   // slot 3: match value, clear read, encrypted write under slot 4
-  put_le16(c + 20U + 2U * 4U, 0x458FU);   // slot 4: owner key, secret, encrypted write under slot 5
-  put_le16(c + 20U + 2U * 5U, 0x448FU);   // slot 5: owner key again, encrypted write under slot 4
+  put_le16(c + 20U + 2U * 3U, 0x470FU);   // slot 3: match value, clear read, encrypted write under slot 7
+  put_le16(c + 20U + 2U * 4U, 0x419FU);   // slot 4: owner key, secret, NoMac, encrypted write under slot 1
+  put_le16(c + 20U + 2U * 5U, 0x479FU);   // slot 5: owner key again, NoMac, encrypted write under slot 7
   put_le16(c + 96U + 2U * 4U, 0x005CU);   // slots 4 and 5: ReqRandom
   put_le16(c + 96U + 2U * 5U, 0x005CU);
+  put_le16(c + 96U + 2U * 7U, 0x04DCU);   // slot 7: write key, ReqRandom, ReqAuth with slot 4
+  put_le16(c + 96U + 2U * 1U, 0x05DCU);   // slot 1: write key, ReqRandom, ReqAuth with slot 5
   c[72] = 0xF0U;                          // KdfIvLoc: special HKDF rule off
   c[18] = 0x31U;                          // CountMatch on, match slot 3
   put_le16(c + 90, 0x6802U);              // ChipOptions: IO protection key slot 6, KDF output stays in the chip
@@ -1970,7 +2001,7 @@ inline void sim_provision(SimAtecc608& chip, const std::uint8_t bind_secret[32])
   std::uint8_t fin[sizeof(kLabel) - 1U + 9U];
   std::memcpy(fin, kLabel, sizeof(kLabel) - 1U);
   std::memcpy(fin + sizeof(kLabel) - 1U, sn, 9U);
-  for (const unsigned s : {4U, 5U}) {
+  for (const unsigned s : {1U, 4U, 5U, 7U}) {
     std::memset(chip.nvm.data[s], 0, 36U);
     knd::crypto::sha256(fin, sizeof(fin), chip.nvm.data[s]);
   }

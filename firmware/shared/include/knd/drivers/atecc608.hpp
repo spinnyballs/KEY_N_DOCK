@@ -41,6 +41,7 @@ class Atecc608 {
   static constexpr std::uint8_t kOpRandom = 0x1BU;
   static constexpr std::uint8_t kOpUpdateExtra = 0x20U;
   static constexpr std::uint8_t kOpCounter = 0x24U;
+  static constexpr std::uint8_t kOpCheckMac = 0x28U;
   static constexpr std::uint8_t kOpInfo = 0x30U;
   static constexpr std::uint8_t kOpSha = 0x47U;
   static constexpr std::uint8_t kOpKdf = 0x56U;
@@ -61,7 +62,7 @@ class Atecc608 {
 
   // Status byte in a 4-byte response.
   static constexpr std::uint8_t kStatusOk = 0x00U;
-  static constexpr std::uint8_t kStatusMiscompare = 0x01U;  // a MAC did not match
+  static constexpr std::uint8_t kStatusMiscompare = 0x01U;  // CheckMac: wrong key
   static constexpr std::uint8_t kStatusParse = 0x03U;
   static constexpr std::uint8_t kStatusExecution = 0x0FU;   // refused in this state (also: use limit reached)
   static constexpr std::uint8_t kStatusWatchdog = 0xEEU;    // about to fall asleep: idle, wake, start again
@@ -69,7 +70,8 @@ class Atecc608 {
   static constexpr std::uint8_t kStatusNone = 0xFEU;        // not a chip value: no valid answer came back
   static constexpr std::uint8_t kStatusAfterWake = 0x11U;
 
-  static constexpr std::size_t kMaxPacket = 7U + 64U;
+  static constexpr std::size_t kCheckMacBytes = 32U + 32U + 13U;  // challenge, response, OtherData
+  static constexpr std::size_t kMaxPacket = 7U + kCheckMacBytes;
   static constexpr std::size_t kMaxResponse = 3U + 64U;
 
   explicit Atecc608(II2c& bus) noexcept : bus_(bus) {}
@@ -111,6 +113,12 @@ class Atecc608 {
   [[nodiscard]] bool nonce_random(const std::uint8_t num_in[20], std::uint8_t rand_out[32]) noexcept;
   // GenDig over the key in a data slot (no OtherData: see calib_gendig.c).
   [[nodiscard]] bool gendig_data(std::uint8_t slot) noexcept;
+
+  // CheckMac, mode 0x01: is `response` the hash of the key in `slot` and of the
+  // random TempKey (nonce_random() just before)? OtherData is all zero. If so,
+  // the slots that name this one as AuthKey may be used once. False with
+  // kStatusMiscompare: another key. Uses up TempKey.
+  [[nodiscard]] bool check_mac(std::uint8_t slot, const std::uint8_t response[32]) noexcept;
 
   // 32-byte clear read of a data slot (IsSecret = 0, data zone locked).
   [[nodiscard]] bool read_data32(std::uint8_t slot, std::uint8_t block, std::uint8_t out[32]) noexcept;

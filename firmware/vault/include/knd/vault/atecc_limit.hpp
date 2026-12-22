@@ -15,6 +15,10 @@
 //          Slot 4 authorises writes to slots 3 and 5, slot 5 writes to slot 4.
 //          The owner is whoever's key is in slot 4.
 //
+// Every write has two steps: a CheckMac that proves K_cm, which opens a write
+// key for one use, then the encrypted write under that key. The write keys
+// (slots 7 and 1) are the public factory key for good.
+//
 // A hand-over writes one key slot at a time, authorised by the other one, and
 // never the one that authorises the next step last: adopt() writes slot 5,
 // then 4; release() slot 4, then 5. So a write that loses power half way (a
@@ -34,8 +38,8 @@ namespace knd::vault {
 class AteccLimit final : public hal::IHardwareBinder {
  public:
   // Counts one HMAC costs. ASSUMPTION: one, at HMAC start (all sources say
-  // so, none shows it for HMAC on a 608B). Bring-up E4 step P1 measures it;
-  // if it is 2, change it here and nowhere else.
+  // so, none shows it for HMAC on a 608B). Bring-up E4 step P1 measures it. If
+  // it is 2: change it here and in the bench tests P1 and P2 (atecc_setup.cpp).
   static constexpr std::uint32_t kCountsPerTry = 1U;
   static constexpr std::uint32_t kWindowCounts = hal::kSeTryWindow * kCountsPerTry;
   static constexpr std::uint32_t kMatchStep = 32U;
@@ -68,8 +72,11 @@ class AteccLimit final : public hal::IHardwareBinder {
   static bool decode_match(const std::uint8_t block[32], std::uint32_t& match) noexcept;
   // root == nullptr: the factory key.
   static void owner_key(const std::uint8_t* root, const std::uint8_t sn[9], std::uint8_t key[32]) noexcept;
-  // Host side of the encrypted write (cryptoauthlib atcah_nonce,
+  // Host side of an owner's write: the proof (cryptoauthlib atcah_nonce,
+  // atcah_check_mac with mode 0x01), then the encrypted write (atcah_nonce,
   // atcah_gen_dig, atcah_write_auth_mac).
+  static void owner_proof(const std::uint8_t rand_out[32], const std::uint8_t num_in[20], const std::uint8_t key[32],
+                          const std::uint8_t sn[9], std::uint8_t response[32]) noexcept;
   static void session_key(const std::uint8_t rand_out[32], const std::uint8_t num_in[20], std::uint8_t key_slot,
                           const std::uint8_t key[32], const std::uint8_t sn[9], std::uint8_t temp_key[32]) noexcept;
   static void seal_write(const std::uint8_t temp_key[32], std::uint8_t param1, std::uint16_t address,
@@ -77,10 +84,10 @@ class AteccLimit final : public hal::IHardwareBinder {
                          std::uint8_t mac[32]) noexcept;
 
  private:
-  // One encrypted write to block 0 of `slot`, authorised by `key`, which must
-  // be in `key_slot`. Chip awake.
-  hal::SeStatus write_owned(std::uint8_t slot, const std::uint8_t plain[32], std::uint8_t key_slot,
-                            const std::uint8_t key[32], const std::uint8_t sn[9]) noexcept;
+  // Writes block 0 of `slot` (3, 4 or 5). `key` is the owner key in the slot
+  // that authorises it. kRefused: it isn't. Chip awake.
+  hal::SeStatus write_owned(std::uint8_t slot, const std::uint8_t plain[32], const std::uint8_t key[32],
+                            const std::uint8_t sn[9]) noexcept;
   // Puts the owner key of `to` into `slot` (4 or 5), authorised by the other
   // one, which must hold that of `from`. Repeating it does no harm.
   hal::SeStatus write_key(std::uint8_t slot, const std::uint8_t* to, const std::uint8_t* from) noexcept;

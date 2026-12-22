@@ -12,11 +12,13 @@ constexpr std::uint32_t kWaitNonceMs = 30U;     // 20
 constexpr std::uint32_t kWaitRandomMs = 60U;    // 23
 constexpr std::uint32_t kWaitCounterMs = 35U;   // 25
 constexpr std::uint32_t kWaitGenDigMs = 35U;    // 25
+constexpr std::uint32_t kWaitCheckMacMs = 60U;  // 40
 constexpr std::uint32_t kWaitShaMs = 50U;       // 36
 constexpr std::uint32_t kWaitWriteMs = 65U;     // 45
 constexpr std::uint32_t kWaitLockMs = 70U;      // 35, and up to 30 % more on the 608B
 
 constexpr std::uint8_t kModeRandomNonce = 0x00U;  // Nonce: mix the chip's random number with ours
+constexpr std::uint8_t kModeCheckMacTempKey = 0x01U;  // second block = TempKey, made with the chip's random number
 constexpr std::uint8_t kModeCounterRead = 0x00U;
 constexpr std::uint8_t kModeCounterIncrement = 0x01U;
 constexpr std::uint8_t kModeLockConfig = 0x00U;  // bit 7 clear: the chip checks our CRC first
@@ -221,6 +223,13 @@ bool Atecc608::nonce_random(const std::uint8_t num_in[20], std::uint8_t rand_out
 bool Atecc608::gendig_data(std::uint8_t slot) noexcept {
   std::uint8_t st = 0;
   return command(kOpGenDig, kZoneData, slot, nullptr, 0U, &st, 1U, kWaitGenDigMs);
+}
+
+bool Atecc608::check_mac(std::uint8_t slot, const std::uint8_t response[32]) noexcept {
+  std::uint8_t body[kCheckMacBytes] = {};  // the challenge isn't used in this mode, but has to be there
+  for (std::size_t i = 0; i < 32U; ++i) body[32U + i] = response[i];
+  std::uint8_t st = 0;
+  return command(kOpCheckMac, kModeCheckMacTempKey, slot, body, sizeof(body), &st, 1U, kWaitCheckMacMs);
 }
 
 bool Atecc608::read_data32(std::uint8_t slot, std::uint8_t block, std::uint8_t out[32]) noexcept {

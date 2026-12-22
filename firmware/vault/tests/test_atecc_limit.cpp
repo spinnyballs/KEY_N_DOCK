@@ -94,6 +94,15 @@ void test_encrypted_write_vector() {
   CHECK_MEM(mac, hex("880eacf9620723cf601883d12f6eaa5d1260eef3cee3d6fc68c95c84eee98a60").data(), 32);
 }
 
+void test_owner_proof_vector() {
+  // cryptoauthlib atcah_nonce + atcah_check_mac (mode 0x01, OtherData zero),
+  // and the same in Python.
+  const Bytes num_in = range(0x00, 20), rand_out = range(0xA0, 32), key = range(0x40, 32);
+  std::uint8_t response[32];
+  AteccLimit::owner_proof(rand_out.data(), num_in.data(), key.data(), kSn, response);
+  CHECK_MEM(response, hex("9ae59f8e49f9ba1c38ac1fa0d662c6e967bef140eabbcc42d798597510b2ecdf").data(), 32);
+}
+
 void test_match_values() {
   // The whole life of the counter: a multiple of 32, room for a full window,
   // and never more than one step above the smallest that has it.
@@ -220,6 +229,15 @@ void test_frames() {
   CHECK(se.gendig_data(4U));
   CHECK(bus.sent_is("03 07 15 02 04 00 33 48"));
 
+  bus.expect(answer({0x00}));
+  CHECK(se.check_mac(4U, range(0x20, 32).data()));  // 32 unused bytes, the response, 13 zero bytes
+  CHECK(bus.sent_is("03 54 28 01 04 00 0000000000000000000000000000000000000000000000000000000000000000"
+                    "202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f"
+                    "00000000000000000000000000 26 65"));
+  bus.expect(answer({0x01}));
+  CHECK(!se.check_mac(4U, range(0x20, 32).data()));
+  CHECK_EQ(se.last_status(), Atecc608::kStatusMiscompare);
+
   bus.expect(answer(range(0x10, 32)));
   CHECK(se.read_data32(3U, 0U, out));
   CHECK_MEM(out, range(0x10, 32).data(), 32);
@@ -329,7 +347,7 @@ enum class Fault {
   kCutInWrite,  // ... or while the chip writes a slot: a mix of old and new
 };
 
-// Just enough of a chip for the good path: slots 2, 3, 4, Counter 0, busy
+// Just enough of a chip for the good path: slots 1 to 5 and 7, Counter 0, busy
 // times at their maximum and the shortest watchdog.
 class FakeSe final : public knd::drv::II2c {
  public:
@@ -363,6 +381,7 @@ class FakeSe final : public knd::drv::II2c {
   }
   void revive() {
     dead = awake_ = temp_ok_ = sha_on_ = false;
+    proof_ = 0;
     fault = Fault::kNone;
   }
   std::uint32_t match() const {
@@ -395,7 +414,10 @@ class FakeSe final : public knd::drv::II2c {
     if (f == Fault::kBitFlip) p[n / 2U] = static_cast<std::uint8_t>(p[n / 2U] ^ 0x04U);
     lost_ = f == Fault::kLostAnswer;
     if (p.size() == 1U) {
-      if (p[0] == 0x01U) temp_ok_ = sha_on_ = false;
+      if (p[0] == 0x01U) {
+        temp_ok_ = sha_on_ = false;
+        proof_ = 0;
+      }
       if (p[0] == 0x01U || p[0] == 0x02U) awake_ = false;
       return after(f, p[0] <= 0x02U);
     }
@@ -421,6 +443,7 @@ class FakeSe final : public knd::drv::II2c {
     now_us_ += us;
     if (awake_ && now_us_ - woke_us_ > 700000U) {
       awake_ = temp_ok_ = sha_on_ = false;
+      proof_ = 0;
       ++watchdog_bites;
     }
   }
@@ -504,9 +527,25 @@ class FakeSe final : public knd::drv::II2c {
       gendig_slot_ = -1;
       return reply(rnd);
     }
-    if (op == 0x15U && p1 == 0x02U && (lo == 4U || lo == 5U) && temp_ok_) {
-      takes(25);
+    if (op == 0x28U && p1 == 0x01U && (lo == 4U || lo == 5U) && hi == 0U && in.size() == 77U) {
+      takes(40);
+      if (!temp_ok_) return reply({0x0F});
+      temp_ok_ = false;
+      Bytes tail(24, 0);  // OtherData is zero, so only the serial number is left
+      tail[15] = kSn[8];
+      tail[20] = kSn[0];
+      tail[21] = kSn[1];
       const std::uint8_t* key = owner_slot[lo - 4U];
+      if (sha({Bytes(key, key + 32), temp_, tail}) != Bytes(in.begin() + 32, in.begin() + 64)) return reply({0x01});
+      proof_ = lo;
+      return reply({0x00});
+    }
+    if (op == 0x15U && p1 == 0x02U && (lo == 7U || lo == 1U) && temp_ok_) {
+      takes(25);
+      if (proof_ != (lo == 7U ? 4 : 5)) return reply({0x0F});  // KeyConfig.ReqAuth, AuthKey
+      proof_ = 0;
+      std::uint8_t key[32];
+      AteccLimit::owner_key(nullptr, kSn, key);
       temp_ = sha({Bytes(key, key + 32), command_tail(op, p1, lo, hi), temp_});
       gendig_slot_ = lo;
       return reply({0x00});
@@ -516,7 +555,7 @@ class FakeSe final : public knd::drv::II2c {
       const bool owner = lo != 0x18U;
       if (owner && lose_owner_answers) lost_ = true;
       if (owner && damage_owner_writes) return reply({0xFF});
-      if (!temp_ok_ || gendig_slot_ != (lo == 0x20U ? 5 : 4)) return reply({0x0F});  // SlotConfig.WriteKey
+      if (!temp_ok_ || gendig_slot_ != (lo == 0x20U ? 1 : 7)) return reply({0x0F});  // SlotConfig.WriteKey
       temp_ok_ = false;
       Bytes plain(32);
       for (std::size_t i = 0; i < 32U; ++i) plain[i] = static_cast<std::uint8_t>(in[i] ^ temp_[i]);
@@ -538,6 +577,7 @@ class FakeSe final : public knd::drv::II2c {
   Bytes reply_, temp_, message_;
   std::size_t pos_ = 0;
   int gendig_slot_ = -1;
+  int proof_ = 0;  // the owner slot whose key the host has just proved
   int nonces_ = 0;
 };
 
@@ -702,9 +742,11 @@ void test_settle_and_setup() {
     CHECK(u.limit.check_setup() == SeStatus::kNotConfigured);
   }
   // One wrong bit that matters: slot 2 without LimitedUse, KdfIvLoc not off,
-  // KdfIvStr, a reserved byte, slot 5's KeyConfig.
-  const struct { std::size_t at; std::uint8_t bit; } wrong[] = {{24U, 0x20U}, {72U, 0x10U}, {73U, 1U}, {83U, 1U},
-                                                                {106U, 0x40U}};
+  // KdfIvStr, a reserved byte, slot 5's KeyConfig, slot 4 without NoMac, slots
+  // 7 and 1 without ReqAuth or with another AuthKey.
+  const struct { std::size_t at; std::uint8_t bit; } wrong[] = {
+      {24U, 0x20U},  {72U, 0x10U},  {73U, 1U},    {83U, 1U},    {106U, 0x40U},
+      {28U, 0x10U},  {110U, 0x80U}, {111U, 0x01U}, {98U, 0x80U}, {99U, 0x01U}};
   for (const auto& w : wrong) {
     Rig u;
     u.chip.cfg[w.at] = static_cast<std::uint8_t>(u.chip.cfg[w.at] ^ w.bit);
@@ -889,6 +931,7 @@ void test_open_with_a_chip_that_is_awake() {
 
 int main() {
   test_encrypted_write_vector();
+  test_owner_proof_vector();
   test_match_values();
   test_owner_keys();
   test_frames();

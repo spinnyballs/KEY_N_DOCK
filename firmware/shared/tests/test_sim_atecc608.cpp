@@ -139,11 +139,13 @@ void apply_plan(std::uint8_t* c) {
     put16(c, 96U + 2U * s, 0x001CU);
   }
   put16(c, 24U, 0x8FAFU);
-  put16(c, 26U, 0x440FU);
-  put16(c, 28U, 0x458FU);
-  put16(c, 30U, 0x448FU);
+  put16(c, 26U, 0x470FU);
+  put16(c, 28U, 0x419FU);
+  put16(c, 30U, 0x479FU);
+  put16(c, 98U, 0x05DCU);
   put16(c, 104U, 0x005CU);
   put16(c, 106U, 0x005CU);
+  put16(c, 110U, 0x04DCU);
   c[18] = 0x31U;
   c[72] = 0xF0U;
   put16(c, 90U, 0x6802U);
@@ -303,6 +305,31 @@ Bytes write_payload(const Bytes& tk, std::uint8_t p1, std::uint16_t addr, const 
   return cat({cipher, sha(m)});
 }
 
+// Client response of CheckMac with mode 0x01 (CAL atcah_check_mac).
+Bytes check_mac_response(const Bytes& key, const Bytes& tk, const Bytes& sn, const Bytes& od) {
+  return sha(cat({key, tk, Bytes(od.begin(), od.begin() + 4), Bytes(8, 0U), Bytes(od.begin() + 4, od.begin() + 7),
+                  {sn[8]}, Bytes(od.begin() + 7, od.begin() + 11), {sn[0], sn[1]}, Bytes(od.begin() + 11, od.end())}));
+}
+
+// A recorded proof of the key in an owner slot: Nonce (random), CheckMac.
+struct Proof {
+  Bytes rand_out;
+  Bytes num_in;
+  Bytes body;
+  int status = kNoAnswer;
+};
+Proof prove(Host& h, const Bytes& key, std::uint16_t slot) {
+  Proof p;
+  p.num_in = seq(0x70U, 20U);
+  const Reply n = h.run(kOpNonce, 0x00U, 0x0000U, p.num_in);
+  if (!n.ok || n.status != kOk) return p;
+  p.rand_out = n.data;
+  const Bytes od = seq(0x01U, 13U);
+  p.body = cat({Bytes(32, 0U), check_mac_response(key, nonce_tempkey(p.rand_out, p.num_in), h.serial(), od), od});
+  p.status = h.st(kOpCheckMac, 0x01U, slot, p.body);
+  return p;
+}
+
 // A recorded encrypted write, for the replay attacks.
 struct Session {
   Bytes rand_out;
@@ -366,7 +393,13 @@ struct Provisioned {
   }
   void set_counter(std::uint32_t v) { chip.nvm.counter[0] = v; }
   long count() { return h.counter(0); }
-  int raise_match(std::uint32_t m) { return enc_write(h, owner, 4U, 0x0018U, match_block(m)).status; }
+  // The owner's write: proof of `key` for owner slot 4 or 5, then the write under the public key it opens.
+  Session owned_write(const Bytes& key, std::uint16_t owner_slot, std::uint16_t addr, const Bytes& plain) {
+    Session s;
+    s.status = prove(h, key, owner_slot).status;
+    return s.status == kOk ? enc_write(h, factory_key(sn), owner_slot == 4U ? 7U : 1U, addr, plain) : s;
+  }
+  int raise_match(std::uint32_t m) { return owned_write(owner, 4U, 0x0018U, match_block(m)).status; }
 };
 
 // The chip of the encrypted-write vector (fact sheet Q5): serial 0123BB88A662A58AEE,
@@ -559,14 +592,14 @@ void test_config_data_and_locks() {
   }
   img = h.config();
   CHECK(same(img, planned));
-  CHECK_EQ(crc(img), 0x35ADU);
+  CHECK_EQ(crc(img), 0x6C1CU);
   CHECK_EQ(h.st(kOpUpdateExtra, 0x00U, 0x0012U), kExec);  // UpdateExtra waits for the config lock (GUESS)
   CHECK_EQ(h.st(kOpCounter, 0x01U, 0x0000U), kExec);      // so does Counter(increment) (GUESS)
   CHECK_EQ(h.st(kOpRead, 0x82U, 0x0010U), kExec);         // no data reads before the locks
   CHECK_EQ(h.st(kOpWrite, 0x82U, 0x0010U, Bytes(32, 0U)), kExec);  // no data writes before the config lock
-  CHECK_EQ(h.lock(0x00U, 0x35ADU), kOk);
+  CHECK_EQ(h.lock(0x00U, 0x6C1CU), kOk);
   CHECK(chip.config_locked());
-  CHECK_EQ(h.lock(0x00U, 0x35ADU), kExec);
+  CHECK_EQ(h.lock(0x00U, 0x6C1CU), kExec);
   CHECK_EQ(h.st(kOpWrite, 0x00U, 0x0004U, hex("C0000000")), kExec);  // config is permanent now
 
   // UserExtra: once, while it is 0x00. Mode 2 (508 counter decrement) is refused (P7).
@@ -757,7 +790,7 @@ void test_encrypted_write_vector() {
     CHECK(same(n.data, rand_out));
     CHECK_EQ(h.st(kOpGenDig, 0x02U, 0x0003U), kOk);
   };
-  // The bad ones first: wrong MAC, then the 0x82 form (refused, GUESS), each uses up TempKey.
+  // The bad ones first: a wrong MAC, and the 0x82 form with the MAC of 0xC2. Each uses up TempKey.
   setup();
   Bytes bad = cat({cipher, mac_c2});
   bad[63] = static_cast<std::uint8_t>(bad[63] ^ 0x80U);
@@ -765,8 +798,13 @@ void test_encrypted_write_vector() {
   CHECK_EQ(h.st(kOpWrite, 0xC2U, 0x0040U, bad), kExec);
   CHECK_EQ(h.st(kOpWrite, 0xC2U, 0x0040U, cat({cipher, mac_c2})), kExec);  // TempKey is gone
   setup();
-  CHECK_EQ(h.st(kOpWrite, 0x82U, 0x0040U, cat({cipher, mac_82})), kExec);
+  CHECK_EQ(h.st(kOpWrite, 0x82U, 0x0040U, cat({cipher, mac_c2})), kExec);
   CHECK(same(Bytes(chip.nvm.data[8], chip.nvm.data[8] + 32), before));
+  // Zone byte 0x82 with its own MAC is an encrypted write too (Coldcard).
+  setup();
+  CHECK_EQ(h.st(kOpWrite, 0x82U, 0x0040U, cat({cipher, mac_82})), kOk);
+  CHECK(same(h.read32(0x02U, 0x0040U), plain));
+  std::memcpy(chip.nvm.data[8], before.data(), 32U);
   CHECK_EQ(h.st(kOpWrite, 0x82U, 0x0040U, plain), kExec);  // clear write to an encrypted-write slot
   // The vector itself.
   setup();
@@ -844,6 +882,63 @@ void test_mac_gendig_checkmac_vectors() {
   wrong[0] = static_cast<std::uint8_t>(wrong[0] ^ 0x01U);
   CHECK_EQ(h.st(kOpCheckMac, 0x00U, 0x0003U, cat({chal, wrong, od})), kMiscompare);
   CHECK_EQ(h.st(kOpCheckMac, 0x00U, 0x0003U, cat({chal, resp})), kParse);
+  // The helper of the proof, mode 0x01, against CAL atcah_check_mac.
+  CHECK(same(check_mac_response(seq(0x40U, 32U), nonce_tempkey(seq(0xA0U, 32U), seq(0x00U, 20U)), hex(kSerialHex), od),
+             hex("0b09340c9091ffa9d1fc8e8a8fd728cce59b09974a7601d5e60c83b396694707")));
+}
+
+void test_req_auth() {
+  // KeyConfig.ReqAuth: slot 7 after a proof for slot 4, slot 1 after one for slot 5, once.
+  Provisioned p(34U);
+  Host& h = p.h;
+  const Bytes factory = factory_key(p.sn);
+  auto gendig = [&](std::uint16_t slot) {
+    CHECK_EQ(h.st(kOpNonce, 0x00U, 0x0000U, seq(0x00U, 20U)), kOk);
+    return h.st(kOpGenDig, 0x02U, slot);
+  };
+  CHECK_EQ(gendig(7U), kExec);
+  CHECK_EQ(gendig(1U), kExec);
+  CHECK_EQ(prove(h, p.owner, 4U).status, kOk);
+  CHECK(p.chip.authorised(4U));
+  CHECK_EQ(gendig(1U), kExec);  // the other one's
+  CHECK_EQ(gendig(7U), kOk);    // Nonce in between, and idle / wake before each command: the proof stays
+  CHECK(!p.chip.authorised(4U));
+  CHECK_EQ(gendig(7U), kExec);  // used up
+  CHECK_EQ(prove(h, p.owner, 5U).status, kOk);
+  CHECK_EQ(gendig(7U), kExec);
+  CHECK_EQ(gendig(1U), kOk);
+  // A wrong key opens nothing, and does not take back what a right one opened.
+  CHECK_EQ(prove(h, seq(0x00U, 32U), 4U).status, kMiscompare);
+  CHECK_EQ(gendig(7U), kExec);
+  CHECK_EQ(prove(h, p.owner, 4U).status, kOk);
+  CHECK_EQ(prove(h, seq(0x00U, 32U), 4U).status, kMiscompare);
+  CHECK_EQ(gendig(7U), kOk);
+  // Sleep ends it.
+  CHECK_EQ(prove(h, p.owner, 4U).status, kOk);
+  CHECK(h.sleep());
+  CHECK_EQ(gendig(7U), kExec);
+  // ReqRandom: neither a challenge nor a nonce of the host's choice.
+  const Bytes od(13, 0U);
+  CHECK_EQ(h.st(kOpCheckMac, 0x00U, 0x0004U, Bytes(77, 0U)), kExec);
+  const Bytes mine = seq(0x00U, 32U);
+  CHECK_EQ(h.st(kOpNonce, 0x03U, 0x0000U, mine), kOk);
+  CHECK_EQ(h.st(kOpCheckMac, 0x05U, 0x0004U, cat({Bytes(32, 0U), check_mac_response(p.owner, mine, p.sn, od), od})),
+           kExec);
+  // The same proof twice: the second nonce is another one.
+  const Proof rec = prove(h, p.owner, 4U);
+  CHECK_EQ(gendig(7U), kOk);
+  CHECK_EQ(h.st(kOpNonce, 0x00U, 0x0000U, rec.num_in), kOk);
+  CHECK_EQ(h.st(kOpCheckMac, 0x01U, 0x0004U, rec.body), kMiscompare);
+  // NoMac: the chip does not make the proof itself.
+  CHECK_EQ(h.st(kOpNonce, 0x00U, 0x0000U, seq(0x00U, 20U)), kOk);
+  CHECK_EQ(h.st(kOpMac, 0x01U, 0x0004U), kExec);
+  p.chip.defects.no_mac_ignored = true;
+  const Reply n = h.run(kOpNonce, 0x00U, 0x0000U, seq(0x00U, 20U));
+  const Reply mac = h.run(kOpMac, 0x01U, 0x0004U);
+  CHECK(same(mac.data, check_mac_response(p.owner, nonce_tempkey(n.data, seq(0x00U, 20U)), p.sn,
+                                          cat({{kOpMac, 0x01U, 0x04U, 0x00U}, Bytes(9, 0U)}))));
+  p.chip.defects.no_mac_ignored = false;
+  CHECK(same(factory, p.owner));
 }
 
 void test_sha_and_context() {
@@ -992,81 +1087,98 @@ void test_attacks_p8() {
   CHECK_EQ(h.st(kOpWrite, 0x82U, 0x0018U, huge), kExec);
   CHECK_EQ(h.st(kOpWrite, 0x02U, 0x0018U, hex("E0FF1F00")), kExec);
   CHECK_EQ(h.st(kOpWrite, 0xC2U, 0x0018U, huge), kExec);  // bit 6 but no MAC
-  // Wrong MAC; wrong key (a guess).
-  CHECK_EQ(enc_write(h, p.owner, 4U, 0x0018U, huge, true).status, kExec);
-  CHECK_EQ(enc_write(h, seq(0x00U, 32U), 4U, 0x0018U, huge).status, kExec);
+  // Without the proof the chip won't use the write key, although everybody knows it.
+  const Bytes owner(32, 0xC4U);
+  std::memcpy(p.chip.nvm.data[4], owner.data(), 32U);
+  std::memcpy(p.chip.nvm.data[5], owner.data(), 32U);
+  const Bytes write_key = factory_key(p.sn);
+  CHECK_EQ(enc_write(h, write_key, 7U, 0x0018U, huge).status, kExec);
+  CHECK_EQ(p.owned_write(write_key, 4U, 0x0018U, huge).status, kMiscompare);
+  CHECK_EQ(p.owned_write(seq(0x00U, 32U), 4U, 0x0018U, huge).status, kMiscompare);
+  // With it: a wrong MAC, a wrong key, the wrong write key.
+  CHECK_EQ(prove(h, owner, 4U).status, kOk);
+  CHECK_EQ(enc_write(h, write_key, 7U, 0x0018U, huge, true).status, kExec);
+  CHECK_EQ(prove(h, owner, 4U).status, kOk);
+  CHECK_EQ(enc_write(h, seq(0x00U, 32U), 7U, 0x0018U, huge).status, kExec);
+  CHECK_EQ(p.owned_write(owner, 5U, 0x0018U, huge).status, kExec);
   // The match value itself is public, so GenDig over slot 3 gives a TempKey anyone can compute;
-  // the chip must still refuse it, because slot 3's WriteKey is 4.
+  // the chip must still refuse it, because slot 3's WriteKey is 7.
   CHECK_EQ(enc_write(h, match32, 3U, 0x0018U, huge).status, kExec);
-  // A pass-through nonce cannot feed GenDig over slot 4 (ReqRandom).
-  CHECK_EQ(h.st(kOpNonce, 0x03U, 0x0000U, seq(0x00U, 32U)), kOk);
-  CHECK_EQ(h.st(kOpGenDig, 0x02U, 0x0004U), kExec);
+  // The same with the other slots the host can or could know.
+  for (std::uint16_t s : {std::uint16_t{4}, std::uint16_t{5}}) {
+    CHECK(enc_write(h, owner, s, 0x0018U, huge).status != kOk);
+  }
   CHECK(same(h.read32(0x02U, 0x0018U), match32));
   // The owner's write works.
-  const Session legit = enc_write(h, p.owner, 4U, 0x0018U, match_block(64U));
+  const Session legit = p.owned_write(owner, 4U, 0x0018U, match_block(64U));
   CHECK_EQ(legit.status, kOk);
   CHECK(same(h.read32(0x02U, 0x0018U), match_block(64U)));
   // Replay of the recorded write after a fresh nonce: the MAC no longer fits.
+  CHECK_EQ(prove(h, owner, 4U).status, kOk);
   CHECK_EQ(h.st(kOpNonce, 0x00U, 0x0000U, legit.num_in), kOk);
-  CHECK_EQ(h.st(kOpGenDig, 0x02U, 0x0004U), kOk);
+  CHECK_EQ(h.st(kOpGenDig, 0x02U, 0x0007U), kOk);
   CHECK_EQ(h.st(kOpWrite, 0xC2U, 0x0018U, legit.payload), kExec);
 
-  // GUESS knob nonce_calc_keeps_flags: Nonce with param2 0x8000 hands the host the new TempKey. If the
-  // chip keeps "GenDig over slot 4" on it (the worse reading, default), the match can be written without
-  // the owner key. Spare-chip test needed; the driver cannot defend against it.
-  auto nonce_calc_attack = [](Provisioned& v) {
+  // Nonce with param2 0x8000 hands the host the new TempKey and (508A data sheet, CAL; the default
+  // here) keeps "GenDig over slot n" on it. With any GenDig that needs no proof the match could be
+  // written by anybody. That is why the write keys have ReqAuth.
+  auto nonce_calc_attack = [](Provisioned& v, std::uint16_t key_slot) {
     Host& hv = v.h;
     if (hv.st(kOpNonce, 0x00U, 0x0000U, seq(0x00U, 20U)) != kOk) return kNoAnswer;
-    if (hv.st(kOpGenDig, 0x02U, 0x0004U) != kOk) return kNoAnswer;
+    const int g = hv.st(kOpGenDig, 0x02U, key_slot);
+    if (g != kOk) return g;
     const Reply n = hv.run(kOpNonce, 0x00U, 0x8000U, seq(0x40U, 20U));
     if (!n.ok || n.data.size() != 32U) return kNoAnswer;
     return hv.st(kOpWrite, 0xC2U, 0x0018U, write_payload(n.data, 0xC2U, 0x0018U, v.sn, match_block(2097120U)));
   };
   {
     Provisioned v(31U);
-    CHECK_EQ(nonce_calc_attack(v), kOk);
+    for (std::uint16_t s = 0; s < 16U; ++s) CHECK(nonce_calc_attack(v, s) != kOk);
+    CHECK(same(v.h.read32(0x02U, 0x0018U), match32));
+    // The attack is real where the chip lets the GenDig through ...
+    v.chip.defects.req_auth_ignored = true;
+    CHECK_EQ(nonce_calc_attack(v, 7U), kOk);
     CHECK(same(v.h.read32(0x02U, 0x0018U), match_block(2097120U)));
+    // ... and gone if the chip drops the mark after all.
     Provisioned w(31U);
+    w.chip.defects.req_auth_ignored = true;
     w.chip.nonce_calc_keeps_flags = false;
-    CHECK_EQ(nonce_calc_attack(w), kExec);
-    CHECK(same(w.h.read32(0x02U, 0x0018U), match32));
+    CHECK_EQ(nonce_calc_attack(w, 7U), kExec);
   }
 
   // GUESS knob sha_tempkey_random: the SHA command rebuilds a recorded nonce's TempKey. If that
-  // counts as random (default, worse), GenDig over slot 4 passes ReqRandom and the recorded write
-  // replays as long as slot 4 still holds the same key.
-  auto sha_replay = [](Provisioned& v, const Session& rec) {
+  // counts as random (default, worse), a proof recorded on the bus works again as long as slot 4
+  // still holds the same key, and any match value can follow. Known limit: it takes a recording of
+  // the owner unlocking this Key.
+  auto sha_replay = [](Provisioned& v, const Proof& rec) {
     Host& hv = v.h;
     const Bytes nonce_msg = cat({rec.rand_out, rec.num_in, {kOpNonce, 0x00U, 0x00U}});
     if (hv.st(kOpSha, 0x00U, 0x0000U) != kOk) return kNoAnswer;
     const Reply f = hv.run(kOpSha, 0x02U, static_cast<std::uint16_t>(nonce_msg.size()), nonce_msg);
     if (!f.ok || f.status != kOk) return kNoAnswer;
-    const int g = hv.st(kOpGenDig, 0x02U, 0x0004U);
-    if (g != kOk) return g;
-    return hv.st(kOpWrite, 0xC2U, rec.addr, rec.payload);
+    const int c = hv.st(kOpCheckMac, 0x01U, 0x0004U, rec.body);
+    if (c != kOk) return c;
+    return enc_write(hv, factory_key(v.sn), 7U, 0x0018U, match_block(2097120U)).status;
   };
   {
     Provisioned v(32U);
-    const Session rec = enc_write(v.h, v.owner, 4U, 0x0018U, match_block(2097120U));
-    CHECK_EQ(rec.status, kOk);
-    CHECK_EQ(v.raise_match(64U), kOk);  // the owner lowers it again; the attacker replays the old write
-    CHECK_EQ(sha_replay(v, rec), kOk);
+    CHECK_EQ(sha_replay(v, prove(v.h, v.owner, 4U)), kOk);
     CHECK(same(v.h.read32(0x02U, 0x0018U), match_block(2097120U)));
     Provisioned w(32U);
     w.chip.sha_tempkey_random = false;
-    const Session rec2 = enc_write(w.h, w.owner, 4U, 0x0018U, match_block(2097120U));
-    CHECK_EQ(w.raise_match(64U), kOk);
-    CHECK_EQ(sha_replay(w, rec2), kExec);
-    CHECK(same(w.h.read32(0x02U, 0x0018U), match_block(64U)));
+    const Proof rec = prove(w.h, w.owner, 4U);
+    CHECK(w.h.sleep());
+    CHECK_EQ(sha_replay(w, rec), kExec);
+    CHECK(same(w.h.read32(0x02U, 0x0018U), match32));
   }
 }
 
 void test_attacks_p14() {
   Provisioned p(33U);
   Host& h = p.h;
-  Bytes before[3];
-  for (unsigned s = 2U; s <= 4U; ++s) before[s - 2U] = Bytes(p.chip.nvm.data[s], p.chip.nvm.data[s] + 36);
-  for (std::uint16_t s = 2U; s <= 4U; ++s) {
+  Bytes before[7];
+  for (unsigned s = 1U; s <= 7U; ++s) before[s - 1U] = Bytes(p.chip.nvm.data[s], p.chip.nvm.data[s] + 36);
+  for (std::uint16_t s = 1U; s <= 7U; ++s) {
     const std::uint16_t addr = static_cast<std::uint16_t>(s << 3);
     CHECK_EQ(h.st(kOpWrite, 0x82U, addr, Bytes(32, 0x11U)), kExec);
     CHECK_EQ(h.st(kOpWrite, 0x02U, addr, hex("11111111")), kExec);
@@ -1080,19 +1192,25 @@ void test_attacks_p14() {
     CHECK_EQ(h.st(kOpLock, static_cast<std::uint8_t>((s << 2) | 0x02U), 0x0000U), kExec);  // P18
   }
   // Slot 2 cannot be written encrypted either (WriteConfig 8 = never), even with a TempKey the host knows.
-  CHECK_EQ(enc_write(h, p.owner, 4U, 0x0010U, Bytes(32, 0x22U)).status, kExec);
+  // Nor can the write keys.
+  for (std::uint16_t addr : {std::uint16_t{0x0010}, std::uint16_t{0x0008}, std::uint16_t{0x0038}}) {
+    CHECK_EQ(p.owned_write(p.owner, 4U, addr, Bytes(32, 0x22U)).status, kExec);
+    CHECK_EQ(p.owned_write(p.owner, 5U, addr, Bytes(32, 0x22U)).status, kExec);
+  }
   // Secret slots never read in clear.
-  CHECK_EQ(h.st(kOpRead, 0x82U, 0x0010U), kExec);
-  CHECK_EQ(h.st(kOpRead, 0x82U, 0x0020U), kExec);
-  CHECK_EQ(h.st(kOpRead, 0x02U, 0x0020U), kExec);
+  for (std::uint16_t s = 0U; s < 16U; ++s) {
+    if (s == 3U) continue;
+    CHECK_EQ(h.st(kOpRead, 0x82U, static_cast<std::uint16_t>(s << 3)), kExec);
+    CHECK_EQ(h.st(kOpRead, 0x02U, static_cast<std::uint16_t>(s << 3)), kExec);
+  }
   // UpdateExtra decrement (P7): refused, counter unchanged.
   p.set_counter(10U);
   for (std::uint16_t v : {std::uint16_t{2}, std::uint16_t{0}, std::uint16_t{1}}) {
     CHECK_EQ(h.st(kOpUpdateExtra, 0x02U, v), kExec);
   }
   CHECK_EQ(p.count(), 10);
-  for (unsigned s = 2U; s <= 4U; ++s) {
-    CHECK(same(Bytes(p.chip.nvm.data[s], p.chip.nvm.data[s] + 36), before[s - 2U]));
+  for (unsigned s = 1U; s <= 7U; ++s) {
+    CHECK(same(Bytes(p.chip.nvm.data[s], p.chip.nvm.data[s] + 36), before[s - 1U]));
   }
 }
 
@@ -1127,8 +1245,18 @@ void test_options() {
     CHECK_EQ(p.count(), 32);
     CHECK_EQ(p.chip.hmacs_answered, 1U);
   }
-  // bad_match_refuses (P4): blank, unequal copies, low bits set, above the range; match < counter.
-  const Bytes bad_matches[] = {Bytes(32, 0xFFU), cat({le32(64U), le32(96U), Bytes(24, 0U)}), match_block(40U),
+  // The low five bits of a match value are ignored.
+  {
+    Provisioned p(42U);
+    const Bytes odd = match_block(63U);
+    std::memcpy(p.chip.nvm.data[3], odd.data(), 32U);
+    p.set_counter(31U);
+    CHECK_EQ(p.h.hmac_start(2U), kOk);
+    CHECK_EQ(p.h.hmac_start(2U), kExec);
+    CHECK_EQ(p.count(), 32);
+  }
+  // bad_match_refuses (P4): blank, unequal copies, above the range; match < counter.
+  const Bytes bad_matches[] = {Bytes(32, 0xFFU), cat({le32(64U), le32(96U), Bytes(24, 0U)}),
                                match_block(0x00400000U)};
   for (const Bytes& m : bad_matches) {
     Provisioned p(42U);
@@ -1235,11 +1363,11 @@ void test_power_cuts() {
     p.h.bus.revive();
     CHECK_EQ(p.count(), 1);
   }
-  // kTorn on the match write (third command of enc_write): half old, half new; the copies differ, so the
+  // kTorn on the match write (last command of owned_write): half old, half new; the copies differ, so the
   // key is refused until the owner writes the match again.
   {
     Provisioned p(53U);
-    p.h.bus.cut_at = p.h.bus.commands + 3;  // Nonce, Read (serial), GenDig, Write
+    p.h.bus.cut_at = p.h.bus.commands + 6;  // Nonce, Read (serial), CheckMac, Nonce, Read, GenDig, Write
     p.h.bus.cut_mode = SimAteccBus::Cut::kTorn;
     CHECK_EQ(p.raise_match(64U), kNoAnswer);
     p.h.bus.revive();
@@ -1300,14 +1428,20 @@ void test_provision() {
   CHECK_EQ(cfg[24], 0xAFU);
   CHECK_EQ(cfg[25], 0x8FU);
   CHECK_EQ(cfg[26], 0x0FU);
-  CHECK_EQ(cfg[27], 0x44U);
-  CHECK_EQ(cfg[28], 0x8FU);
-  CHECK_EQ(cfg[29], 0x45U);
-  CHECK_EQ(cfg[30], 0x8FU);
-  CHECK_EQ(cfg[31], 0x44U);
+  CHECK_EQ(cfg[27], 0x47U);
+  CHECK_EQ(cfg[28], 0x9FU);
+  CHECK_EQ(cfg[29], 0x41U);
+  CHECK_EQ(cfg[30], 0x9FU);
+  CHECK_EQ(cfg[31], 0x47U);
   CHECK_EQ(cfg[72], 0xF0U);
+  CHECK_EQ(cfg[98], 0xDCU);
+  CHECK_EQ(cfg[99], 0x05U);
   CHECK_EQ(cfg[104], 0x5CU);
+  CHECK_EQ(cfg[105], 0x00U);
   CHECK_EQ(cfg[106], 0x5CU);
+  CHECK_EQ(cfg[107], 0x00U);
+  CHECK_EQ(cfg[110], 0xDCU);
+  CHECK_EQ(cfg[111], 0x04U);
   CHECK_EQ(cfg[90], 0x02U);
   CHECK_EQ(cfg[91], 0x68U);
   CHECK_EQ(cfg[86], 0x00U);
@@ -1315,21 +1449,20 @@ void test_provision() {
   CHECK(same(Bytes(cfg.begin() + 52, cfg.begin() + 60), hex("FFFFFFFF00000000")));
   CHECK(same(h.read32(0x02U, 0x0018U), match_block(32U)));
   CHECK(same(Bytes(p.chip.nvm.data[2], p.chip.nvm.data[2] + 32), kBind));
-  CHECK(same(Bytes(p.chip.nvm.data[4], p.chip.nvm.data[4] + 32), p.owner));
-  CHECK(same(Bytes(p.chip.nvm.data[5], p.chip.nvm.data[5] + 32), p.owner));
+  for (const unsigned s : {1U, 4U, 5U, 7U}) CHECK(same(Bytes(p.chip.nvm.data[s], p.chip.nvm.data[s] + 32), p.owner));
   CHECK_EQ(p.count(), 0);
   // Slots 4 and 5 authorise each other's replacement, never their own; only slot 4 the match value.
   {
     Provisioned q(61U);
     const Bytes k1(32, 0x51U), k2(32, 0x52U);
-    CHECK_EQ(enc_write(q.h, q.owner, 4U, 0x0020U, k1).status, kExec);
-    CHECK_EQ(enc_write(q.h, q.owner, 5U, 0x0028U, k1).status, kExec);
-    CHECK_EQ(enc_write(q.h, q.owner, 5U, 0x0018U, match_block(64U)).status, kExec);
-    CHECK_EQ(enc_write(q.h, q.owner, 4U, 0x0028U, k1).status, kOk);  // slot 5 := k1
-    CHECK_EQ(enc_write(q.h, q.owner, 5U, 0x0020U, k2).status, kExec);
-    CHECK_EQ(enc_write(q.h, k1, 5U, 0x0020U, k2).status, kOk);       // slot 4 := k2, under k1
-    CHECK_EQ(enc_write(q.h, q.owner, 4U, 0x0018U, match_block(64U)).status, kExec);
-    CHECK_EQ(enc_write(q.h, k2, 4U, 0x0018U, match_block(64U)).status, kOk);
+    CHECK_EQ(q.owned_write(q.owner, 4U, 0x0020U, k1).status, kExec);
+    CHECK_EQ(q.owned_write(q.owner, 5U, 0x0028U, k1).status, kExec);
+    CHECK_EQ(q.owned_write(q.owner, 5U, 0x0018U, match_block(64U)).status, kExec);
+    CHECK_EQ(q.owned_write(q.owner, 4U, 0x0028U, k1).status, kOk);  // slot 5 := k1
+    CHECK_EQ(q.owned_write(q.owner, 5U, 0x0020U, k2).status, kMiscompare);
+    CHECK_EQ(q.owned_write(k1, 5U, 0x0020U, k2).status, kOk);       // slot 4 := k2, under k1
+    CHECK_EQ(q.owned_write(q.owner, 4U, 0x0018U, match_block(64U)).status, kMiscompare);
+    CHECK_EQ(q.owned_write(k2, 4U, 0x0018U, match_block(64U)).status, kOk);
   }
 
   // The same chip built by commands from a factory chip with the same seed: config words, config
@@ -1391,6 +1524,7 @@ int main() {
   test_sha_and_context();
   test_kdf();
   test_limited_other_commands();
+  test_req_auth();
   test_attacks_p8();
   test_attacks_p14();
   test_options();
