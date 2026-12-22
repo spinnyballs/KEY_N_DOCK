@@ -1,7 +1,19 @@
 /* App-level additions for the KEY_N_DOCK Comms firmware. Pins, the LED
  * (P0.13, active low) and the 1-way Vault UART (P0.08 RX only) live in the
  * board: boards/knd/knd_comms_reva. */
+#include <zephyr/dt-bindings/memory-attr/memory-attr-arm.h>
+
 / {
+	/* The nRF52840 shows the same 256 KB of RAM a second time at 0x800000,
+	 * where programs may run. Zephyr's default MPU map only forbids running
+	 * code at the normal address (0x20000000); this forbids it here too. */
+	code_ram: memory@800000 {
+		compatible = "zephyr,memory-region";
+		reg = <0x00800000 DT_SIZE_K(256)>;
+		zephyr,memory-region = "CODE_RAM";
+		zephyr,memory-attr = <DT_MEM_ARM(ATTR_MPU_RAM)>;
+	};
+
 	knd_hid: knd_hid {
 		compatible = "zephyr,hid-device";
 		label = "KND_HID";

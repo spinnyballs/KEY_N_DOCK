@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "check.hpp"
+#include "knd/hw_config.hpp"
 #include "knd/vault/bip39.hpp"
 #include "sim_app.hpp"
 
@@ -14,6 +15,7 @@ using namespace knd::vault;
 using knd::ui::Btn;
 using View = App::View;
 namespace bip39 = knd::bip39;
+namespace hw = knd::hw;
 namespace ui = knd::ui;
 
 namespace {
@@ -192,6 +194,7 @@ void renderer() {
 
 constexpr const char* kPin = "UuDdEUDEUD";  // 10 presses, long press on (security D2)
 constexpr const char* kWrongPin = "UUUUUUUUUU";
+const std::uint8_t* pin_bytes(const char* p) { return reinterpret_cast<const std::uint8_t*>(p); }
 
 std::string lower(const char* s) {
   std::string o;
@@ -809,6 +812,11 @@ void app_no_dead_man() {
   CHECK(k.view() == View::kOverrideWords);
   k.snap("words_entry");
   type_words_on_key(k, words);
+  CHECK(k.view() == View::kNewPin);  // see app_forgotten_pin()
+  k.presses("DDDDDUUUUU");
+  k.presses("DDDDDUUUUU");
+  CHECK(k.shows("PIN SAVED"));
+  k.press(Btn::kEnter);
   CHECK(k.view() == View::kHome);
   CHECK_EQ(k.a().index_size(), 1U);
 }
@@ -827,6 +835,800 @@ void app_words_from_lock_menu() {
   bad[23] = bad[23] == "zoo" ? "abandon" : "zoo";
   type_words_on_key(k, bad);
   CHECK(k.shows("TYPO?") || k.shows("WRONG"));
+}
+
+// The Key sits on a Dock (no Dock firmware here: nobody answers).
+void dock_unlocked(sim::KeyRig& k) {
+  k.a().on_dock(true, k.now);
+  CHECK(k.shows("NO DOCK"));  // the automatic check-in: not paired yet
+  k.press(Btn::kEnter);
+  CHECK(k.view() == View::kDock);
+}
+
+// A wrong PIN in front of a Dock action: the Key locks, one try is used, and
+// nothing was started (no IR frame, IR receiver off).
+void wrong_pin_starts_nothing(sim::KeyRig& k, std::uint32_t left_after) {
+  k.ir.frames.clear();
+  k.presses(kWrongPin);
+  CHECK(k.shows("WRONG PIN"));
+  CHECK(!k.session.unlocked());
+  CHECK_EQ(k.session.attempts_left(), left_after);
+  k.advance(2000);
+  CHECK(k.ir.frames.empty());
+  CHECK(!k.ir.rx);
+  k.press(Btn::kEnter);
+  CHECK(k.view() == View::kLocked);
+}
+
+// The PIN is asked again before PAIR DOCK and before a Restore over an
+// existing vault (security_report.md F8), also with the vault open.
+void app_pin_before_pair_and_restore() {
+  sim::KeyRig k(8);
+  (void)setup_key(k);
+  add_entry(k, "6 DIGITS", "(NONE)", "MAIL");
+  dock_unlocked(k);
+  for (const char* item : {"PAIR DOCK", "RESTORE"}) {
+    k.ir.frames.clear();
+    CHECK(k.pick(item));
+    CHECK(k.view() == View::kReauth);
+    CHECK(k.shows(item));  // the screen says what the PIN is for
+    if (item[0] == 'P') k.snap("reauth_pair");
+    CHECK(!k.ir.rx);
+    k.press(Btn::kBack);  // cancel: back to the Dock menu, still open
+    CHECK(k.view() == View::kDock);
+    CHECK(k.session.unlocked());
+    CHECK(k.ir.frames.empty());
+    CHECK(k.pick(item));
+    wrong_pin_starts_nothing(k, kMaxPinAttempts - 1U);
+    unlock(k);
+    k.press(Btn::kEnter);  // NO DOCK
+    CHECK(k.view() == View::kDock);
+  }
+  // The right PIN pairs with the vault open (it seals the new Dock key).
+  CHECK(k.pick("PAIR DOCK"));
+  k.presses(kPin);
+  CHECK(k.view() == View::kPair);
+  CHECK(k.session.unlocked());
+  CHECK(k.ir.rx);
+  k.advance(1000);
+  CHECK(!k.ir.frames.empty());
+  k.press(Btn::kBack);
+  CHECK(k.view() == View::kDock);
+  CHECK(!k.ir.rx);
+  // The right PIN for a Restore also closes the old vault: its key is not
+  // needed any more, and no session timer can cut off the 24 words.
+  CHECK(k.pick("RESTORE"));
+  k.presses(kPin);
+  CHECK(k.view() == View::kRestoreRx);
+  CHECK(k.ir.rx);
+  CHECK(!k.session.unlocked());
+  CHECK_EQ(k.a().index_size(), 0U);
+  k.press(Btn::kBack);  // stopped: the old vault is untouched
+  CHECK(k.view() == View::kLocked);
+  CHECK(!k.ir.rx);
+  unlock(k);
+  k.press(Btn::kEnter);
+  CHECK_EQ(k.a().index_size(), 1U);
+
+  // Lifted while the PIN is asked: no try used, no Dock menu left behind.
+  for (const char* item : {"BACKUP", "PAIR DOCK", "RESTORE"}) {
+    CHECK(k.pick(item));
+    k.presses("UUU");
+    k.a().on_dock(false, k.now);
+    CHECK(k.shows("DOCK THE") && k.shows("KEY FIRST"));
+    k.press(Btn::kEnter);
+    CHECK(k.view() == View::kHome);
+    CHECK(!k.shows("DOCK"));
+    CHECK(k.session.unlocked());
+    CHECK_EQ(k.session.attempts_left(), kMaxPinAttempts);
+    dock_unlocked(k);
+  }
+  // Settings has nothing to do with the Dock: lifting doesn't disturb it.
+  k.press(Btn::kBack);
+  CHECK(k.pick("SETTINGS"));
+  CHECK(k.shows("SETTINGS"));
+  k.a().on_dock(false, k.now);
+  CHECK(k.view() == View::kReauth);
+  k.presses(kPin);
+  CHECK(k.view() == View::kSettings);
+}
+
+// The same question from the lock screen, where the wait after wrong PINs
+// (security D2) counts too.
+void app_pin_before_restore_from_lock_menu() {
+  sim::KeyRig k(9);
+  (void)setup_key(k);
+  k.press(Btn::kEnterLong);
+  k.a().on_dock(true, k.now);
+  auto to_pin = [&] {
+    CHECK(k.view() == View::kLocked);
+    k.press(Btn::kBack);
+    CHECK(k.view() == View::kLockMenu);
+    CHECK(k.pick("RESTORE"));
+    CHECK(k.view() == View::kReauth);
+  };
+  to_pin();
+  k.press(Btn::kBack);  // cancel
+  CHECK(k.view() == View::kLocked);
+  CHECK(!k.session.unlocked());
+  for (std::uint32_t used = 1; used <= 3U; ++used) {
+    to_pin();
+    wrong_pin_starts_nothing(k, kMaxPinAttempts - used);
+  }
+  to_pin();
+  CHECK(k.shows("WAIT"));
+  k.snap("reauth_wait");
+  k.presses(kPin);  // even the right PIN has to wait, and costs nothing
+  CHECK(k.view() == View::kReauth);
+  CHECK(!k.session.unlocked());
+  CHECK_EQ(k.session.attempts_left(), kMaxPinAttempts - 3U);
+  const std::string before = k.scr().lines[3];
+  k.advance(5000);
+  CHECK(k.shows("WAIT"));
+  CHECK(before != k.scr().lines[3]);  // counts down
+  k.advance(App::kPinWaitMs[3], 1000);
+  k.press(Btn::kUp);  // wakes the display only
+  CHECK(k.view() == View::kReauth);
+  CHECK(!k.shows("WAIT"));
+  // Lifted here: back to the PIN screen.
+  k.presses("UU");
+  k.a().on_dock(false, k.now);
+  CHECK(k.shows("DOCK THE"));
+  k.press(Btn::kEnter);
+  CHECK(k.view() == View::kLocked);
+  CHECK_EQ(k.session.attempts_left(), kMaxPinAttempts - 3U);
+  k.a().on_dock(true, k.now);
+  to_pin();
+  k.presses(kPin);
+  CHECK(k.view() == View::kRestoreRx);
+  CHECK(k.ir.rx);
+  CHECK(!k.session.unlocked());
+  CHECK_EQ(k.session.attempts_left(), kMaxPinAttempts);
+  // Lifted while the lock menu is open: RESTORE doesn't even ask.
+  k.press(Btn::kBack);
+  k.press(Btn::kBack);
+  CHECK(k.view() == View::kLockMenu);
+  k.a().on_dock(false, k.now);
+  CHECK(k.pick("RESTORE"));
+  CHECK(k.shows("KEY FIRST"));
+  k.press(Btn::kEnter);
+  CHECK(k.view() == View::kLocked);
+}
+
+// A blank Key has no PIN to ask for; lifted before the pick, it goes back to
+// its setup menu and not to a PIN screen that nothing can open.
+void app_restore_on_a_blank_key() {
+  sim::KeyRig k(10);
+  k.a().on_dock(true, k.now);
+  CHECK(k.view() == View::kSetupMenu);
+  CHECK(k.pick("RESTORE"));
+  CHECK(k.view() == View::kRestoreRx);
+  CHECK(k.ir.rx);
+  k.press(Btn::kBack);
+  CHECK(k.view() == View::kSetupMenu);
+  k.a().on_dock(false, k.now);
+  CHECK(k.pick("RESTORE"));
+  CHECK(k.shows("KEY FIRST"));
+  k.press(Btn::kEnter);
+  CHECK(k.view() == View::kSetupMenu);
+}
+
+// Forgotten PIN: Settings, Backup, Pair and Restore all ask for it, so after
+// the 24 words the Key asks for a new PIN at once. There is no way around
+// that step: Back locks the Key again.
+void app_forgotten_pin() {
+  constexpr const char* kNew = "UDEUDEUDEu";
+  sim::KeyRig k(11);
+  const auto words = setup_key(k);
+  k.press(Btn::kEnterLong);
+  for (std::uint32_t used = 0; used < 7U; ++used) {  // the last wait is 10 min, longer than typing the words
+    if (App::kPinWaitMs[used] > 0U) {
+      k.advance(App::kPinWaitMs[used] + 1000U, 1000);
+      k.press(Btn::kUp);  // wakes the display only
+    }
+    k.presses(kWrongPin);
+    CHECK(k.shows("WRONG PIN"));
+    k.press(Btn::kEnter);
+  }
+  CHECK(k.shows("WAIT"));
+  auto open_with_words = [&] {
+    CHECK(k.view() == View::kLocked);
+    k.press(Btn::kBack);
+    CHECK(k.pick("24 WORDS"));
+    type_words_on_key(k, words);
+    CHECK(k.session.unlocked());
+    CHECK(k.view() == View::kNewPin);
+  };
+  open_with_words();
+  CHECK(k.shows("U+D: LOCK"));
+  k.snap("words_new_pin");
+  k.press(Btn::kUp);
+  CHECK(k.shows("U+D: CLEAR"));
+  k.press(Btn::kBack);  // clears the half-typed PIN, doesn't lock
+  CHECK(k.view() == View::kNewPin);
+  k.presses(kNew);
+  k.presses("UDEUDEUDEU");
+  CHECK(k.shows("NO MATCH"));
+  k.press(Btn::kEnter);
+  CHECK(k.view() == View::kNewPin);
+  k.presses(kNew);
+  k.presses(kNew);
+  CHECK(k.shows("PIN SAVED"));
+  k.press(Btn::kEnter);
+  CHECK(k.view() == View::kHome);  // not Settings: that still asks for the PIN
+  CHECK(k.pick("SETTINGS"));
+  CHECK(!k.shows("WAIT"));  // the 24 words ended the wait
+  k.presses(kNew);
+  CHECK(k.view() == View::kSettings);
+  k.press(Btn::kEnterLong);
+  open_with_words();
+  k.press(Btn::kBack);  // no new PIN: no open vault either
+  CHECK(k.view() == View::kLocked);
+  CHECK(!k.session.unlocked());
+  CHECK_EQ(k.a().index_size(), 0U);
+  unlock(k, kNew);
+  CHECK(k.view() == View::kHome);
+  CHECK(k.pick("SETTINGS"));
+  k.presses(kNew);
+  // From Settings, NEW PIN still goes back to Settings.
+  CHECK(k.pick("NEW PIN"));
+  CHECK(k.shows("U+D: CLEAR"));
+  k.press(Btn::kBack);
+  CHECK(k.view() == View::kSettings);
+  CHECK(k.session.unlocked());
+  // Put on a Dock in the middle of it: the step stays, no check-in.
+  k.press(Btn::kEnterLong);
+  open_with_words();
+  k.presses(kNew);
+  CHECK(k.view() == View::kNewPinConfirm);
+  k.ir.frames.clear();
+  k.a().on_dock(true, k.now);
+  CHECK(k.view() == View::kNewPinConfirm);
+  CHECK(!k.ir.rx && k.ir.frames.empty());
+  k.presses("UDEUDEUDEU");
+  CHECK(k.shows("NO MATCH"));
+  k.a().on_dock(false, k.now);
+  k.a().on_dock(true, k.now);
+  CHECK(k.shows("NO MATCH"));
+  k.press(Btn::kEnter);
+  CHECK(k.view() == View::kNewPin);
+  k.press(Btn::kBack);  // docked: locks as well
+  CHECK(k.view() == View::kLocked);
+  CHECK(!k.session.unlocked());
+  open_with_words();
+  k.presses(kNew);
+  k.presses(kNew);
+  CHECK(k.shows("PIN SAVED"));
+  k.press(Btn::kEnter);
+  CHECK(k.view() == View::kDock);
+  // The step done, docking checks in on its own again.
+  k.a().on_dock(false, k.now);
+  CHECK(k.view() == View::kHome);
+  k.a().on_dock(true, k.now);
+  CHECK(k.shows("NO DOCK"));  // the check-in ran; this Key is not paired
+  CHECK_EQ(k.gpio.invariant2_violations, 0);
+}
+
+// Nine wrong tries, then the 24 words and a new PIN: the new PIN has all ten
+// tries, no wait, and a restart doesn't bring the old ones back.
+void app_new_pin_after_words_starts_at_ten_tries() {
+  constexpr const char* kNew = "UDEUDEUDEu";
+  sim::KeyRig k(20);
+  const auto words = setup_key(k);
+  k.press(Btn::kEnterLong);
+  for (std::uint32_t used = 0; used < 9U; ++used) {
+    k.advance(App::kPinWaitMs[used] + 1000U, 1000);
+    if (!k.a().display_on()) k.press(Btn::kUp);
+    k.presses(kWrongPin);
+    CHECK(k.shows("WRONG PIN"));
+    k.press(Btn::kEnter);
+  }
+  CHECK_EQ(k.session.attempts_left(), 1U);
+  k.press(Btn::kBack);
+  CHECK(k.pick("24 WORDS"));
+  type_words_on_key(k, words);
+  CHECK(k.view() == View::kNewPin);
+  CHECK_EQ(k.session.attempts_left(), 1U);  // the words alone set no new PIN
+  k.presses(kNew);
+  k.presses(kNew);
+  CHECK(k.shows("PIN SAVED"));
+  CHECK_EQ(k.session.attempts_left(), kMaxPinAttempts);
+  k.press(Btn::kEnter);
+  k.press(Btn::kEnterLong);
+  k.presses(kWrongPin);
+  CHECK(k.shows("WRONG PIN") && k.shows("9 LEFT"));
+  k.boot();
+  CHECK_EQ(k.session.attempts_left(), 9U);
+  CHECK(!k.shows("WAIT"));
+  k.presses(kNew);
+  CHECK(k.view() == View::kHome);
+}
+
+// The flash dies at every possible step of a PIN change. "PIN SAVED" and "NOT
+// SAVED" must match the PIN that opens the vault afterwards: the config save
+// that follows the change repeats only the PIN's length and type.
+void app_pin_change_message_is_true() {
+  constexpr const char* kNew = "UDEUDEUDEu";
+  int saved = 0, not_saved = 0;
+  for (long cut = 0;; ++cut) {
+    sim::KeyRig k(16);
+    (void)setup_key(k);
+    CHECK(k.pick("SETTINGS"));
+    k.presses(kPin);
+    CHECK(k.pick("NEW PIN"));
+    k.presses(kNew);
+    const long before = k.flash.ops;
+    k.flash.ops_until_cut = cut;
+    k.presses(kNew);
+    const bool cut_happened = k.flash.dead;
+    const bool says_saved = k.shows("PIN SAVED");
+    CHECK(says_saved != k.shows("NOT SAVED"));
+    ++(says_saved ? saved : not_saved);
+    CHECK(k.flash.ops > before);
+    k.boot();
+    k.presses(says_saved ? kNew : kPin);
+    CHECK(k.view() == View::kHome);
+    if (!cut_happened) break;
+  }
+  CHECK(not_saved > 0);
+  CHECK(saved > 1);  // also while only the config save failed
+}
+
+// The new PIN after the 24 words can't be saved (the secure element does not
+// answer, a low battery): the vault stays open, and that session is not asked
+// for a PIN its owner doesn't have. Any lock, a saved PIN or a wipe ends it.
+void app_words_session_when_the_new_pin_fails() {
+  constexpr const char* kNew = "UDEUDEUDEu";
+  sim::KeyRig k(15);
+  auto words = setup_key(k);
+  add_entry(k, "6 DIGITS", "(NONE)", "MAIL");
+  auto open_without_a_pin = [&] {
+    if (k.view() != View::kLocked) k.press(Btn::kEnterLong);
+    k.press(Btn::kBack);
+    CHECK(k.pick("24 WORDS"));
+    type_words_on_key(k, words);
+    CHECK(k.view() == View::kNewPin);
+    k.binder.fail = true;
+    k.presses(kNew);
+    k.presses(kNew);
+    k.binder.fail = false;
+    CHECK(k.shows("NOT SAVED"));
+    k.press(Btn::kEnter);
+    CHECK(k.session.unlocked());
+  };
+  auto settings_asks = [&](const char* pin) {
+    CHECK(k.view() == View::kHome);
+    CHECK(k.pick("SETTINGS"));
+    CHECK(k.view() == View::kReauth);
+    k.presses(pin);
+    CHECK(k.view() == View::kSettings);
+  };
+  open_without_a_pin();
+  CHECK(k.view() == View::kHome);
+  CHECK(k.shows("MAIL"));
+  CHECK(k.pick("SETTINGS"));
+  CHECK(k.view() == View::kSettings);
+  k.press(Btn::kBack);
+
+  // The same for what needs the Dock; docking is no new PIN step any more.
+  dock_unlocked(k);
+  CHECK(k.pick("BACKUP"));
+  CHECK(k.view() == View::kBackup);
+  k.press(Btn::kBack);
+  CHECK(k.pick("PAIR DOCK"));
+  CHECK(k.view() == View::kPair);
+  k.press(Btn::kBack);
+  CHECK(k.pick("RESTORE"));
+  CHECK(k.view() == View::kRestoreRx);
+  CHECK(k.ir.rx);
+  CHECK(!k.session.unlocked());  // the old vault closes here too
+  k.press(Btn::kBack);
+  CHECK(k.view() == View::kLocked);
+  unlock(k);  // the old PIN is still the PIN
+  k.press(Btn::kEnter);
+  CHECK(k.pick("BACKUP"));
+  CHECK(k.view() == View::kReauth);  // that lock ended the exception
+  k.press(Btn::kBack);
+
+  // Failed on the Dock: on to the Dock menu.
+  open_without_a_pin();
+  CHECK(k.view() == View::kDock);
+  k.a().on_dock(false, k.now);
+
+  // A second try from Settings works, and from then on the PIN is asked.
+  CHECK(k.pick("SETTINGS"));
+  CHECK(k.pick("NEW PIN"));
+  k.binder.fail = true;
+  k.presses(kNew);
+  k.presses(kNew);
+  k.binder.fail = false;
+  CHECK(k.shows("NOT SAVED"));
+  k.press(Btn::kEnter);
+  CHECK(k.view() == View::kSettings);
+  k.press(Btn::kBack);
+  CHECK(k.pick("SETTINGS"));
+  CHECK(k.view() == View::kSettings);
+  CHECK(k.pick("NEW PIN"));
+  k.presses(kNew);
+  k.presses(kNew);
+  CHECK(k.shows("PIN SAVED"));
+  k.press(Btn::kEnter);
+  k.press(Btn::kBack);
+  settings_asks(kNew);
+
+  // The auto-lock and a wipe end it too.
+  open_without_a_pin();
+  k.advance(App::kAutoLockMs + 1000U, 1000);
+  CHECK(!k.session.unlocked());
+  k.press(Btn::kUp);
+  unlock(k, kNew);
+  settings_asks(kNew);
+  open_without_a_pin();
+  CHECK(k.pick("SETTINGS"));
+  CHECK(k.pick("WIPE ALL"));
+  CHECK(k.pick("YES"));
+  k.press(Btn::kEnter);
+  words = setup_key(k);
+  settings_asks(kPin);
+  CHECK_EQ(k.strikes.outstanding(), 0U);
+}
+
+// ---- secrets in RAM without an open vault
+
+// Is this byte sequence anywhere in the app's RAM?
+bool ram_has(sim::KeyRig& k, const void* what, std::size_t n) {
+  const auto* ram = reinterpret_cast<const std::uint8_t*>(&k.a());
+  for (std::size_t i = 0; i + n <= sizeof(App); ++i) {
+    if (std::memcmp(ram + i, what, n) == 0) return true;
+  }
+  return false;
+}
+bool ram_has_pin(sim::KeyRig& k, const char* pin) { return ram_has(k, pin, std::strlen(pin)); }
+bool ram_has_words(sim::KeyRig& k, const std::vector<std::string>& words, std::size_t n) {
+  std::uint16_t idx[24] = {};
+  for (std::size_t i = 0; i < n; ++i) {
+    char w[9];
+    do bip39::word(idx[i], w); while (words[i] != w && ++idx[i] < 2048U);
+  }
+  if (ram_has(k, idx, n * sizeof(idx[0]))) return true;
+  std::uint8_t key[32];
+  return n == 24U && bip39::words_to_key(idx, key) && ram_has(k, key, sizeof(key));
+}
+
+// Leaves the Key alone just short of the limit, then past it.
+void idle_until_dropped(sim::KeyRig& k) {
+  const View before = k.view();
+  CHECK_EQ(k.a().ms_until_lock(k.now), App::kSecretIdleMs);
+  k.advance(App::kSecretIdleMs - 1000U, 1000);
+  CHECK(k.view() == before);
+  CHECK(!k.a().display_on());
+  CHECK_EQ(k.a().ms_until_lock(k.now), 1000U);
+  k.advance(1000U, 1000);
+  CHECK(!k.a().display_on());
+  CHECK_EQ(k.a().ms_until_lock(k.now), App::kNoLockDue);
+  k.press(Btn::kUp);  // wakes the display only
+}
+
+// A first setup left alone for 10 min is stopped at any step, and nothing of
+// it stays in RAM: not the PIN, not the 24 words, not the key they stand for.
+void app_unfinished_setup_times_out() {
+  constexpr const char* kFirst = "UDEUDEUDEu";
+  sim::KeyRig k(16);
+  // Nothing typed yet, nothing to drop: the Key may lie there for good.
+  CHECK_EQ(k.a().ms_until_lock(k.now), App::kNoLockDue);
+  CHECK(k.pick("NEW VAULT"));
+  CHECK_EQ(k.a().ms_until_lock(k.now), App::kNoLockDue);
+  k.advance(App::kSecretIdleMs + 5000U, 1000);
+  CHECK(k.view() == View::kSetupPin);
+  k.press(Btn::kUp);
+  k.press(Btn::kBack);
+  std::vector<std::string> words;
+  for (int step = 0; step < 6; ++step) {
+    CHECK(k.view() == View::kSetupMenu);
+    CHECK(k.pick("NEW VAULT"));
+    k.presses("UDEUDEUDE");
+    if (step > 0) k.presses("u");
+    if (step > 1) k.presses("UD");
+    if (step > 2) {
+      k.presses("EUDEUDEu");
+      words.clear();
+      for (int page = 0; page < 4; ++page) {
+        for (int i = 0; i < 6; ++i) {
+          const char* w = k.scr().lines[i] + 2;
+          words.push_back(lower(*w == ' ' ? w + 1 : w));
+        }
+        if (page < 3 || step > 3) k.press(Btn::kEnter);
+      }
+      CHECK(ram_has_words(k, words, 24U));
+    }
+    if (step > 4) {  // a wrong answer: "WRONG / SEE WORDS" is on the screen
+      unsigned pos = 0;
+      CHECK(std::sscanf(k.scr().title, "WORD %u?", &pos) == 1);
+      if (lower(k.scr().lines[0]) == words[pos - 1U]) k.press(Btn::kDown);
+      k.press(Btn::kEnter);
+      CHECK(k.shows("SEE WORDS"));
+    }
+    constexpr View kWhere[6] = {View::kSetupPin,   View::kSetupPinConfirm, View::kSetupPinConfirm,
+                                View::kSetupWords, View::kSetupQuiz,       View::kMessage};
+    CHECK(k.view() == kWhere[step]);
+    CHECK(ram_has(k, kFirst, 9U));
+    idle_until_dropped(k);
+    CHECK(k.shows("SETUP") && k.shows("STOPPED"));
+    if (step == 3) k.snap("setup_stopped");
+    CHECK(!ram_has(k, kFirst, 9U));
+    if (step > 2) CHECK(!ram_has_words(k, words, 24U));
+    if (step > 2) CHECK(!ram_has_words(k, words, 6U));
+    k.press(Btn::kEnter);
+    CHECK(!k.store.provisioned());
+  }
+  // Writing the words down slowly is fine: every press starts the 10 min again.
+  CHECK(k.pick("NEW VAULT"));
+  k.presses(kPin);
+  k.presses(kPin);
+  for (int i = 0; i < 9; ++i) {
+    k.advance(App::kSecretIdleMs - 5000U, 1000);
+    k.press(Btn::kUp);
+    CHECK(k.view() == View::kSetupWords);
+  }
+  idle_until_dropped(k);
+  k.press(Btn::kEnter);
+  words = setup_key(k);  // and the next setup works
+  CHECK(!ram_has_pin(k, kPin));
+  CHECK(!ram_has_words(k, words, 24U));
+}
+
+// The same for what is typed on a locked Key: a half-typed PIN and the 24 words.
+void app_typed_secrets_time_out_when_locked() {
+  sim::KeyRig k(17);
+  const auto words = setup_key(k);
+  k.press(Btn::kEnterLong);
+  CHECK_EQ(k.a().ms_until_lock(k.now), App::kNoLockDue);
+  k.presses("UuDdEUDEU");
+  CHECK(ram_has(k, kPin, 9U));
+  idle_until_dropped(k);
+  CHECK(k.view() == View::kLocked);
+  CHECK(k.shows("__________"));
+  CHECK(!ram_has(k, kPin, 9U));
+  CHECK_EQ(k.strikes.outstanding(), 0U);  // no try used
+
+  const std::vector<std::string> some(words.begin(), words.begin() + 7);
+  auto to_words = [&] {
+    CHECK(k.view() == View::kLocked);
+    k.press(Btn::kBack);
+    CHECK(k.pick("24 WORDS"));
+    CHECK_EQ(k.a().ms_until_lock(k.now), App::kNoLockDue);  // nothing typed yet
+  };
+  to_words();
+  k.press(Btn::kEnter);  // one letter
+  idle_until_dropped(k);
+  CHECK(k.view() == View::kLocked);
+  to_words();
+  type_words_on_key(k, some);
+  CHECK(ram_has_words(k, words, 7U));
+  idle_until_dropped(k);
+  CHECK(k.view() == View::kLocked);
+  CHECK(!ram_has_words(k, words, 7U));
+  // All 24 with a typo in the last one: the message is up, 23 words are kept.
+  auto bad = words;
+  bad[23] = bad[23] == "zoo" ? "abandon" : "zoo";
+  to_words();
+  type_words_on_key(k, bad);
+  CHECK(k.shows("TYPO?"));
+  idle_until_dropped(k);
+  CHECK(k.view() == View::kLocked);
+  CHECK(!ram_has_words(k, words, 7U));
+
+  // The PIN that a Restore asks for, and what a lock leaves behind of a NEW PIN.
+  k.a().on_dock(true, k.now);
+  k.press(Btn::kBack);
+  CHECK(k.pick("RESTORE"));
+  CHECK(k.view() == View::kReauth);
+  k.presses("UuDdEUDEU");
+  idle_until_dropped(k);
+  CHECK(k.view() == View::kLocked);
+  CHECK(!ram_has(k, kPin, 9U));
+  k.a().on_dock(false, k.now);
+  unlock(k);
+  CHECK(k.view() == View::kHome);
+  CHECK(k.pick("SETTINGS"));
+  k.presses(kPin);
+  CHECK(k.pick("NEW PIN"));
+  k.presses("UDEUDEUDEu");
+  CHECK(k.view() == View::kNewPinConfirm);
+  k.advance(App::kAutoLockMs, 1000);
+  CHECK(!k.session.unlocked());
+  CHECK(!ram_has_pin(k, "UDEUDEUDEu"));
+}
+
+// A sleep of unknown length (no clock chip). An open session locks; a secret
+// typed without one only counts what the sleep timer vouches for, so a short
+// nap of the Key does not throw away the 24 words someone is writing down.
+void app_sleep_without_clock_during_setup() {
+  sim::KeyRig k(18);
+  CHECK(k.pick("NEW VAULT"));
+  k.presses(kPin);
+  k.presses(kPin);
+  CHECK(k.view() == View::kSetupWords);
+  k.advance(App::kDisplayOffMs, 1000);
+  auto sleeps = [&](std::uint32_t before, std::uint32_t after, std::uint32_t at_least, std::uint32_t counts) {
+    CHECK_EQ(k.a().on_wake(before, after, at_least), counts);
+    k.now += counts;
+    k.a().tick(k.now);
+  };
+  sleeps(0U, 0U, 0U, 0U);  // woken early, by a button: not known at all
+  sleeps(0U, 0U, 140000U, 140000U);
+  sleeps(5000U, 0U, 140000U, 140000U);
+  sleeps(5000U, 5020U, 140000U, 140000U);  // the chip stopped in that sleep
+  CHECK(k.view() == View::kSetupWords);
+  sleeps(5020U, 5165U, 140000U, 145000U);  // a good clock counts as always
+  CHECK(k.view() == View::kSetupWords);
+  sleeps(0U, 0U, 4000U, 4000U);
+  CHECK(k.view() == View::kSetupWords);
+  sleeps(0U, 0U, 1000U, 1000U);
+  CHECK(k.shows("STOPPED"));
+  sleeps(0U, 0U, 140000U, 0U);  // nothing left to count for
+}
+
+// A full wipe erases the secrets first, then tells Comms to forget its hosts
+// and keeps it powered long enough to do it: the link is one-way, so nothing
+// can report "done".
+void app_full_wipe_order_and_time() {
+  sim::KeyRig k(12);
+  (void)setup_key(k);
+  add_entry(k, "6 DIGITS", "(NONE)", "X");
+  CHECK(k.pick("SETTINGS"));
+  k.presses(kPin);
+  bool wipe_sent = false, vault_gone = false, config_gone = false;
+  k.uart.on_write = [&](const std::uint8_t* d, std::size_t n) {
+    if (n > 2U && d[2] == 0x30U) {  // A5 5A CMD_WIPE_BONDS
+      wipe_sent = true;
+      vault_gone = !k.store.provisioned();
+      config_gone = k.config.data().pin_len == 0U;
+    }
+  };
+  CHECK(k.pick("WIPE ALL"));
+  CHECK(k.pick("YES"));
+  CHECK(k.shows("WIPED"));
+  CHECK(wipe_sent && vault_gone && config_gone);
+  // The last two bytes are power_down()'s idle guard, sent just before
+  // COMMS_EN goes LOW; the frame before them must be old enough by then.
+  const auto& t = k.uart.times;
+  CHECK(t.size() > 2U);
+  CHECK(t[t.size() - 2U] - t[t.size() - 3U] >= hw::kCommsWipeBondsMs);
+  CHECK(!k.comms.powered());
+  CHECK_EQ(k.gpio.invariant2_violations, 0);
+}
+
+// The battery comes out at every possible step of a full wipe, from the menu
+// or by the tenth wrong PIN. The next boot finishes it, Bluetooth included: no
+// open end, and no old pairing on a Key that says it is new.
+void app_interrupted_wipe_is_finished_at_boot() {
+  // One Key with a vault (cheap PIN hashing: every cut unlocks it again), a
+  // Dock and nine wrong tries; each round starts from a copy of its flash.
+  sim::KeyRig first(17);
+  const std::uint8_t backup_key[kBackupKeyBytes] = {9};
+  CHECK(first.session.provision(pin_bytes(kPin), 10U, backup_key, 16U) == Status::kOk);
+  first.boot();
+  CHECK((first.config.data().ui_flags & kUiWiped) == 0U);  // a vault, so not "wiped" any more
+  first.config.data().dock_paired = 1U;
+  first.config.data().output = 2U;
+  CHECK(first.config.save() == Status::kOk);
+  const std::vector<std::uint8_t> with_vault = first.flash.mem;
+  for (int i = 0; i < 9; ++i) CHECK(first.strikes.record_strike() == Status::kOk);
+  const std::vector<std::uint8_t> last_try = first.flash.mem;
+
+  for (const bool by_menu : {true, false}) {
+    int blank_after_cut = 0;
+    for (long cut = 0;; ++cut) {
+      sim::KeyRig k(17);
+      k.flash.mem = by_menu ? with_vault : last_try;
+      k.boot();
+      int wipes = 0;
+      k.uart.on_write = [&](const std::uint8_t* d, std::size_t n) { wipes += n > 2U && d[2] == 0x30U; };
+      if (by_menu) {
+        k.presses(kPin);
+        CHECK(k.pick("SETTINGS"));
+        k.presses(kPin);
+        CHECK(k.pick("WIPE ALL"));
+        k.flash.ops_until_cut = cut;
+        CHECK(k.pick("YES"));
+      } else {
+        k.advance(App::kPinWaitMs[9] + 1000U, 60000);
+        k.press(Btn::kUp);  // wakes the display only
+        k.flash.ops_until_cut = cut + 1;  // the strike itself is written
+        k.presses(kWrongPin);
+      }
+      CHECK(k.shows("WIPED"));
+      const bool cut_happened = k.flash.dead;
+      if (!cut_happened) CHECK_EQ(wipes, 1);
+      wipes = 0;
+      k.boot();
+      if (k.store.provisioned()) {
+        CHECK(by_menu && cut_happened);  // the wipe had not begun
+        k.presses(kPin);
+        CHECK(k.view() == View::kHome);
+        CHECK_EQ(k.config.data().dock_paired, 1U);
+        continue;
+      }
+      CHECK(k.view() == View::kSetupMenu);
+      CHECK_EQ(wipes, cut_happened ? 1 : 0);
+      if (cut_happened) ++blank_after_cut;
+      const DeviceConfigRecord& c = k.config.data();
+      CHECK(c.dock_paired == 0U && c.output == 0U && c.pin_len == 0U && c.ui_flags == kUiWiped);
+      CHECK(!k.comms.powered());
+      wipes = 0;
+      k.boot();
+      CHECK_EQ(wipes, 0);  // finished: once is enough
+      CHECK_EQ(k.gpio.invariant2_violations, 0);
+      if (cut_happened) continue;
+      (void)setup_key(k);
+      CHECK((k.config.data().ui_flags & kUiWiped) == 0U);
+      break;
+    }
+    CHECK(blank_after_cut > 3);
+  }
+}
+
+// Typed secrets don't outlive WIPE ALL: a new PIN typed once and then
+// interrupted by the Dock, and the names in the menus.
+void app_wipe_clears_what_was_typed() {
+  sim::KeyRig k(18);
+  (void)setup_key(k);
+  add_entry(k, "6 DIGITS", "(NONE)", "ZQXJ");
+  CHECK(k.pick("SETTINGS"));
+  k.presses(kPin);
+  CHECK(k.pick("NEW PIN"));
+  k.presses("UDEUDEUDEu");
+  CHECK(k.view() == View::kNewPinConfirm);
+  k.a().on_dock(true, k.now);  // the Dock menu takes over
+  k.press(Btn::kEnter);
+  CHECK(k.view() == View::kDock);
+  k.press(Btn::kBack);
+  CHECK(k.view() == View::kHome);
+  CHECK(k.shows("ZQXJ"));
+  CHECK(k.pick("SETTINGS"));
+  k.presses(kPin);
+  CHECK(k.pick("WIPE ALL"));
+  CHECK(k.pick("YES"));
+  CHECK(k.shows("WIPED"));
+  const auto* raw = reinterpret_cast<const char*>(&k.a());
+  const std::string ram(raw, sizeof(App));
+  CHECK(ram.find("ZQXJ") == std::string::npos);
+  CHECK(ram.find("UDEUDEUDE") == std::string::npos);
+}
+
+// Lifted while the check-in's answer is still on the screen: Enter must not
+// open the Dock menu of a Dock that is gone.
+void app_lifted_during_a_dock_message() {
+  sim::KeyRig k(19);
+  (void)setup_key(k);
+  k.a().on_dock(true, k.now);
+  CHECK(k.shows("NO DOCK"));
+  k.a().on_dock(false, k.now);
+  CHECK(k.shows("NO DOCK"));
+  k.press(Btn::kEnter);
+  CHECK(k.view() == View::kHome);
+}
+
+// The words quiz never falls back to fixed positions or choices when the
+// TRNG fails: setup stops and starts over. One question takes at least 7
+// TRNG calls (3 positions, 3 wrong words, their order), and any may fail.
+void app_setup_quiz_needs_the_trng() {
+  sim::KeyRig k(13);
+  for (int n = 1; n <= 7; ++n) {
+    CHECK(k.view() == View::kSetupMenu);
+    CHECK(k.pick("NEW VAULT"));
+    k.presses(kPin);
+    k.presses(kPin);
+    CHECK(k.view() == View::kSetupWords);
+    k.presses("EEE");
+    k.trng.fail_in = n;
+    k.press(Btn::kEnter);
+    CHECK(k.shows("RNG ERROR"));
+    k.press(Btn::kEnter);
+    CHECK(!k.store.provisioned());
+  }
+  (void)setup_key(k);  // and works again once the TRNG does
 }
 
 void screens_sample() {
@@ -885,6 +1687,21 @@ int main() {
   app_change_pin_and_settings();
   app_no_dead_man();
   app_words_from_lock_menu();
+  app_pin_before_pair_and_restore();
+  app_pin_before_restore_from_lock_menu();
+  app_restore_on_a_blank_key();
+  app_forgotten_pin();
+  app_new_pin_after_words_starts_at_ten_tries();
+  app_pin_change_message_is_true();
+  app_words_session_when_the_new_pin_fails();
+  app_unfinished_setup_times_out();
+  app_typed_secrets_time_out_when_locked();
+  app_sleep_without_clock_during_setup();
+  app_full_wipe_order_and_time();
+  app_interrupted_wipe_is_finished_at_boot();
+  app_wipe_clears_what_was_typed();
+  app_lifted_during_a_dock_message();
+  app_setup_quiz_needs_the_trng();
   screens_sample();
   return check::finish("test_app");
 }

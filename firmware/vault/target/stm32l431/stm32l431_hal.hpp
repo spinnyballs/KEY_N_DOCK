@@ -18,7 +18,7 @@ namespace knd::stm32 {
 inline constexpr std::uint32_t kCoreHz = 80000000U;
 void clock_init_80mhz() noexcept;
 // After STOP2 the core restarts on HSI16 (STOPWUCK = 1); call this to get the
-// PLL back.
+// PLL back. Does nothing when the core never stopped and is still on the PLL.
 void clock_restore_after_stop() noexcept;
 // Feeds LSE from the RV-3028 CLKOUT (PC14, bypass mode). Bring-up test R2.
 // The RV-3028's CLKOUT is off by default now (drv::Rv3028::kKeyConfig): switch
@@ -164,10 +164,51 @@ class IrPort final : public hal::IIrPort {
   bool rx_on_ = false;
 };
 
+// ------------------------------------------------------------------ sleep timer (3.6b)
+// Wakes the Key from STOP2 when the open vault is due to lock. LPTIM1 on the
+// STM32's own 32 kHz RC (LSI) keeps counting in STOP2 and wakes it through
+// EXTI line 32; no clock chip and no pin is needed. 16 bits at 32 kHz / 128
+// reach 262 s, more than the 2 min auto-lock; a longer wait is cut there and
+// the caller arms it again for the rest. LSI and timer run only between
+// start() and stop().
+// The LSI is within about 3 % at room temperature, and between 29.5 and
+// 34 kHz at worst.
+inline constexpr std::uint32_t kLsiHz = 32000U;
+inline constexpr std::uint32_t kLsiMaxHz = 34000U;
+inline constexpr std::uint32_t kSleepTimerPrescaler = 128U;
+inline constexpr std::uint32_t kSleepTimerTickMs = kSleepTimerPrescaler * 1000U / kLsiHz;  // 4 ms
+inline constexpr std::uint32_t kSleepTimerMaxMs = 0xFFFEU * kSleepTimerTickMs;
+
+// The reload value for a wait of `ms`: rounded up, and one tick more, because
+// the first one may be short.
+constexpr std::uint16_t sleep_timer_ticks(std::uint32_t ms) noexcept {
+  const std::uint32_t cut = ms < kSleepTimerMaxMs ? ms : kSleepTimerMaxMs;
+  return static_cast<std::uint16_t>((cut + kSleepTimerTickMs - 1U) / kSleepTimerTickMs + 1U);
+}
+// The real time that has passed at the very least when the counter gets
+// there: with the LSI at its fastest.
+constexpr std::uint32_t sleep_timer_least_ms(std::uint16_t ticks) noexcept {
+  return ticks == 0U ? 0U : (ticks - 1U) * kSleepTimerPrescaler / (kLsiMaxHz / 1000U);
+}
+
+class SleepTimer {
+ public:
+  // Call shortly before enter_stop2(); the wait counts from here. false: the
+  // LSI or the timer did not start (both are off again then).
+  [[nodiscard]] static bool start(std::uint32_t ms) noexcept;
+  // After the wake, whatever caused it: timer and LSI off. Returns how long
+  // it has run at the very least, sleep_timer_least_ms().
+  static std::uint32_t stop() noexcept;
+};
+
 // ------------------------------------------------------------------ STOP2 (3.1, 3.6)
 // Wake sources: every button, PA0 (Up), PA1 (Select) and PA4 (Down), falling;
-// PA7 (Hall) both edges; PA5 (VBUS_SENSE) both edges. The lines are listed in
-// knd/vault/board_rev_a.hpp. Returns after wake with clocks restored.
+// PA7 (Hall) both edges; PA5 (VBUS_SENSE) both edges; the sleep timer above,
+// when it was started. The lines are listed in knd/vault/board_rev_a.hpp.
+// Returns after wake with clocks restored.
+// docked = what the caller last saw on the Hall pin. If it reads differently
+// now, or a button is already down, that change came after the caller's last
+// look and gives no edge any more: the call returns at once and names it.
 // rtc_alarm_wake = true adds the clock chip's INT pin on PC13, falling
 // (board::kRtcIntN: off by default, and not wired on the v2 carrier). PC13 is
 // then an input with pull-up for the length of the sleep and Analog again
@@ -177,8 +218,8 @@ class IrPort final : public hal::IIrPort {
 // HIGH (board::oled_power_off), whatever the caller did before. Callers stop
 // the display properly first (KeyDisplay::suspend / OledPort::power_off) and
 // power it again after wake, before I2C1 is used.
-enum class WakeSource : std::uint8_t { kNone, kButtonUp, kButtonSelect, kButtonDown, kHall, kVbus, kRtcAlarm };
-WakeSource enter_stop2(bool rtc_alarm_wake = board::kRtcAlarmWake) noexcept;
+enum class WakeSource : std::uint8_t { kNone, kButtonUp, kButtonSelect, kButtonDown, kHall, kVbus, kRtcAlarm, kTimer };
+WakeSource enter_stop2(bool docked, bool rtc_alarm_wake = board::kRtcAlarmWake) noexcept;
 
 // The button that woke the Key, which then has to be held for
 // hw::kWakeHoldMs (pocket wake rule). false: it was not a button.
@@ -191,6 +232,24 @@ constexpr bool wake_button(WakeSource w, hal::PinId& btn) noexcept {
   }
 }
 
+// Which of two wake sources to report when both are there: a button before
+// the Hall sensor, USB, the clock alarm and the timer. Of two buttons the
+// first one seen.
+constexpr WakeSource stronger_wake(WakeSource seen, WakeSource other) noexcept {
+  constexpr std::uint8_t rank[] = {0U, 5U, 5U, 5U, 4U, 3U, 2U, 1U};  // in the order of WakeSource
+  return rank[static_cast<std::uint8_t>(other)] > rank[static_cast<std::uint8_t>(seen)] ? other : seen;
+}
+
+// What enter_stop2() makes of the pin levels once the wake lines listen (see
+// `docked` there). USB is left out: the main loop does not look at it.
+constexpr WakeSource missed_wake(bool up, bool sel, bool down, bool hall_low, bool docked) noexcept {
+  return up                   ? WakeSource::kButtonUp
+         : sel                ? WakeSource::kButtonSelect
+         : down               ? WakeSource::kButtonDown
+         : hall_low != docked ? WakeSource::kHall
+                              : WakeSource::kNone;
+}
+
 // For the bring-up shell.
 constexpr const char* wake_source_name(WakeSource w) noexcept {
   switch (w) {
@@ -201,6 +260,7 @@ constexpr const char* wake_source_name(WakeSource w) noexcept {
     case WakeSource::kHall: return "Hall";
     case WakeSource::kVbus: return "VBUS";
     case WakeSource::kRtcAlarm: return "RTC alarm";
+    case WakeSource::kTimer: return "timer";
     default: return "?";
   }
 }

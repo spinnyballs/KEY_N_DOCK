@@ -67,20 +67,24 @@ class KeyDisplay {
   // Supply on, find the module, run the panel init. false = no module (yet).
   bool init() noexcept;
   // Draws `s` when `on`; with `on` false it only makes sure the panel is dark
-  // (it never starts a module up just to switch it off).
+  // (it never starts a module up just to switch it off) and wipes the copies
+  // of the last screen from RAM: it may have been a password.
   void show(const ui::Screen& s, bool on) noexcept;
   // Around STOP2. suspend(): panel asleep, I2C2 pins parked, PB0 HIGH.
   // resume(): supply back on; the next show(.., true) sets the panel up again
-  // and redraws. Call resume() before anything else uses I2C1.
+  // and redraws. Call resume() before anything else uses I2C1. suspend()
+  // wipes the copies of the last screen too.
   void suspend() noexcept;
   void resume() noexcept;
 
  private:
+  void forget() noexcept;
   vault::OledPort& port_;
   drv::Ssd1306& oled_;
   ui::Framebuffer fb_;
   ui::Screen last_{};
-  bool have_last_ = false;
+  bool have_last_ = false;  // the panel shows last_
+  bool drawn_ = false;      // fb_ and last_ hold something
   bool ok_ = false;
 };
 

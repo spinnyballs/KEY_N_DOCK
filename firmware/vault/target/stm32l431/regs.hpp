@@ -25,10 +25,12 @@ inline constexpr std::uint32_t kRccBase = 0x40021000U;
 inline constexpr std::uint32_t kRccCr = kRccBase + 0x00U;
 inline constexpr std::uint32_t kRccCfgr = kRccBase + 0x08U;
 inline constexpr std::uint32_t kRccPllcfgr = kRccBase + 0x0CU;
+inline constexpr std::uint32_t kRccApb1Rstr1 = kRccBase + 0x38U;  // same bits as APB1ENR1
 inline constexpr std::uint32_t kRccAhb2Enr = kRccBase + 0x4CU;   // GPIOx, ADC, RNG
-inline constexpr std::uint32_t kRccApb1Enr1 = kRccBase + 0x58U;  // PWR, I2C1, I2C2, USART2
+inline constexpr std::uint32_t kRccApb1Enr1 = kRccBase + 0x58U;  // PWR, I2C1, I2C2, USART2, LPTIM1
 inline constexpr std::uint32_t kRccApb2Enr = kRccBase + 0x60U;   // SYSCFG, USART1
-inline constexpr std::uint32_t kRccCcipr = kRccBase + 0x88U;     // I2C1SEL [13:12], I2C2SEL [15:14], CLK48SEL [27:26]
+inline constexpr std::uint32_t kRccCcipr = kRccBase + 0x88U;     // I2C1SEL [13:12], I2C2SEL [15:14], LPTIM1SEL [19:18],
+                                                                 // CLK48SEL [27:26]
 inline constexpr std::uint32_t kRccBdcr = kRccBase + 0x90U;
 inline constexpr std::uint32_t kRccCsr = kRccBase + 0x94U;
 inline constexpr std::uint32_t kRccCrrcr = kRccBase + 0x98U;     // HSI48ON bit0, HSI48RDY bit1
@@ -52,9 +54,14 @@ inline constexpr std::uint32_t kRccApb1Usart2 = 1U << 17;
 inline constexpr std::uint32_t kRccApb1I2c1 = 1U << 21;
 inline constexpr std::uint32_t kRccApb1I2c2 = 1U << 22;
 inline constexpr std::uint32_t kRccApb1Pwr = 1U << 28;
+inline constexpr std::uint32_t kRccApb1Lptim1 = 1U << 31;
+inline constexpr std::uint32_t kRccCciprLptim1Mask = 3U << 18;
+inline constexpr std::uint32_t kRccCciprLptim1Lsi = 1U << 18;
 inline constexpr std::uint32_t kRccBdcrLseon = 1U << 0;
 inline constexpr std::uint32_t kRccBdcrLserdy = 1U << 1;
 inline constexpr std::uint32_t kRccBdcrLsebyp = 1U << 2;
+inline constexpr std::uint32_t kRccCsrLsion = 1U << 0;
+inline constexpr std::uint32_t kRccCsrLsirdy = 1U << 1;
 inline constexpr std::uint32_t kRccCsrRmvf = 1U << 23;
 
 // ------------------------------------------------------------------ PWR
@@ -194,12 +201,31 @@ inline constexpr std::uint32_t kVrefintCalAddr = 0x1FFF75AAU;  // raw @ VDDA = 3
 inline constexpr std::uint32_t kVrefintCalMv = 3000U;
 inline constexpr std::uint8_t kAdcChVrefint = 0U;
 
+// ------------------------------------------------------------------ LPTIM1
+// CFGR and IER may only be written while the timer is disabled, ARR only
+// while it is enabled (and then wait for ARROK).
+inline constexpr std::uint32_t kLptim1Base = 0x40007C00U;
+inline constexpr std::uint32_t kLptim1Isr = kLptim1Base + 0x00U;
+inline constexpr std::uint32_t kLptim1Icr = kLptim1Base + 0x04U;
+inline constexpr std::uint32_t kLptim1Ier = kLptim1Base + 0x08U;
+inline constexpr std::uint32_t kLptim1Cfgr = kLptim1Base + 0x0CU;
+inline constexpr std::uint32_t kLptim1Cr = kLptim1Base + 0x10U;
+inline constexpr std::uint32_t kLptim1Arr = kLptim1Base + 0x18U;
+inline constexpr std::uint32_t kLptim1Cnt = kLptim1Base + 0x1CU;
+inline constexpr std::uint32_t kLptimArrm = 1U << 1;   // ISR, ICR and IER: the counter reached ARR
+inline constexpr std::uint32_t kLptimArrok = 1U << 4;  // ISR: the write to ARR has arrived
+inline constexpr std::uint32_t kLptimCfgrPresc128 = 7U << 9;
+inline constexpr std::uint32_t kLptimCrEnable = 1U << 0;
+inline constexpr std::uint32_t kLptimCrSngstrt = 1U << 1;  // count once up to ARR, then stop
+
 // ------------------------------------------------------------------ EXTI / SYSCFG
 inline constexpr std::uint32_t kExtiBase = 0x40010400U;
 inline constexpr std::uint32_t kExtiImr1 = kExtiBase + 0x00U;
 inline constexpr std::uint32_t kExtiRtsr1 = kExtiBase + 0x08U;
 inline constexpr std::uint32_t kExtiFtsr1 = kExtiBase + 0x0CU;
 inline constexpr std::uint32_t kExtiPr1 = kExtiBase + 0x14U;
+inline constexpr std::uint32_t kExtiImr2 = kExtiBase + 0x20U;
+inline constexpr std::uint32_t kExti2Lptim1 = 1U << 0;  // line 32, a direct line: no edge select, no pending bit
 inline constexpr std::uint32_t kSyscfgBase = 0x40010000U;
 inline constexpr std::uint32_t kSyscfgExticr1 = kSyscfgBase + 0x08U;  // EXTI0..3 (0 = port A)
 inline constexpr std::uint32_t kSyscfgExticr2 = kSyscfgBase + 0x0CU;  // EXTI4..7
@@ -212,6 +238,8 @@ inline constexpr std::uint32_t kSysTickCvr = 0xE000E018U;
 inline constexpr std::uint32_t kNvicIser0 = 0xE000E100U;
 inline constexpr std::uint32_t kNvicIcer0 = 0xE000E180U;
 inline constexpr std::uint32_t kNvicIcpr0 = 0xE000E280U;
+inline constexpr std::uint32_t kScbIcsr = 0xE000ED04U;
+inline constexpr std::uint32_t kScbIcsrPendstclr = 1U << 25;  // forget a pending SysTick
 inline constexpr std::uint32_t kScbVtor = 0xE000ED08U;
 inline constexpr std::uint32_t kScbAircr = 0xE000ED0CU;
 inline constexpr std::uint32_t kScbScr = 0xE000ED10U;
@@ -226,6 +254,7 @@ inline constexpr unsigned kIrqExti4 = 10U;
 inline constexpr unsigned kIrqExti9_5 = 23U;
 inline constexpr unsigned kIrqUsart2 = 38U;
 inline constexpr unsigned kIrqExti15_10 = 40U;
+inline constexpr unsigned kIrqLptim1 = 65U;
 
 inline void nvic_enable(unsigned irq) { reg(kNvicIser0 + 4U * (irq / 32U)) = 1U << (irq % 32U); }
 inline void nvic_disable(unsigned irq) { reg(kNvicIcer0 + 4U * (irq / 32U)) = 1U << (irq % 32U); }

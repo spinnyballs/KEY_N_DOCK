@@ -56,7 +56,16 @@ void KeyDisplay::suspend() noexcept {
   if (ok_ && oled_.is_on()) (void)oled_.set_on(false);
   port_.power_off();
   ok_ = false;  // the module lost its settings and its picture
-  have_last_ = false;
+  forget();
+}
+
+void KeyDisplay::forget() noexcept {
+  have_last_ = false;  // the next show(.., true) draws, whatever it is given
+  if (!drawn_) return;
+  // The last screen may have been a password.
+  knd::crypto::wipe(&last_, sizeof(last_));
+  knd::crypto::wipe(&fb_, sizeof(fb_));
+  drawn_ = false;
 }
 
 void KeyDisplay::resume() noexcept {
@@ -69,6 +78,7 @@ void KeyDisplay::resume() noexcept {
 void KeyDisplay::show(const ui::Screen& s, bool on) noexcept {
   if (!on) {
     if (ok_ && oled_.is_on()) (void)oled_.set_on(false);
+    forget();
     return;
   }
   if (!ok_) {
@@ -76,6 +86,7 @@ void KeyDisplay::show(const ui::Screen& s, bool on) noexcept {
     if (!init()) return;
   }
   if (!have_last_ || std::memcmp(&s, &last_, sizeof(s)) != 0) {
+    drawn_ = true;
     ui::render(s, fb_);
     ok_ = oled_.show(fb_.panel());
     std::memcpy(&last_, &s, sizeof(s));
