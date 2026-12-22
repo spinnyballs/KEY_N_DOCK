@@ -38,7 +38,7 @@ The specs come from `../make_spec.py`; change the circuit there, never in the JS
 | Step | Main | Front |
 | :-- | :-- | :-- |
 | Schematic drawn, netlist equals the spec | 72 parts, 244 of 244 pins, 0 differences | 21 parts, 66 of 66 pins, 0 differences |
-| Outline, holes, fixed parts | - | - |
+| Outline, holes, fixed parts | done, all on the case's points except the `J102` mouth (change 4) | done, all on the case's points |
 | Placement | - | - |
 | Routing, planes | - | - |
 | Rule check | - | - |
@@ -52,6 +52,24 @@ The specs come from `../make_spec.py`; change the circuit there, never in the JS
 2. **Second clock position** `U107` (RV-3028-C7) with `C_U107`, not fitted. Fit `U104` or `U107`, never needed together.
 3. **Clock supply through two diodes:** `D103` from the coin cell, new `D104` from 3.3 V, `C_VBAT` 1 uF. `U104` has VDD and VBAT both on `DOCK_VBACKUP`.
    Checked in Epson's manual ETM45E-11: VDD tied to VBAT may run from 1.6 to 5.5 V, SCL/SDA/INT stand 6.5 V, the bus draws about 6 uA, so the chip sees about 2.8 V.
+
+4. **`J102` sits 0.79 mm further in than `placement.json` says** (mouth 0.49 mm inside the right edge instead of 0.3 mm past it). Its solder pads reach 0.28 mm
+   past its own mouth, so on the drawn point they would hang 0.58 mm over the board edge. Now they end 0.21 mm inside it (JLC needs 0.2 mm). Its centre height y = 26.1 is kept.
+   The card then ends about 0.8 mm deeper in the finger dip than the case model draws: `sd_body` / `sd_card` / the dip in `dock_housing.py` need the new position. `placement.json` is unchanged.
+5. **`J103` sits 0.17 mm further from the front edge** (body 1.12 to 6.72 mm instead of 1.0 to 6.5 mm): the pads stick out 1.1 mm behind the body and must stay 0.2 mm inside the board.
+
+## Fixed parts, measured on the real pads and bodies (`fixed_check.py`), 2026-12-22
+
+| What | Measured | Wanted |
+| :-- | :-- | :-- |
+| `J101` mouth | y 40.50, centre x 31.00 | y 40.5, x 31.0 |
+| `Q101` / `D101` lens | (23.50, 19.50) / (38.50, 19.50), 15.000 mm apart | the same |
+| `J102` mouth | x 61.51, centre y 26.12 | x 62.3, y 26.1 |
+| `J103` | mouth toward +y at y 6.72, contacts at y 0.97 | opens toward +y |
+| `J201` (back) | body centre (10.99, 6.35), mouth toward +y | (11.0, 6.35) |
+| Cable | all 12 wires join the same net at both plugs | |
+| `BT101` (bottom) | body centre (31.0, 21.5), plus side at x 16.6 | (31.0, 21.5) |
+| `J202` pins, 5 buttons, `LED_D` | within 0.01 mm, buttons turned as wanted | |
 
 ## Pins checked against the makers' drawings, 2026-12-22
 
@@ -67,6 +85,7 @@ The specs come from `../make_spec.py`; change the circuit there, never in the JS
 
 ## Files
 
+`place_fixed.json` fixed parts · `geo_dump.js` real pads of a board · `fp_read.py` reads and draws the footprints inside an `.epcb2` · `fixed_check.py` compares with `../placement.json` ·
 `sch_groups.json` + `run_sch.py` + `sch_build_groups.js` draw a schematic with one frame per circuit block (`run_sch.py <session> dock_main|dock_ui`) ·
 `sch_check_dock.py` marks the parts not to fit and compares pin by pin · `sync_to_repo.sh` copies project and exports into the repo.
 The online library drops a request now and then ("Unexpected end of JSON input"); the scripts try again.
