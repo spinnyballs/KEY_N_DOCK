@@ -218,7 +218,7 @@ The adapter adds about 0.25 µA to the Key's sleep current (row 3.1), and nothin
 
 ### 4.4 ATECC608B (`U12`, on the carrier)
 
-Decision D5 (reopened 2026-12-13): the ATECC608B counts the PIN tries itself. The firmware for it is written, but it has only run on a simulated chip, so nobody knows yet if a real one does the same. How it works, the meaning of every test (P1 to P25) and the list of hard stops are in [security/atecc_try_limit.md](security/atecc_try_limit.md). Nothing in this section has been done on a real chip yet.
+Decision D5 (reopened 2026-12-13): the ATECC608B counts the PIN tries itself. The firmware for it is written, but it has only run on a simulated chip, so nobody knows yet if a real one does the same. How it works, the meaning of every test (P1 to P28) and the list of hard stops are in [security/atecc_try_limit.md](security/atecc_try_limit.md). Nothing in this section has been done on a real chip yet.
 
 | # | Test | Pass |
 | :--- | :--- | :--- |
@@ -238,15 +238,15 @@ Decision D5 (reopened 2026-12-13): the ATECC608B counts the PIN tries itself. Th
 
 1. Flash the normal image (`knd_flash.ps1 key bringup`) and save everything to a file: `knd_rtt.ps1 key -Log atecc_spare1.txt`.
 2. `atecc`: write down the revision and the serial number. `LockValue` and `LockConfig` must both be `0x55` (not locked). If not, stop: this chip can't be used.
-3. `atecc plan`: reads the chip and shows which bytes would change. It changes nothing. Compare the new bytes with the table in [security/atecc_try_limit.md](security/atecc_try_limit.md) section 3. If it says `setup config would REFUSE this chip`, stop and send the output.
-4. Flash the lock image: `knd_flash.ps1 key bringup-atecclock`. The script asks you to type `ATECCLOCK`. Start the log again.
+3. `atecc plan`: reads the chip and shows which bytes would change. It changes nothing. Compare the new bytes with the table in [security/atecc_try_limit.md](security/atecc_try_limit.md) section 3. If it says `setup config would REFUSE this chip`, stop and send the output. The line `CRC of ...` must say `planned 0x8aa5`, the number for this plan.
+4. Flash the lock image: `knd_flash.ps1 key bringup-atecclock`. The script asks you to type `ATECCLOCK`. Start the log again. `knd_rtt.ps1` was changed on 2026-12-22 so that the last lines show, and has not been run since: check with `atecc` that the whole answer appears before you lock anything.
 5. `atecc setup config <serial>`: writes the config, reads it back, compares it and locks it. **Permanent.**
-6. `atecc setup data <serial>`: fills all slots, locks them, then checks the chip: two test HMACs and one hand-over to a test owner and back. **Permanent.**
+6. `atecc setup data <serial>`: fills all slots, locks them, then checks the chip: 10 HMACs that must be answered, an 11th that must be refused, and one hand-over to a test owner and back. On the simulated chip it takes about 11 s and uses 54 counts. **Permanent.**
 7. If the power fails in step 5 or 6, run the same command again. It is made for that.
-8. `atecc sparetest <serial>`: runs 20 of the P tests and prints PASS, FAIL or a value for each one, and HAND for the others. On the simulated chip it takes about 35 s and uses 416 of the 2 million counts that a chip has in its life. At the end the chip has the factory key and 10 tries again. If the power fails, run it again.
-9. Send the log file, also when everything is PASS. **After any FAIL: stop here.** Don't lock another chip until the output was checked. With a `HARD STOP`, no real chip may be locked with this plan. Hard stops are P1 to P8, P8b, P13, P14, P21, P23, P24 and P25, also when one of them could not be run.
+8. `atecc sparetest <serial>`: runs 25 tests and prints PASS, FAIL or a value for each one, and HAND for the others. On the simulated chip it takes about a minute and uses 448 of the 2 million counts that a chip has in its life. At the end the chip has the factory key and 10 tries again. If the power fails, run it again.
+9. Send the log file, also when everything is PASS. **After any FAIL: stop here.** Don't lock another chip until the output was checked. With a `HARD STOP`, no real chip may be locked with this plan. Hard stops are P1 to P8 (with P6b and P8b), P13, P14 and P23 to P28, also when one of them `could not be run`. `03` in the brackets at the end of a line means that the chip could not read our packet: that is never a pass.
 10. If there was no FAIL and the spare is carrier B's `U12`: flash `knd_flash.ps1 key app` and make a test vault. Type one wrong PIN and see `9 LEFT`. Type the right PIN, lock, and see `10 TRIES`. Take the power away for a minute and unlock again. Then use Settings, `WIPE ALL`: it must show `WIPED` without `KEEP WORDS`.
-11. Now the chip of the real Key: steps 1 to 7, with its own log file. The spare test is not needed there. Flash the normal image or the product image afterwards, so that no board keeps the lock image.
+11. Now the chip of the real Key: steps 1 to 7, with its own log file. The spare test is not needed there. The CRC line must show the same number as on the spare. Flash the normal image or the product image afterwards, so that no board keeps the lock image.
 
 Before step 6 is done on a chip, the product image `key app` shows `CHIP` / `NOT SET UP` at `NEW VAULT` and makes no vault. Carrier A keeps an unlocked chip and uses `key app-dev`. That image has no try limit from the chip and is never for a real vault.
 

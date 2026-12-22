@@ -149,7 +149,7 @@ Related routes to the same result:
 
 - **PIN check on the STM32.** Each power trace costs a strike, so the attacker gets at most 9. The strike is written before any PIN-dependent work, so there is no "see the answer, then cut power" window. Tag compare is constant-time (`crypto.cpp:125-130`). I see no practical attack.
 - **ChaCha20-Poly1305 / PBKDF2 keys.** Power analysis of the cipher needs many runs with the vault key loaded, which needs an unlocked Key. Not available to a thief.
-- **ATECC608B.** The open oracle from A2 gives unlimited traces of the chip's HMAC with chosen input and no strike cost. The 608B has countermeasures and I know of no public power-analysis break, but fixes 1–2 in A2 remove the free traces anyway. *Status 2026-12-22: for the bind key, fix 1 leaves 10 traces (simulated chip only). The owner key in slot 4 still gives free traces: as far as we know, the chip answers HMACs with it as often as asked.*
+- **ATECC608B.** The open oracle from A2 gives unlimited traces of the chip's HMAC with chosen input and no strike cost. The 608B has countermeasures and I know of no public power-analysis break, but fixes 1–2 in A2 remove the free traces anyway. *Status 2026-12-22: for the bind key, fix 1 leaves 10 traces (simulated chip only). The owner key in slots 4 and 5 can still give free traces: everybody can ask the chip to check a proof (`CheckMac`) as often as he likes, and each check uses that key. The MAC command is switched off for these slots. Test P27 of the spare chip shows if the HMAC command still works with them.*
 - **Buttons.** Which button is pressed can be seen on the supply or heard, but only while the owner types. Out of scope for a stolen Key.
 
 ### A8. Through the Comms chip

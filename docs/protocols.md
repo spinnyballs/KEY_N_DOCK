@@ -16,7 +16,16 @@ Base address: `0x0800_0000` – `0x0803_FFFF`.
 | **Vault Bank A** | `0x0802_0000 – 0x0802_FFFF` | `64..95` | `64 KB` | Vault Header (`2 KB`, Page 64) + up to `496` fixed `128 B` encrypted entries (`62 KB`, Pages 65..95) |
 | **Vault Bank B** | `0x0803_0000 – 0x0803_FFFF` | `96..127` | `64 KB` | Spare A/B mirror bank for atomic copy-on-write page updates + read-back verification before erasing active bank |
 
-The key block in the 192 B vault header record ends with `cm_link` (`32 B`, header offset `156`, in what used to be reserved bytes): the owner root of the secure element's PIN try limit, `HMAC-SHA256(backup_key, "KND-ATECC-CM-v1")`, XORed with `HMAC-SHA256(vault key, "KND-CM-LINK-v1" || salt)`, so that a PIN unlock can give the `ATECC608B` its 10 tries again; all zero means none, and the Backup export zeroes it.
+The key block in the 192 B vault header record ends with `cm_link` (`32 B`, header offset `156`, in what used to be reserved bytes). It holds the owner root of the secure element's PIN try limit, so that a PIN unlock can give the `ATECC608B` its 10 tries again. All zero means none, and the Backup export zeroes it. Format v2 (2026-12-22, replaces v1, which had no check value and no serial number; the place and the size are the same):
+
+| Part | Formula |
+| :--- | :--- |
+| `root` (`24 B`) | `HMAC-SHA256(backup_key, "KND-ATECC-CM-v1")[0..24)`. Where 32 bytes are needed, 8 zero bytes follow |
+| `tag` (`8 B`) | `HMAC-SHA256(vault key, "KND-CM-LINK-v2" \|\| salt \|\| SN \|\| root)[0..8)` |
+| `pad` (`24 B`, not stored) | `HMAC-SHA256(vault key, "KND-CM-PAD-v2" \|\| salt \|\| SN \|\| tag)[0..24)` |
+| `cm_link` (`32 B`) | `tag \|\| (root XOR pad)` |
+
+`salt` is the PIN salt in the same header, `SN` the 9-byte serial number of the `ATECC608B`. If the tag does not fit (another chip, a damaged link, a v1 link or none), the Key uses no root and asks `NEW CHIP?` after the 24 words ([atecc_try_limit.md](security/atecc_try_limit.md) section 4.1).
 
 **Strike log records.** Each record is one 64-bit double word, because the flash of the STM32L4 can't clear single bits later (ECC). Double word 0 of a page is the header, `[magic: u32 = 0x534E444B][seq: u32]`; the page with the higher `seq` is in use. A new page gets its header last. Double words 1 to 255:
 
