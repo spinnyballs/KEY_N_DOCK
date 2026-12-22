@@ -17,8 +17,11 @@ def join(a, b): par[find(a)] = find(b)
 pads = [(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7]) for p in v["pads"]]
 def touch(net, layer, x, y, me):
     for n, pn, pl, px, py, shape, rot, hole in pads:
-        w, h = (shape[1], shape[2]) if len(shape) > 2 and isinstance(shape[2], (int, float)) else (shape[1], shape[1])
-        if round(rot or 0) % 180 == 90: w, h = h, w
+        if shape[0] == "POLYGON":           # cut corners: the outline on the board, in mil
+            q = [c * .0254 for c in shape[1] if c != "L"]; w, h = max(q[::2]) - min(q[::2]), max(q[1::2]) - min(q[1::2])
+        else:
+            w, h = (shape[1], shape[2]) if len(shape) > 2 and isinstance(shape[2], (int, float)) else (shape[1], shape[1])
+            if round(rot or 0) % 180 == 90: w, h = h, w
         if pn == net and (hole or pl == layer) and abs(x - px) <= w / 2 - .1 and abs(y - py) <= h / 2 - .1: join(me, "pad " + n)
     for vn, vx, vy, *_ in v["vias"]:
         if vn == net and abs(x - vx) < .02 and abs(y - vy) < .02: join(me, f"via {vx},{vy}")
