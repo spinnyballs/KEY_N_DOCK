@@ -25,8 +25,8 @@
 // has stopped counting, the Key locks at that wake (App::on_wake), so without
 // a clock chip any wake locks.
 //
-// Clock chip: the RV-3028 (0x52) or the PCF8563 adapter board on its pads
-// (0x51), whichever answers (knd/drivers/rtc_chip.hpp). With neither fitted
+// Clock chip: the RV-3028 (0x52) or the RX8900 adapter board on its pads
+// (0x32), whichever answers (knd/drivers/rtc_chip.hpp). With neither fitted
 // the Key still runs, but it locks at every wake and shows no TOTP codes.
 //
 // OLED (modular carrier): the module is found on I2C1 or on its own bus I2C2

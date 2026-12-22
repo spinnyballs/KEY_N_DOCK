@@ -80,8 +80,8 @@
         "name": "rtc_sch",
         "board": "afc5a8f3c1de0d10",
         "source": "",
-        "version": "1797664774779",
-        "updateTime": 1797664774779
+        "version": "1797920586224",
+        "updateTime": 1797920586224
       },
       "75837f4afc7f4f4e": {
         "uuid": "75837f4afc7f4f4e",
@@ -170,8 +170,8 @@
         "schematic_uuid": "e1df03aec7537c23",
         "zIndex": 1,
         "source": "",
-        "version": "1797664774779",
-        "updateTime": 1797664774779
+        "version": "1797920586224",
+        "updateTime": 1797920586224
       },
       "d887d191d88be439": {
         "uuid": "d887d191d88be439",
@@ -244,8 +244,8 @@
         "board": "afc5a8f3c1de0d10",
         "parent_uuid": "",
         "source": "",
-        "version": "1797667308664",
-        "updateTime": 1797667308664
+        "version": "1797920750720",
+        "updateTime": 1797920750720
       },
       "0cfd0a6d5ee61729": {
         "uuid": "0cfd0a6d5ee61729",

@@ -78,9 +78,8 @@ inline constexpr std::uint32_t kStop2WakeRising = exti_line(kHallDockN) | exti_l
 // PC13 takes the clock chip's INT pin (open-drain, active LOW; the STM32's
 // own pull-up is used). It is one of the chip's WKUP pins (WKUP2), its EXTI
 // line (13) is free, and the carrier does not use it.
-// NOT WIRED on the v2 carrier: pad 2 of U11 (RV-3028 INT) goes nowhere, and
-// the PCF8563 adapter does not bring its INT (chip pin 3) out to a hole. It
-// takes one wire from the clock's INT to pin 1 of the STM32 board's left
+// NOT WIRED on the v2 carrier: pad 2 of U11 (RV-3028 INT) goes nowhere. It
+// takes one wire from the clock's INT (the INT hole of the RX8900 adapter) to pin 1 of the STM32 board's left
 // header (J1 pin 1 = carrier socket J_U1L pin 1).
 // While the switch is off, PC13 stays Analog and nothing listens to it. The
 // bring-up shell switches it on for one sleep by itself (`rtc alarm <s>`).
