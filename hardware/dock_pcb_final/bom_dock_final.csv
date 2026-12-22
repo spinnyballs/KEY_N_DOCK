@@ -1,0 +1,39 @@
+LCSC,Part,Fitted,Main board,Front board,Refs,LCSC stock 2026-12-22,LCSC USD each,DigiKey stock 2026-12-22,Note
+C129153,VEMT2020X01,yes,1,0,Q101,785,0.4191,"41,733 (NZ$1.72)","LCSC low, min order 5"
+C130037,TLV3201AIDCKR,yes,1,0,U105,21888,1.2339,"40,210 (NZ$3.76)",
+C165948,TYPE-C-31-M-12,yes,1,0,J101,181775,0.1888,"other footprint only: GCT USB4105-GF-A, 91,672 (NZ$1.51, October copy)",
+C20625731,ABM8-272-T3 12 MHz,yes,1,0,Y101,5575,0.3979,"27,483 (NZ$1.30, October copy of the page)",
+C22363833,CR2032-BS-6,yes,1,0,BT101,16210,0.2393,"other footprint only: Keystone 3034TR, 87,538 (NZ$1.08)","bottom side, solder by hand"
+C2286,KT-0603R,yes,0,1,LED_D,6763400,0.0077,"829,790 (Lite-On LTST-C190KRKT, CA$0.22)",any red 0603
+C23380830,AP2112K-3.3TRG1,yes,1,0,U103,76365,0.1118,"166,822 (Diodes Inc., NZ$0.57)",
+C3019759,RV-3028-C7,no,1,0,U107,0,3.6338,"0 (1,000 due 7 May 2027)","FLAG: out of stock at both shops; second clock position, not fitted"
+C318884,TS-1187A-B-A-B,yes,1,5,SW_BOOT SW201 SW202 SW203 SW204 SW205,350180,0.0198,"no exact twin; C&K PTS526SM15SMTR2 LFS, 241,852 (CA$0.26), same size, height and force, check the pads","five for the D-pad, one BOOTSEL inside the case"
+C3202699,VSMY2940GX01,yes,1,0,D101,1142,0.787,"86,754 (HK$8.40)",
+C41378174,RP2354A,yes,1,0,U101,4137,1.2536,"4,416 (SC1511-A4, GBP 0.91)",
+C42411119,AOTA-B201610S3R3-101-T 3.3uH,yes,1,0,L101,3630,0.3546,"43,381 (GBP 0.16)","polarity mark matters, copy the Raspberry Pi layout"
+C428492,Molex 503398-1892,yes,1,0,J102,2514,1.5151,"97,330 (GBP 2.24)",
+C46042255,RX8900CE:UB3,yes,1,0,U104,2316,3.8234,56 (NZ$11.41),"FLAG: DigiKey low, dearest chip on the board; fit this OR U107"
+C49257,Pin header 1x3 2.54,no,1,0,J_SWD,274260,0.0292,not looked up,not fitted
+C7420339,BSS138,yes,1,0,Q102,512200,0.0268,"709,520 (onsemi, NZ$0.65)",
+C7465500,ETA7014S2G,yes,1,0,U106,23370,0.1395,not carried,FLAG: LCSC only
+C81598,1N4148W,yes,2,0,D103 D104,1483350,0.0123,"14,808 (Vishay 1N4148W-E3-08, GBP 0.30); 1N4148W-7-F is at 0",any 1N4148 in SOD-123
+C85364,SRV05-4-P-T7,yes,1,0,D102,200545,0.2046,"4,886 (UMW SRV05-4, NZ$2.41)",
+C88360,FH12-12S-0.5SH(55),yes,1,1,J103 J201,5639,0.4518,"19,411 (JPY 336)",one on each board
+C14663,100nF 50V X7R 0603,yes,15,6,C_OVP2 C_IO1 C_IO2 C_IO3 C_IO4 C_IO5 C_IO6 C_IO7 C_IO8 C_DV1 C_DV2 C_DV3 C_U104 C_U105 C_SD2 C202 C211 C212 C213 C214 C215,861100,0.0045,"not looked up (common value, many makers)",
+C14663,100nF 50V X7R 0603,no,1,0,C_U107,861100,0.0045,"not looked up (common value, many makers)",
+C1592,1uF 16V X5R 0603,yes,1,0,C_VBAT,6049200,0.0057,"not looked up (common value, many makers)",
+C1644,15pF C0G 0603,yes,2,0,C_X1 C_X2,192850,0.0112,"not looked up (common value, many makers)",
+C19666,4.7uF 16V X5R 0603,yes,3,0,C_VIN C_VOUT C_AVDD,21200,0.014,"0 of the two usual ones (Samsung CL10A475KO8NNNC, 4,000 due 24 May 2027; Murata GRM188R61C475KE11D, 4,000 due 12 Jan 2027)",
+C19702,10uF 10V X5R 0603,yes,5,1,C101A C101B C_BULK C_SD1 C_J103 C201,102480,0.0152,"not looked up (common value, many makers)",
+C21190,1k 1% 0603,yes,3,6,R_XO R_BOOT R_BT1 R201 R202 R203 R204 R205 R_LD,6912400,0.0015,"not looked up (common value, many makers)",
+C22775,100R 1% 0603,yes,1,0,R_DIR,3561600,0.0016,"not looked up (common value, many makers)",
+C22935,1M 1% 0603,no,1,0,R_DHYS,2005900,0.0016,"not looked up (common value, many makers)",
+C22975,2k 1% 0603,yes,3,0,R_OVP2B R_OVP2C R_DLD,2105900,0.0016,"not looked up (common value, many makers)",
+C23140,33R 1% 0603,yes,1,0,R_AVDD,1498700,0.0019,"not looked up (common value, many makers)",
+C23162,4.7k 1% 0603,yes,2,0,R_DI2C1 R_DI2C2,10016700,0.0016,"not looked up (common value, many makers)",
+C23186,5.1k 1% 0603,yes,3,0,R101A R101B R_OVP2A,7181300,0.0015,"not looked up (common value, many makers)",
+C25190,27R 1% 0603,yes,2,0,R104A R104B,404500,0.0017,"not looked up (common value, many makers)",
+C25804,10k 1% 0603,yes,7,0,R_RUN R_INT R_TXPD R_DTH1 R_DTH2 R_SDCS_PU R_SDMISO_PU,4964500,0.0017,"1,087,109 (Yageo RC0603FR-0710KL, GBP 0.08)",
+C25819,47k 1% 0603,yes,2,0,R_SDD1 R_SDD2,2188300,0.0034,"not looked up (common value, many makers)",
+none,OLED module holes,no,0,1,J202,,,,no part
+C5151956,"Flat cable 12P 0.5 mm, 100 mm, contacts on the SAME side (JS05A-12P-100-3-4)",between the boards,,,,1450,0.102,"3,988 (Wurth 687612100002, GBP 2.40)",not the 'reverse' kind
