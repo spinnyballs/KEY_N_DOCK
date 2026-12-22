@@ -36,6 +36,7 @@ ctest --test-dir firmware/build --output-on-failure
 | `app` | The Key's screens and flows: setup, lock, home, entries, new password, settings (PIN asked again), Dock menu, Restore, timers (30 s lock after typing, 10 min cap; `on_wake()` counts the time asleep and locks when the RTC can't give it), Backup reminder |
 | `board_rev_a` | U1 pin map from `docs/pin_connections_netlist.md` §A3, the safe power-on pin state, and the OLED supply and I2C2 pin steps for the modular carrier (`PB0`, `PB13`/`PB14`) |
 | `oled_port` | The OLED's supply switch and bus selector on the modular carrier: `Q_OLED` on `PB0`, and the module found on the shared I2C1 bus or on its own bus I2C2 (`JP_OI2C`) each time the supply comes on. `PB13`/`PB14` go to Analog before the supply is cut |
+| `entropy` | All random numbers of the Key: STM32 TRNG, ATECC608B and chip UID mixed, with a self-test of the TRNG at start-up (see "Random numbers") |
 | `hal.hpp` | Interfaces the core uses: GPIO, flash, TRNG, clock, UART TX, battery ADC, secure element, I2C port (start/stop) |
 
 ## How the security invariants show up in code
@@ -55,6 +56,30 @@ ctest --test-dir firmware/build --output-on-failure
   every break of these rules on a stand-in for the carrier.
 - **PA6 ≥ 1050 mV:** every flash write path (vault, strike log, config) checks
   the battery first and refuses with `kLowBattery`.
+
+## Random numbers
+
+The vault key, the 24 words, the pairing key and all passwords come from
+`MixedTrng` (`entropy.hpp`; the formulas are in the comment at the top).
+
+- **Two chips, not one.** Every number is a keyed hash (HMAC-SHA256) of fresh
+  bytes from the STM32's TRNG and a secret pool in RAM. The pool starts from
+  1 KB of TRNG output, the ATECC608B's `Random` and the chip UID. Before every
+  request of 16 bytes or more the ATECC608B is read again. If one of the two
+  generators is bad or doctored, the other one is enough. The ATECC608B can't
+  make the result worse than the TRNG alone.
+- **Self-test.** At start-up 1 KB from the TRNG is checked for stuck, repeating
+  and lopsided bytes (NIST SP 800-90B style), and the same checks go on for
+  every byte used later. If they fail, the Key makes no new keys, words or
+  passwords until the next reset. Saved passwords can still be read.
+- **An ATECC608B with an unlocked config zone** gives the same fixed pattern
+  every time. That counts as "nothing from this chip": the Key then works on
+  the TRNG alone and says so in the RTT boot line. This is normal on dev
+  board A.
+- **A later RAM dump** does not show earlier numbers: the pool is replaced
+  one-way after every block. STOP2 keeps the pool.
+
+Not run on silicon yet (bring-up V7, V7a).
 
 ## Screen simulator
 
@@ -88,6 +113,7 @@ See `docs/firmware_toolchain.md` (`KND_TARGET=stm32l431` through
 | `target/stm32l431/startup.cpp`, `stm32l431cc_vault.ld` | Vector table, reset handler; link only into pages 0..59 (120 KB), the build fails if the image would reach the strike log |
 | `stm32l431_hal.cpp` | 80 MHz clock (HSI16 + PLL, 4 WS), GPIO, flash with the ECC double-error NMI rule (torn double-word reads as zeros), TRNG, SysTick + DWT microseconds, USART1 TX to Comms, I2C1 and I2C2 (400 kHz, 100 kHz for the ATECC wake pulse, bus recovery; I2C2 on `PB13`/`PB14` is the OLED's own bus), ADC1 PA6 scaled by VREFINT and powered down between reads, USART2 IR (TXINV, RX ring, receiver only through `board::ir_rx_enable`), STOP2 with EXTI wake on the three buttons PA0/PA1/PA4, USB PA5 and Hall PA7, and on the clock chip's INT on PC13 when that is switched on (`board::kRtcAlarmWake`, off: the pin is not wired on the v2 carrier). `enter_stop2()` switches the OLED supply off first, so no image sleeps with `PB0` LOW |
 | `devices.cpp` | The clock chip as `IRtc`: `drv::RtcChip` finds the RV-3028 (Key config: backup switchover, trickle charger 3 kΩ, CLKOUT off) or the PCF8563 adapter board on its pads at boot, one image for both, ATECC608B HMAC binder (slot 2, fails closed), SSD1306 portrait display on the `oled_port` (off in STOP2, started again on wake), boot order of display and RTC |
+| `entropy_atecc.hpp` | The ATECC608B's `Random` command and the STM32's unique ID as inputs for `entropy` |
 | `rtt.cpp` | SEGGER RTT console (decision R3), only with `KND_RTT` |
 | `main.cpp` | Safe pins first, then clocks and chips (OLED supply before the first I2C1 transfer), then `App`; STOP2 when idle with the 800 ms wake hold on whichever button woke it and the OLED off, time asleep added from the clock chip so auto-lock still fires, and a lock on wake when the chip can't be read or has stopped counting (`App::on_wake`) |
 
