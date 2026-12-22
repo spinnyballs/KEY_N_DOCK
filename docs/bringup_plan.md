@@ -146,7 +146,7 @@ Each chip gets a pass/fail list. The test firmware that drives them is listed in
 | V5 | `PA5` `VBUS_SENSE` EXTI: plug/unplug `J1`. | One edge per plug/unplug. On the AAA alone with no cable, `PA5` reads LOW and `VBUS_SENSE` is below 0.1 V (see 1.3). |
 | V6 | I2C1 scan (`PB6`/`PB7`, command `i2c`) with the OLED unplugged, then plugged and powered (`oled pwr 1`). When the OLED was found on its own bus, `i2c` lists I2C2 (`PB13`/`PB14`) as well. | `0x52` (RV-3028) and `0x60` (ATECC608B) without the OLED; `0x3C` added with it. While `U11` is empty (2026-12-19) only `0x60` answers; with the PCF8563 adapter wired on (§4.2a) the clock answers at `0x51`. Logic analyzer on `J_LA_K` 4–5: rise time < 1 µs at 100 kHz and **< 300 ns at 400 kHz** (O2 runs the bus at 400 kHz; the OLED module's own pull-ups add to `R_I2C1/2`; note the combined value). |
 | V7 | TRNG: read 1 MB, run a quick health check (no stuck words, byte histogram flat). | TRNG ready, no seed/clock errors. |
-| V7a | Mixed random numbers: flash the Key app (RTT build) and read the boot line `RNG self-test ... ATECC608B random counts: ...`. Reset 20 times. | `ok (fault 0)` every time. `counts: no` as long as the ATECC608B's config zone is not locked (so always on board A): the Key then uses the TRNG alone, which is fine on a dev board. `counts: yes` on a chip whose config is locked; a real Key must say `yes`. Check that with `key app` (RTT) after the lock of its chip (E4) and before `app-release`, which has no RTT and needs none for this: its PIN key is an HMAC from the same chip, so with a chip that is missing or not locked setup fails. See that once on board A: `key app` (no dev binder) must end setup with `SETUP FAIL`. On `FAILED`, the fault numbers are in `firmware/vault/include/knd/vault/entropy.hpp` (`Fault`); fault 1 is an error of the TRNG itself, and the next request tries again. |
+| V7a | Mixed random numbers: flash the Key app (RTT build) and read the boot line `RNG self-test ... ATECC608B random counts: ...`. Reset 20 times. | `ok (fault 0)` every time. `counts: no` as long as the ATECC608B's config zone is not locked (so always on board A): the Key then uses the TRNG alone, which is fine on a dev board. `counts: yes` on a chip whose config is locked; a real Key must say `yes`. Check that with `key app` (RTT) after the lock of its chip (E4) and before `app-release`, which has no RTT and needs none for this: its PIN key is an HMAC from the same chip, so with a chip that is missing or not set up no vault can be made. See that once on board A: `key app` (no dev binder) must show `CHIP` / `NOT SET UP` at `NEW VAULT`. On `FAILED`, the fault numbers are in `firmware/vault/include/knd/vault/entropy.hpp` (`Fault`); fault 1 is an error of the TRNG itself, and the next request tries again. |
 | V8 | Flash: erase/program/read-back a page in bank A and bank B; time a page erase and a 2 KB program. | Correct data; record times (used by the Restore ACK timing in #7). |
 | V9 | **Torn-write ECC (handoff #8 item 9):** cut power during a double-word program (bench PSU switched by a GPIO-driven MOSFET or a manual pull during a long program loop), reboot, read the torn double-word. | NMI fires with `FLASH_ECCR.ECCD`; the handler clears it and the read is skipped; no HardFault. Repeat ≥ 20 cuts. |
 | V10 | **PBKDF2 timing (handoff #8 item 4, key_firmware_plan §4):** run 16,384 iterations at the production clock. | Record ms. Target ≤ ~1 s unlock; adjust the iteration count if not. |
@@ -218,13 +218,13 @@ The adapter adds about 0.25 µA to the Key's sleep current (row 3.1), and nothin
 
 ### 4.4 ATECC608B (`U12`, on the carrier)
 
-Decision D5 (reopened 2026-12-13): the ATECC608B counts the PIN tries itself. The firmware for it is written, but it has only run on a simulated chip. How it works, the meaning of every test (P1 to P25) and the list of hard stops are in [security/atecc_try_limit.md](security/atecc_try_limit.md). Nothing in this section has been done on a real chip yet.
+Decision D5 (reopened 2026-12-13): the ATECC608B counts the PIN tries itself. The firmware for it is written, but it has only run on a simulated chip, so nobody knows yet if a real one does the same. How it works, the meaning of every test (P1 to P25) and the list of hard stops are in [security/atecc_try_limit.md](security/atecc_try_limit.md). Nothing in this section has been done on a real chip yet.
 
 | # | Test | Pass |
 | :--- | :--- | :--- |
 | E1 | Wake (SDA low ≥ 60 µs), read the revision with `Info` (command `atecc`). | Valid response with CRC, revision ends in `03` (608B; a 608A ends in `02`); wakes and sleeps reliably 1,000 times. |
-| E2 | Read the config zone and serial number (command `atecc plan`, check against `help`). | Matches the factory config that the plan expects: the tool reports no unexpected byte. |
-| E3 | `Random` (command `atecc rand`; before lock it returns a fixed test pattern, note it), `SHA` command (the image has no command for it yet). | SHA matches a known vector. |
+| E2 | Read the config zone and serial number (command `atecc plan`). | Matches the factory config that the plan expects: no line `setup config would REFUSE this chip`. |
+| E3 | `Random` (command `atecc rand`; before lock it returns a fixed test pattern, note it), `SHA` command (no command of its own; P15 of the spare test in E4 compares it with the STM32). | P15 PASS. |
 | E4 | **Set up and lock a spare chip, then measure it.** Steps below. | No HARD STOP in the output. Only then lock the chip of the real Key. |
 | E5 | Sleep current with the chip in sleep. | Adds < 1 µA to STOP2 (datasheet sleep current is well below). |
 
@@ -232,19 +232,19 @@ Decision D5 (reopened 2026-12-13): the ATECC608B counts the PIN tries itself. Th
 
 *Which chips.* Order at least 3 to 5 loose `ATECC608B-MAHDA-T` (`C17561150`, the same type as `U12`), so that one or two can be used up. Don't take a "Trust" type (TNGTLS, TFLXTLS): these arrive already locked. The first spare is a loose chip on an adapter, or carrier B's `U12` (decision R2). A loose chip is safer: if a test fails, carrier B is not lost. It can't be on the same I2C bus as a `U12`, because both have the address `0x60`. So connect it to a U1 breakout on a breadboard: 3.3 V, GND, `PB6` = SCL, `PB7` = SDA, with a 4.7 kΩ pull-up on each of the two lines and 100 nF at the chip's supply pin, as on the carrier.
 
-*Which image.* The normal image `key bringup` has no command that writes to the chip. The commands that lock are in a separate image, built with `KND_ATECC_LOCK`, with the flash name `bringup-atecclock`. Use a stable supply for the whole test (bench PSU or USB), not an old AAA.
+*Which image.* The normal image `key bringup` has no command that writes to the chip. The commands that lock are in a separate image. Build it with `knd_build.ps1 -Only key -AteccLock`; a normal build deletes it again. Use a stable supply for the whole test (bench PSU or USB), not an old AAA.
 
-Command names below: check them against `help` in the RTT window. `<serial>` is the serial number that `atecc` shows after `SN` (18 characters, starts with `0123`). You type it so that you can't lock the wrong chip by mistake.
+`<serial>` is the serial number that `atecc` shows after `SN` (18 characters, starts with `0123`). You type it so that you can't lock the wrong chip by mistake.
 
 1. Flash the normal image (`knd_flash.ps1 key bringup`) and save everything to a file: `knd_rtt.ps1 key -Log atecc_spare1.txt`.
 2. `atecc`: write down the revision and the serial number. `LockValue` and `LockConfig` must both be `0x55` (not locked). If not, stop: this chip can't be used.
-3. `atecc plan` (check against `help`): it reads the chip and shows which bytes would change. It changes nothing. Compare the new bytes with the table in [security/atecc_try_limit.md](security/atecc_try_limit.md) section 3. If the tool reports an unexpected byte, stop and send the output.
-4. Flash the lock image: `knd_flash.ps1 key bringup-atecclock`. The script asks you to type a confirmation. Start the log again.
-5. `atecc setup config <serial>` (check against `help`): writes the config, reads it back, compares it and locks it. **Permanent.**
-6. `atecc setup data <serial>` (check against `help`): fills all slots, locks them, then checks the chip and makes two test HMACs. **Permanent.**
+3. `atecc plan`: reads the chip and shows which bytes would change. It changes nothing. Compare the new bytes with the table in [security/atecc_try_limit.md](security/atecc_try_limit.md) section 3. If it says `setup config would REFUSE this chip`, stop and send the output.
+4. Flash the lock image: `knd_flash.ps1 key bringup-atecclock`. The script asks you to type `ATECCLOCK`. Start the log again.
+5. `atecc setup config <serial>`: writes the config, reads it back, compares it and locks it. **Permanent.**
+6. `atecc setup data <serial>`: fills all slots, locks them, then checks the chip: two test HMACs and one hand-over to a test owner and back. **Permanent.**
 7. If the power fails in step 5 or 6, run the same command again. It is made for that.
-8. `atecc sparetest <serial>` (check against `help`): runs the P tests and prints PASS, FAIL or a value for each one. The chip can count to about 2 million in its life; the test uses up a few hundred of these counts. At the end the chip is free again and has 10 tries.
-9. Send the log file, also when everything is PASS. **After any FAIL: stop here.** Don't lock another chip until the output was checked. With a HARD STOP, no real chip may be locked with this plan.
+8. `atecc sparetest <serial>`: runs 20 of the P tests and prints PASS, FAIL or a value for each one, and HAND for the others. On the simulated chip it takes about 35 s and uses 416 of the 2 million counts that a chip has in its life. At the end the chip has the factory key and 10 tries again. If the power fails, run it again.
+9. Send the log file, also when everything is PASS. **After any FAIL: stop here.** Don't lock another chip until the output was checked. With a `HARD STOP`, no real chip may be locked with this plan. Hard stops are P1 to P8, P8b, P13, P14, P21, P23, P24 and P25, also when one of them could not be run.
 10. If there was no FAIL and the spare is carrier B's `U12`: flash `knd_flash.ps1 key app` and make a test vault. Type one wrong PIN and see `9 LEFT`. Type the right PIN, lock, and see `10 TRIES`. Take the power away for a minute and unlock again. Then use Settings, `WIPE ALL`: it must show `WIPED` without `KEEP WORDS`.
 11. Now the chip of the real Key: steps 1 to 7, with its own log file. The spare test is not needed there. Flash the normal image or the product image afterwards, so that no board keeps the lock image.
 
@@ -361,7 +361,7 @@ All of: 1.1–1.9, 1.11, 3.1, 3.3, 3.4, 3.7, C1–C2, C4, C8 (the `USB_EN = 0` h
 | # | Question | Recommendation |
 | :--- | :--- | :--- |
 | R1 | Power the carrier alone first, and plug in the U2 breakout only after stage 1 and §4.1 pass? (On Rev A this was "reflow `U2` after the power tests".) | Yes: a power fault then can't reach either MCU, and the OVP tests run without them. |
-| R2 | Which ATECC608B is the "spare" for the permanent lock (D5)? | Carrier B's `U12` after carrier A passes stage 2, or a loose `ATECC608B-MAHDA-T` + UDFN-8 adapter if you want both carriers lockable. |
+| R2 | Which ATECC608B is the "spare" for the permanent lock (D5)? | Carrier B's `U12` after carrier A passes stage 2, or a loose `ATECC608B-MAHDA-T` + UDFN-8 adapter. The loose chip is safer (§4.4). |
 | R3 | Which debug probes and scope do you have? | 2× Raspberry Pi Debug Probe covers all three chips with RTT; a PPK2 makes the µA tests much easier. |
 | R4 | Keep bring-up firmware in the repo (`firmware/bringup/`)? | Yes, so the measurements can be reproduced on carrier B and later on #12/#13. |
 | R5 | How many of each board to assemble? | 2 carriers, 2 U1 and 2 U2 breakouts (JLC assembles at least 2); the bare PCBs left over are spares. More breakouts are cheap if you want swap-in spares. Confirm when ordering. |

@@ -53,7 +53,7 @@ The short version: the cryptography and the two-chip isolation are not where thi
 
 - With RDP Level 0 (the bring-up setting, `docs/bringup_plan.md`, ground rules): the whole flash reads out, including the vault header (salt, PIN wrap) and the strike log.
 - If the image is the dev-binder build (`knd_vault_fw_devbinder`, `KND_INSECURE_DEV_BINDER`): the PIN can then be guessed on a PC. The PIN space is 6^8 ≈ 1.7 million (D2) with PBKDF2 at 16,384 rounds (D3), which is minutes of GPU time.
-- If the image is the product build with a real ATECC608B: the attacker runs their own code on the STM32 (or drives the I2C bus directly) and uses the ATECC608B as an oracle. Its HMAC command takes any caller and has no counter of its own (D5: "the strike log in STM32 flash stays the retry limit"; `AteccBinder::bind`, `firmware/vault/target/stm32l431/devices.cpp`). The strike log is skipped because the attacker's code never writes it. 1.7 million HMAC calls at tens of milliseconds each is about a day.
+- If the image is the product build with a real ATECC608B: the attacker runs their own code on the STM32 (or drives the I2C bus directly) and uses the ATECC608B as an oracle. Its HMAC command takes any caller and has no counter of its own (D5: "the strike log in STM32 flash stays the retry limit"; `AteccBinder::bind`, `firmware/vault/target/stm32l431/devices.cpp`). The strike log is skipped because the attacker's code never writes it. 1.7 million HMAC calls at tens of milliseconds each is about a day. *Status 2026-12-22: the chip now counts and stops after 10 tries. This is coded and tested on a simulated chip only, see [atecc_try_limit.md](atecc_try_limit.md).*
 
 **Cost / skill.** $5 probe, hobby level.
 
@@ -67,7 +67,7 @@ The short version: the cryptography and the two-chip isolation are not where thi
 1. Add a `production` image: `KND_RTT=OFF`, dev binder impossible, and a boot check that refuses to create or restore a vault unless RDP ≥ 1 and the ATECC608B config and data zones are locked. Show `NOT LOCKED` on the OLED instead. A dev build shows a permanent `DEV` mark on the lock screen.
 2. Add `knd_flash.ps1 key lock` (set RDP, set `nSWBOOT0`/`nBOOT0` so the `BOOT0` pin is ignored, write-protect pages 0..59) and `comms lock` (`APPROTECT`), each followed by a read-back that proves SWD is closed.
 3. Decide RDP Level 2 for any Key that holds real passwords. Level 1 can be regressed to 0, which erases the vault but lets an attacker install their own firmware (see 3.5).
-4. Give the ATECC608B its own limit, so it stops being a free oracle: a monotonic-counter-limited key, or an authorisation step with a secret only the STM32 holds. D5 put this off; this is the reason to bring it back before the final Key.
+4. Give the ATECC608B its own limit, so it stops being a free oracle: a monotonic-counter-limited key, or an authorisation step with a secret only the STM32 holds. D5 put this off; this is the reason to bring it back before the final Key. *Status 2026-12-22: D5 was reopened and the counter-limited key is coded. A spare chip must pass bring-up E4 before any chip is locked.*
 
 ### 3.2 Malicious firmware from the build machine or the repo
 
@@ -155,7 +155,7 @@ The attacker has a few hours alone with the Key, opens the case, and closes it a
 1. Tamper evidence on the case: a seal over the screw or seam that cannot be re-made (glitter nail polish and a photo is the cheap, proven version), and glue or potting over the SWD pads, the button lines and the I2C pads on the final Key PCB.
 2. RDP 2 on the Vault MCU, as in 3.1.
 3. A written rule for yourself: an unexpected "wiped" Key, or all BLE devices suddenly asking to pair again, means the Key was tampered with. Do not restore onto it. Build or take a fresh one.
-4. Turn on the ATECC608B's encrypted I/O (IO protection key) when its config is designed, so a bus tap learns nothing. Same piece of work as 3.1 fix 4.
+4. ~~Turn on the ATECC608B's encrypted I/O (IO protection key), so a bus tap learns nothing.~~ *Corrected 2026-12-22: this does not work. IO protection does not cover the HMAC command, so the answer of the chip always goes over the bus in clear ([atecc_try_limit.md](atecc_try_limit.md) sections 6 and 7). Against the tap we have only the case: seals, potting, I2C on inner layers.*
 
 ### 3.6 Evil maid: the Key is swapped for a look-alike
 
@@ -270,7 +270,7 @@ Cheap and high value first. None of this is done; this PR adds only this documen
 | 5 | Second independent build + hash compare before flashing a real Key; refuse a dirty tree; branch protection on `main` | Medium, CI + script | 3.2 |
 | 6 | Tamper seal on the case; cover debug, button and I2C pads on the final Key PCB | Small, mechanical (#12) | 3.5, 3.6 |
 | 7 | Mix TRNG + ATECC random + UID; TRNG self-test at start-up | Small, firmware | 3.3, 3.2 |
-| 8 | ATECC608B: limited-use or authorised HMAC key and encrypted I/O, designed before the permanent lock (R2) | Medium, permanent per chip | 3.1, 3.5 |
+| 8 | ATECC608B: limited-use HMAC key, designed before the permanent lock (R2). *Coded 2026-12-22, simulated chip only; encrypted I/O can't hide the HMAC* | Medium, permanent per chip | 3.1, 3.5 |
 | 9 | "New 24 words" in Settings; post-unlock personal phrase; optional scrambled PIN entry | Medium, firmware + UI | 4.1, 3.6, 4.2 |
 | 10 | Buy STM32 and ATECC608B only from the JLC/LCSC library or an authorised distributor; log chip IDs per board | Small, process | 3.3 |
 

@@ -149,7 +149,7 @@ Related routes to the same result:
 
 - **PIN check on the STM32.** Each power trace costs a strike, so the attacker gets at most 9. The strike is written before any PIN-dependent work, so there is no "see the answer, then cut power" window. Tag compare is constant-time (`crypto.cpp:125-130`). I see no practical attack.
 - **ChaCha20-Poly1305 / PBKDF2 keys.** Power analysis of the cipher needs many runs with the vault key loaded, which needs an unlocked Key. Not available to a thief.
-- **ATECC608B.** The open oracle from A2 gives unlimited traces of the chip's HMAC with chosen input and no strike cost. The 608B has countermeasures and I know of no public power-analysis break, but fixes 1–2 in A2 remove the free traces anyway.
+- **ATECC608B.** The open oracle from A2 gives unlimited traces of the chip's HMAC with chosen input and no strike cost. The 608B has countermeasures and I know of no public power-analysis break, but fixes 1–2 in A2 remove the free traces anyway. *Status 2026-12-22: for the bind key, fix 1 leaves 10 traces (simulated chip only). The owner key in slot 4 still gives free traces: as far as we know, the chip answers HMACs with it as often as asked.*
 - **Buttons.** Which button is pressed can be seen on the supply or heard, but only while the owner types. Out of scope for a stolen Key.
 
 ### A8. Through the Comms chip
@@ -165,6 +165,8 @@ Related routes to the same result:
 ### A9. Pulling the secret out of the ATECC608B
 
 Laser fault injection extracted secrets from the older ATECC508A and ATECC608A ([Ledger Donjon, Black Hat 2020](https://i.blackhat.com/USA-20/Thursday/us-20-Heriveaux-Black-Box-Laser-Fault-Injection-On-A-Secure-Memory.pdf) and [2021](https://i.blackhat.com/USA21/Wednesday-Handouts/us-21-Defeating-A-Secure-Element-With-Multiple-Laser-Fault-Injections.pdf)); Coinkite quoted the rig at about [$200,000](https://blog.coinkite.com/laser-fault-injection/). I found no public break of the 608B. With the secret and a flash dump, the PIN falls in seconds on a PC. Not worth defending against beyond a longer PIN; A2 gets the same result for a thousandth of the cost.
+
+**Status 2026-12-22.** With the try limit in the chip (A2, fix 1), A2 is no longer the cheap way to the same result, if a real chip does what the simulated one does. The counter does not help against the laser itself: a secret that was read out has no limit. A long PIN is still the only defence there.
 
 ### A10. The hard-wipe timer
 

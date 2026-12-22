@@ -84,12 +84,13 @@ The vault key, the 24 words, the pairing key and all passwords come from
   board A.
 - **A release image has no RTT and does not show whether the ATECC608B counts.**
   It doesn't need to: the PIN key is made with an HMAC inside the same chip
-  (`AteccBinder`), so with a chip that is missing or not set up, setup ends
-  with `SETUP FAIL` and there is no vault. The rest (a chip whose HMAC works
-  but whose `Random` doesn't) is checked once on the bench, V7a.
-- **A dead I2C bus** costs about a tenth of a second for each read of the
-  ATECC608B, not seconds: `AteccEntropy` has a time limit. It is asked again
-  the next time.
+  (`AteccBinder`). `NEW VAULT` checks the chip first: `CHIP` / `NOT SET UP`
+  when it is not set up and locked, `CHIP ERROR` when it is missing, and no
+  vault is made. The rest (a chip whose HMAC works but whose `Random`
+  doesn't) is checked once on the bench, V7a.
+- **A dead I2C bus** costs about 6 ms per transfer and a tenth of a second for
+  each random block, not seconds: `AteccEntropy` has a time limit. The chip is
+  asked again the next time. (Worked out from the code, not measured.)
 - **A later RAM dump** does not show earlier numbers: the pool is replaced
   one-way after every block. STOP2 keeps the pool.
 
@@ -149,9 +150,10 @@ are shared with the Dock in `firmware/shared/` and host-tested against
 simulated chips. The slot plan and the config bytes of the ATECC608B are in
 `knd/drivers/atecc608_plan.hpp`. Its simulator
 (`firmware/shared/tests/sim_atecc608.hpp`) follows the command and lock rules
-byte by byte; `vault_test_atecc_limit` runs the try limit on it with a bus
-fault or a power cut at every transfer. It is not a real chip: bring-up E4
-has to confirm the rules. `RtcChip` picks the clock driver: it looks for the
+byte by byte. `vault_test_atecc_limit` runs the try limit on it with a bus
+fault or a power cut at every transfer, and `vault_test_pin_limit_stack`,
+`_cuts` and `_noise` run it together with the vault, the flash and an
+attacker. It is not a real chip: bring-up E4 has to confirm the rules. `RtcChip` picks the clock driver: it looks for the
 RV-3028 at `0x52` and then for a PCF8563 at `0x51` (the adapter board that
 stands in for the RV-3028 while that chip can't be bought,
 `hardware/dev_board_mod`). With neither fitted the Key runs, but locks at
@@ -160,10 +162,9 @@ every wake and shows no TOTP codes.
 ## Not done yet (needs hardware or a decision)
 
 - Running it on Rev A (bring-up V1..V11, R1..R3, O1..O3, E1..E5, 3.1..3.7).
-- ATECC608B: the slot config is chosen (`atecc608_plan.hpp`), but no chip is
-  set up or locked yet. A spare chip goes first (bring-up plan 4.4, E4).
-- After an unlock with the 24 words, Settings and Backup still ask for the PIN.
-  So a forgotten PIN or a replaced ATECC608B needs a Restore to get a new PIN.
+- ATECC608B: the try limit is coded and tested on a simulated chip only. No
+  real chip has run it, and none is set up or locked. A spare chip goes first
+  (bring-up plan 4.4, E4).
 - RDP option bytes (Phase D).
 - Battery icon, other keyboard layouts (see `docs/key_firmware_plan.md`,
   "Phase A result").

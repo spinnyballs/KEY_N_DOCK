@@ -11,12 +11,24 @@ Base address: `0x0800_0000` – `0x0803_FFFF`.
 | Region | Address Range | Pages | Size | Purpose |
 | :--- | :--- | ---: | ---: | :--- |
 | **Vault Firmware** | `0x0800_0000 – 0x0801_DFFF` | `0..59` | `120 KB` | Application code + read-only lookup tables (protected by `RDP L1/L2`) |
-| **PIN Strike Log** | `0x0801_E000 – 0x0801_EFFF` | `60..61` | `4 KB` | Append-only monotonic bit-clearing strike log written **before** PIN verification (2 pages rotated on reset) |
+| **PIN Strike Log** | `0x0801_E000 – 0x0801_EFFF` | `60..61` | `4 KB` | Append-only strike log, written **before** PIN verification (records below; the 2 pages take turns when one is full) |
 | **Device Config & Pairing** | `0x0801_F000 – 0x0801_FFFF` | `62..63` | `4 KB` | A/B atomic Dock pairing key (`K_DOCK`), last check-in and last Backup time, keyboard layout, UI prefs (dead-man counters removed 2026-12-13, security D6) |
 | **Vault Bank A** | `0x0802_0000 – 0x0802_FFFF` | `64..95` | `64 KB` | Vault Header (`2 KB`, Page 64) + up to `496` fixed `128 B` encrypted entries (`62 KB`, Pages 65..95) |
 | **Vault Bank B** | `0x0803_0000 – 0x0803_FFFF` | `96..127` | `64 KB` | Spare A/B mirror bank for atomic copy-on-write page updates + read-back verification before erasing active bank |
 
 The key block in the 192 B vault header record ends with `cm_link` (`32 B`, header offset `156`, in what used to be reserved bytes): the owner root of the secure element's PIN try limit, `HMAC-SHA256(backup_key, "KND-ATECC-CM-v1")`, XORed with `HMAC-SHA256(vault key, "KND-CM-LINK-v1" || salt)`, so that a PIN unlock can give the `ATECC608B` its 10 tries again; all zero means none, and the Backup export zeroes it.
+
+**Strike log records.** Each record is one 64-bit double word, because the flash of the STM32L4 can't clear single bits later (ECC). Double word 0 of a page is the header, `[magic: u32 = 0x534E444B][seq: u32]`; the page with the higher `seq` is in use. A new page gets its header last. Double words 1 to 255:
+
+| Value | Meaning |
+| :--- | :--- |
+| `0x0000000000000000` | One strike |
+| `0x5A5AA5A5C3C33C3C` | Right PIN, 24 words or new vault: the count goes back to 0 |
+| `0x3CC3A55A69965AA5` | Void: takes one strike back. The `ATECC608B` gave no answer, so the PIN was not checked |
+| `0xFFFFFFFFFFFFFFFF` | Unused. The reader goes on behind it, because a failed write can leave a gap |
+| Anything else | A torn write: counts as a strike |
+
+If no page has a valid header and there is a vault, that counts as the limit reached: the Key wipes at boot. Without a vault, a new log is written.
 
 ### 1.1 Fixed-Size Encrypted Entry (`128 bytes` per Slot)
 Each slot `S ∈ [0, 495]` is encrypted independently with **ChaCha20-Poly1305** (RFC 8439; chosen over AES-256-GCM on 2026-12-09 because it is constant-time in software and the `STM32L431CCT6` has no AES block; nonces from its NIST HW TRNG):
@@ -109,7 +121,7 @@ Fingerprint `NNN-NNN` = first 20 bits of the SHA-256 (big-endian) mod `1,000,000
    - Dock sends `IR_HELLO_RESTORE` (`total_bytes`, `total_chunks`, `sha256[32]`). Key replies `IR_ACK(0xFFFF)`. Both screens show `NNN-NNN`.
    - Dock streams `IR_DATA_CHUNK(seq)`; Key replies `IR_ACK(seq)` or `IR_NACK(seq)` (timeout retry `150 ms`). The Key stages the image in the non-live copies of its vault data pages; the live vault is not touched.
    - After the last chunk's ACK the Dock is done. The Key shows `NNN-NNN` to compare, then asks for all 24 words on its own screen and checks the BIP-39 checksum.
-   - Key unwraps the vault key from the staged image with the Backup Key, re-reads the staged pages from flash and verifies the full-file MAC (§3.3), asks "Replace vault?", asks for a new PIN, then commits the restored vault and both key wraps in one header write and displays `RESTORED NNN-NNN ✓`. The Backup Key is wiped from Key RAM after the commit or on cancel.
+   - Key unwraps the vault key from the staged image with the Backup Key, re-reads the staged pages from flash and verifies the full-file MAC (§3.3), asks "Replace vault?", asks for the 24 words of the **old** vault if the `ATECC608B` still belongs to that one (it only checks them; [atecc_try_limit.md](security/atecc_try_limit.md) §5.5), asks for a new PIN, then commits the restored vault and both key wraps in one header write and displays `RESTORED NNN-NNN ✓`. The Backup Key is wiped from Key RAM after the commit or on cancel.
 
 3. **Check-In & UTC Sync (`Key ↔ Dock`, Auto-Detected on Hall Dock Insertion):**
    - Key sends `IR_CHECKIN_REQ` (`key_nonce[16]`).
@@ -127,5 +139,5 @@ A fixed-size snapshot of the live vault, streamed as-is from flash. Always `63,7
 | `63,680` | `32 B` | File MAC = `HMAC-SHA256(K_file, bytes [0, 63,680))`, `K_file = HMAC-SHA256(vault key, "KND-BACKUP-FILE-v1")`. |
 
 - The Dock treats the file as opaque ciphertext: it stores it, reads it back, and checks `SHA-256` against `IR_HELLO_BACKUP`. It never stores a key. It never handles the Backup Key or any of its words either (security D4).
-- Restore always uses the 24-word Backup Key, typed on the Key, onto the same Key or a different one. After writing the vault, the Key asks the user to set a PIN, which creates a new PIN wrap bound to that Key's own `ATECC608B`.
+- Restore always uses the 24-word Backup Key, typed on the Key, onto the same Key or a different one. The Key asks for a new PIN before it writes the vault. That makes a new PIN wrap bound to that Key's own `ATECC608B`.
 - Reference implementation: `firmware/vault/src/backup_image.cpp`.
