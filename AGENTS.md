@@ -24,7 +24,7 @@ When specifications or part numbers conflict across files, **always trust the hi
 - Use `STM32L431CCT6` (`C486681`), **NOT** `STM32U083` / `STM32U073` / `STM32L432`.
 - Use `TPS61099DRVR` (`C2842395`), **NOT** `TPS610986` / `TPS610981`.
 - Use Key side-looking `XYC-IR26C-LX4` (`C2693592`) + `VEMT2023SLX01` (`C2843576`) and Dock top-view `VSMY2940GX01` (`C3202699`) + `VEMT2020X01` (`C129153`), **NOT** `VSMB2943SLX01` / `VSMB294008`.
-- Use bare `RP2040` (`C2040`) on Dock PCBs, **NOT** a Seeed XIAO RP2040 daughterboard.
+- Use a bare chip on Dock PCBs, **NOT** a Seeed XIAO RP2040 daughterboard: `RP2354A` (`C41378174`) on the final Dock PCB (Roshan, 2026-12-22, replaces the `RP2040` lock), `RP2040` (`C2040`) only on Rev A.
 
 ---
 
@@ -43,7 +43,7 @@ When specifications or part numbers conflict across files, **always trust the hi
 2. **`LM66100` (`U5`, `U6`):** Tie **`CE` (Pin 3) to the chip's own `VOUT` (Pin 6, `VAULT_3V3_PRE`)** on both chips so each one blocks reverse current. **Never tie `CE` to `GND`:** per TI that is the always-on setup with no reverse blocking, and the AAA rail then back-feeds `USB_5V` and `VBUS_SENSE` (corrected 2026-12-18, Roshan). With `CE` on `VOUT`, the source that was there first keeps the load unless the other one is at least `0.25 V` higher.
 3. **`MDBT50Q-1MV2` (`U2`):** Tie **both `VDD` (Pin 28) AND `VDDH` (Pin 30)** to `COMMS_3V3` (Normal `3.3 V` mode); leave `nRF52840` UART TX unconnected.
 4. **`STM32L431CCT6` (`U1`):** Pull `BOOT0` to `GND` via `10 kΩ`; tie **`VDDA` AND `VBAT` to `VAULT_3V3`** — **NEVER** tie STM32 `VBAT` to `VBACKUP_RTC` (`C_VB1..4`), which belongs exclusively to `U11` `RV-3028-C7` (`45 nA` → `~65+ min` AAA-swap grace).
-5. **`RP2040` (`U101`):** Wire `VREG_VOUT` (`1.1 V`) → all `DVDD` pins (`+ 1 µF + 2× 100 nF`); wire `USB_DM`/`USB_DP` through `27 Ω` (`R104A/B`, `C25190`); wire `SW_BOOT` via `1 kΩ` to `QSPI_SS` (`U102` `CS#`).
+5. **`RP2040` (`U101`):** Wire `VREG_VOUT` (`1.1 V`) → all `DVDD` pins (`+ 1 µF + 2× 100 nF`); wire `USB_DM`/`USB_DP` through `27 Ω` (`R104A/B`, `C25190`); wire `SW_BOOT` via `1 kΩ` to `QSPI_SS` (`U102` `CS#`). **Final Dock (`RP2354A`):** flash is inside (no `U102`), and the `1.1 V` core regulator is a switcher that needs the Raspberry Pi inductor and layout (`L101` between `VREG_LX` and `DVDD`, `33 Ω + 4.7 µF` on `VREG_AVDD`); see [docs/dock_final_draft.md](docs/dock_final_draft.md).
 6. **1-Way Moat & `TLV3201` (`U14`, `U105`) Polarity:** Zero Comms → Vault return traces. Wire **`IN+` (Pin 3) = phototransistor collector (`KEY_IR_ANA`/`DOCK_IR_ANA`)** and **`IN-` (Pin 4) = `VREF` (`1.65 V`)** so IR-OFF idle outputs HIGH (non-inverted UART idle) and IR-ON outputs LOW (start bit).
 7. **USB-C `36 V` OVP Order (`U15`/`U106` `ETA7014S2G` `C7465500` + `D2`/`D102` `SRV05-4-P-T7` `C85364`):** Place **`ETA7014S2G` FIRST** on raw USB-C `VBUS` (`+ 100 nF 50 V` cap; `FB` divider `5.1 kΩ + 2 kΩ` top / `2 kΩ` bottom ⇒ **`5.73 V`** trip), and wire **`SRV05-4` Pin 5 (`VDD`) ONLY to protected post-OVP `USB_5V` / `DOCK_5V`**.
 
@@ -73,8 +73,8 @@ gh project item-list 2 --owner spinnyballs
 - **Phase 0 (`#1`–`#3`):** Closed / Done.
 - **Phase 1 (`#4`–`#7`, `#17`):** `#4` (Rev A schematic & routing) and `#17` (modular `dev_board_mod` set, ordered 2026-12-18) are Done. Active: `#5` (solder the boards when they arrive); then `#6` (bring-up) and `#7` (IR calibration).
 - **Phase 2 (`#8`–`#11`):** In progress. `#8`–`#10` are written and host-tested, nothing has run on silicon; `#11` needs the boards.
-- **Phase 3 (`#12`–`#13`):** Todo.
-- **Phase 4 (`#14`–`#16`):** `#14` has a draft housing (v0.2); `#15`–`#16` are Todo.
+- **Phase 3 (`#12`–`#13`):** `#13` has a draft circuit and board positions (v0.1, [docs/dock_final_draft.md](docs/dock_final_draft.md)), not drawn yet; `#12` see the handoff file.
+- **Phase 4 (`#14`–`#16`):** `#14` has a draft housing (v0.2), `#15` a draft Dock case (v0.1); `#16` is Todo.
 
 ---
 
@@ -82,9 +82,9 @@ gh project item-list 2 --owner spinnyballs
 
 - **Schematic & PCB Routing Tool:** **EasyEDA Pro** (capture from [docs/pin_connections_netlist.md](docs/pin_connections_netlist.md) using official LCSC `Cxxxxx` symbols so pin numbers are factory-verified). KiCad files in `hardware/` are mechanical placement/DFM reference generators.
 - **PCBA Manufacturing:** **JLCPCB Economic Single-Sided PCBA** only (`F.Cu` on Rev A Dev Board and Dock PCB; `B.Cu` on final miniature Key PCB). `U2` (`MDBT50Q-1MV2`) is always `DNP` and hand-reflowed with `138 °C` `Sn42/Bi58` low-temp paste onto a flat empty opposite side. (Modular dev set: Roshan solders these boards himself, so the MDBT50Q is hand-reflowed there too, although the exported `u2_mdbt50q_breakout` BOM lists it.)
-- **Locked Silicon:** Bare `RP2040` (`C2040`) on Dock; populated `ATECC608B-MAHDA-T` (`C17561150`) on Key. (The modular dev carrier uses a stock Raspberry Pi Pico for the Dock, decided 2026-12-09; the final Dock PCB stays bare RP2040.)
+- **Locked Silicon:** Bare `RP2354A` (RP2350 with 2 MB flash inside) on the final Dock (Roshan, 2026-12-22; it can refuse unsigned firmware); populated `ATECC608B-MAHDA-T` (`C17561150`) on Key. (The modular dev carrier uses a stock Raspberry Pi Pico for the Dock, decided 2026-12-09, and stays on RP2040.)
 - **Enclosures:** **JLC3DP** multi-process (`SLM` metal unibody + `MJF PA12-HP` sled/back door/Dock + clear `SLA` lens tinted on the inside with dye-based smoke that passes `940 nm` IR — **never** carbon-black pigment in the optical path).
-- **Firmware Stack:** C/C++17 (`STM32L431` + `RP2040`) and Zephyr C / nRF Connect SDK (`nRF52840`). Keep [docs/protocols.md](docs/protocols.md) and `firmware/shared/include/knd/` strictly in sync.
+- **Firmware Stack:** C/C++17 (`STM32L431` + `RP2040`, to be ported to `RP2354A` for the final Dock) and Zephyr C / nRF Connect SDK (`nRF52840`). Keep [docs/protocols.md](docs/protocols.md) and `firmware/shared/include/knd/` strictly in sync.
 - **Git & GitHub Safety:** **NEVER** run `git push`, rewrite git history, or create/close/modify GitHub issues/PRs unless the user explicitly asks in that turn. Always run `git status -s` and `git diff --stat` before reporting completion.
 
 ---

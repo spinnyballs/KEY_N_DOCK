@@ -1,0 +1,872 @@
+{
+ "board": "dock_main",
+ "schematic": "dock_final_sch",
+ "page": "main",
+ "generatedFrom": "hardware/dock_pcb_final/make_spec.py",
+ "parts": [
+  {
+   "des": "J101",
+   "lcsc": "C165948",
+   "value": "USB-C",
+   "dnp": false,
+   "half": "dock",
+   "nets": {
+    "A1B12": "DOCK_GND",
+    "B1A12": "DOCK_GND",
+    "A4B9": "DOCK_VBUS_RAW",
+    "B4A9": "DOCK_VBUS_RAW",
+    "A5": "DOCK_USB_CC1",
+    "B5": "DOCK_USB_CC2",
+    "A6": "DOCK_USB_DP",
+    "B6": "DOCK_USB_DP",
+    "A7": "DOCK_USB_DM",
+    "B7": "DOCK_USB_DM",
+    "1": "DOCK_GND",
+    "2": "DOCK_GND",
+    "3": "DOCK_GND",
+    "4": "DOCK_GND"
+   }
+  },
+  {
+   "des": "R101A",
+   "lcsc": "C23186",
+   "value": "5.1k",
+   "dnp": false,
+   "half": "dock",
+   "nets": {
+    "1": "DOCK_USB_CC1",
+    "2": "DOCK_GND"
+   }
+  },
+  {
+   "des": "R101B",
+   "lcsc": "C23186",
+   "value": "5.1k",
+   "dnp": false,
+   "half": "dock",
+   "nets": {
+    "1": "DOCK_USB_CC2",
+    "2": "DOCK_GND"
+   }
+  },
+  {
+   "des": "C_OVP2",
+   "lcsc": "C14663",
+   "value": "100nF 50V",
+   "dnp": false,
+   "half": "dock",
+   "nets": {
+    "1": "DOCK_VBUS_RAW",
+    "2": "DOCK_GND"
+   }
+  },
+  {
+   "des": "U106",
+   "lcsc": "C7465500",
+   "value": "ETA7014S2G",
+   "dnp": false,
+   "half": "dock",
+   "nets": {
+    "5": "DOCK_VBUS_RAW",
+    "6": "DOCK_VBUS_RAW",
+    "2": "DOCK_VBUS_RAW",
+    "4": "DOCK_GND",
+    "1": "DOCK_OVP_FB",
+    "3": "DOCK_5V"
+   }
+  },
+  {
+   "des": "R_OVP2A",
+   "lcsc": "C23186",
+   "value": "5.1k",
+   "dnp": false,
+   "half": "dock",
+   "nets": {
+    "1": "DOCK_VBUS_RAW",
+    "2": "DOCK_OVP_MID"
+   }
+  },
+  {
+   "des": "R_OVP2B",
+   "lcsc": "C22975",
+   "value": "2k",
+   "dnp": false,
+   "half": "dock",
+   "nets": {
+    "1": "DOCK_OVP_MID",
+    "2": "DOCK_OVP_FB"
+   }
+  },
+  {
+   "des": "R_OVP2C",
+   "lcsc": "C22975",
+   "value": "2k",
+   "dnp": false,
+   "half": "dock",
+   "nets": {
+    "1": "DOCK_OVP_FB",
+    "2": "DOCK_GND"
+   }
+  },
+  {
+   "des": "D102",
+   "lcsc": "C85364",
+   "value": "SRV05-4",
+   "dnp": false,
+   "half": "dock",
+   "nets": {
+    "1": "DOCK_USB_DP",
+    "3": "DOCK_USB_DM",
+    "2": "DOCK_GND",
+    "5": "DOCK_5V"
+   }
+  },
+  {
+   "des": "C101A",
+   "lcsc": "C19702",
+   "value": "10uF",
+   "dnp": false,
+   "half": "dock",
+   "nets": {
+    "1": "DOCK_5V",
+    "2": "DOCK_GND"
+   }
+  },
+  {
+   "des": "U103",
+   "lcsc": "C23380830",
+   "value": "AP2112K-3.3",
+   "dnp": false,
+   "half": "dock",
+   "nets": {
+    "1": "DOCK_5V",
+    "2": "DOCK_GND",
+    "3": "DOCK_5V",
+    "5": "DOCK_3V3"
+   }
+  },
+  {
+   "des": "C101B",
+   "lcsc": "C19702",
+   "value": "10uF",
+   "dnp": false,
+   "half": "dock",
+   "nets": {
+    "1": "DOCK_3V3",
+    "2": "DOCK_GND"
+   }
+  },
+  {
+   "des": "U101",
+   "lcsc": "C41378174",
+   "value": "RP2354A",
+   "dnp": false,
+   "half": "dock",
+   "nets": {
+    "1": "DOCK_3V3",
+    "11": "DOCK_3V3",
+    "20": "DOCK_3V3",
+    "30": "DOCK_3V3",
+    "38": "DOCK_3V3",
+    "45": "DOCK_3V3",
+    "44": "DOCK_3V3",
+    "49": "DOCK_3V3",
+    "53": "DOCK_3V3",
+    "54": "DOCK_3V3",
+    "6": "DOCK_1V1",
+    "23": "DOCK_1V1",
+    "39": "DOCK_1V1",
+    "50": "DOCK_1V1",
+    "21": "XIN",
+    "22": "XOUT",
+    "24": "SWCLK",
+    "25": "SWDIO",
+    "26": "RUN",
+    "46": "VREG_AVDD",
+    "47": "DOCK_GND",
+    "48": "VREG_LX",
+    "51": "RP_USB_DM",
+    "52": "RP_USB_DP",
+    "60": "QSPI_SS",
+    "61": "DOCK_GND",
+    "2": "DOCK_IR_TX_G",
+    "3": "DOCK_IR_RX_CMP",
+    "7": "D_I2C_SDA",
+    "8": "D_I2C_SCL",
+    "14": "SD_SCK",
+    "15": "SD_MOSI",
+    "16": "SD_MISO",
+    "17": "SD_CS",
+    "18": "SD_CD_N",
+    "28": "RTC_INT_N",
+    "29": "JOY_UP",
+    "31": "JOY_DN",
+    "32": "JOY_LT",
+    "33": "JOY_RT",
+    "34": "JOY_OK",
+    "37": "DOCK_LED_N"
+   },
+   "note": "2 MB flash inside. QSPI SD0-3/SCLK stay open. QSPI_IOVDD on 3V3: confirm in the RP2350 datasheet before ordering."
+  },
+  {
+   "des": "L101",
+   "lcsc": "C42411119",
+   "value": "3.3uH",
+   "dnp": false,
+   "half": "dock",
+   "nets": {
+    "1": "VREG_LX",
+    "2": "DOCK_1V1"
+   },
+   "note": "orientation mark as in the Raspberry Pi layout"
+  },
+  {
+   "des": "C_VIN",
+   "lcsc": "C19666",
+   "value": "4.7uF",
+   "dnp": false,
+   "half": "dock",
+   "nets": {
+    "1": "DOCK_3V3",
+    "2": "DOCK_GND"
+   }
+  },
+  {
+   "des": "C_VOUT",
+   "lcsc": "C19666",
+   "value": "4.7uF",
+   "dnp": false,
+   "half": "dock",
+   "nets": {
+    "1": "DOCK_1V1",
+    "2": "DOCK_GND"
+   }
+  },
+  {
+   "des": "R_AVDD",
+   "lcsc": "C23140",
+   "value": "33R",
+   "dnp": false,
+   "half": "dock",
+   "nets": {
+    "1": "DOCK_3V3",
+    "2": "VREG_AVDD"
+   }
+  },
+  {
+   "des": "C_AVDD",
+   "lcsc": "C19666",
+   "value": "4.7uF",
+   "dnp": false,
+   "half": "dock",
+   "nets": {
+    "1": "VREG_AVDD",
+    "2": "DOCK_GND"
+   }
+  },
+  {
+   "des": "C_IO1",
+   "lcsc": "C14663",
+   "value": "100nF",
+   "dnp": false,
+   "half": "dock",
+   "nets": {
+    "1": "DOCK_3V3",
+    "2": "DOCK_GND"
+   }
+  },
+  {
+   "des": "C_IO2",
+   "lcsc": "C14663",
+   "value": "100nF",
+   "dnp": false,
+   "half": "dock",
+   "nets": {
+    "1": "DOCK_3V3",
+    "2": "DOCK_GND"
+   }
+  },
+  {
+   "des": "C_IO3",
+   "lcsc": "C14663",
+   "value": "100nF",
+   "dnp": false,
+   "half": "dock",
+   "nets": {
+    "1": "DOCK_3V3",
+    "2": "DOCK_GND"
+   }
+  },
+  {
+   "des": "C_IO4",
+   "lcsc": "C14663",
+   "value": "100nF",
+   "dnp": false,
+   "half": "dock",
+   "nets": {
+    "1": "DOCK_3V3",
+    "2": "DOCK_GND"
+   }
+  },
+  {
+   "des": "C_IO5",
+   "lcsc": "C14663",
+   "value": "100nF",
+   "dnp": false,
+   "half": "dock",
+   "nets": {
+    "1": "DOCK_3V3",
+    "2": "DOCK_GND"
+   }
+  },
+  {
+   "des": "C_IO6",
+   "lcsc": "C14663",
+   "value": "100nF",
+   "dnp": false,
+   "half": "dock",
+   "nets": {
+    "1": "DOCK_3V3",
+    "2": "DOCK_GND"
+   }
+  },
+  {
+   "des": "C_IO7",
+   "lcsc": "C14663",
+   "value": "100nF",
+   "dnp": false,
+   "half": "dock",
+   "nets": {
+    "1": "DOCK_3V3",
+    "2": "DOCK_GND"
+   }
+  },
+  {
+   "des": "C_IO8",
+   "lcsc": "C14663",
+   "value": "100nF",
+   "dnp": false,
+   "half": "dock",
+   "nets": {
+    "1": "DOCK_3V3",
+    "2": "DOCK_GND"
+   }
+  },
+  {
+   "des": "C_DV1",
+   "lcsc": "C14663",
+   "value": "100nF",
+   "dnp": false,
+   "half": "dock",
+   "nets": {
+    "1": "DOCK_1V1",
+    "2": "DOCK_GND"
+   }
+  },
+  {
+   "des": "C_DV2",
+   "lcsc": "C14663",
+   "value": "100nF",
+   "dnp": false,
+   "half": "dock",
+   "nets": {
+    "1": "DOCK_1V1",
+    "2": "DOCK_GND"
+   }
+  },
+  {
+   "des": "C_DV3",
+   "lcsc": "C14663",
+   "value": "100nF",
+   "dnp": false,
+   "half": "dock",
+   "nets": {
+    "1": "DOCK_1V1",
+    "2": "DOCK_GND"
+   }
+  },
+  {
+   "des": "C_BULK",
+   "lcsc": "C19702",
+   "value": "10uF",
+   "dnp": false,
+   "half": "dock",
+   "nets": {
+    "1": "DOCK_3V3",
+    "2": "DOCK_GND"
+   }
+  },
+  {
+   "des": "R104A",
+   "lcsc": "C25190",
+   "value": "27R",
+   "dnp": false,
+   "half": "dock",
+   "nets": {
+    "1": "RP_USB_DP",
+    "2": "DOCK_USB_DP"
+   }
+  },
+  {
+   "des": "R104B",
+   "lcsc": "C25190",
+   "value": "27R",
+   "dnp": false,
+   "half": "dock",
+   "nets": {
+    "1": "RP_USB_DM",
+    "2": "DOCK_USB_DM"
+   }
+  },
+  {
+   "des": "Y101",
+   "lcsc": "C20625731",
+   "value": "12MHz 10pF",
+   "dnp": false,
+   "half": "dock",
+   "nets": {
+    "1": "XIN",
+    "2": "DOCK_GND",
+    "3": "XOUT_R",
+    "4": "DOCK_GND"
+   }
+  },
+  {
+   "des": "R_XO",
+   "lcsc": "C21190",
+   "value": "1k",
+   "dnp": false,
+   "half": "dock",
+   "nets": {
+    "1": "XOUT",
+    "2": "XOUT_R"
+   }
+  },
+  {
+   "des": "C_X1",
+   "lcsc": "C1644",
+   "value": "15pF",
+   "dnp": false,
+   "half": "dock",
+   "nets": {
+    "1": "XIN",
+    "2": "DOCK_GND"
+   }
+  },
+  {
+   "des": "C_X2",
+   "lcsc": "C1644",
+   "value": "15pF",
+   "dnp": false,
+   "half": "dock",
+   "nets": {
+    "1": "XOUT_R",
+    "2": "DOCK_GND"
+   }
+  },
+  {
+   "des": "R_BOOT",
+   "lcsc": "C21190",
+   "value": "1k",
+   "dnp": false,
+   "half": "dock",
+   "nets": {
+    "1": "QSPI_SS",
+    "2": "BOOT_SW"
+   }
+  },
+  {
+   "des": "SW_BOOT",
+   "lcsc": "C318884",
+   "value": "BOOTSEL",
+   "dnp": false,
+   "half": "dock",
+   "nets": {
+    "1": "BOOT_SW",
+    "2": "BOOT_SW",
+    "3": "DOCK_GND",
+    "4": "DOCK_GND"
+   }
+  },
+  {
+   "des": "R_RUN",
+   "lcsc": "C25804",
+   "value": "10k",
+   "dnp": false,
+   "half": "dock",
+   "nets": {
+    "1": "DOCK_3V3",
+    "2": "RUN"
+   }
+  },
+  {
+   "des": "J_SWD",
+   "lcsc": "C49257",
+   "value": "SWD",
+   "dnp": true,
+   "half": "dock",
+   "nets": {
+    "1": "SWCLK",
+    "2": "DOCK_GND",
+    "3": "SWDIO"
+   }
+  },
+  {
+   "des": "BT101",
+   "lcsc": "C22363833",
+   "value": "CR2032",
+   "dnp": false,
+   "half": "dock",
+   "nets": {
+    "1": "CR2032_POS",
+    "2": "DOCK_GND"
+   },
+   "note": "bottom side, fitted by hand"
+  },
+  {
+   "des": "R_BT1",
+   "lcsc": "C21190",
+   "value": "1k",
+   "dnp": false,
+   "half": "dock",
+   "nets": {
+    "1": "CR2032_POS",
+    "2": "VBAT_A"
+   }
+  },
+  {
+   "des": "D103",
+   "lcsc": "C81598",
+   "value": "1N4148W",
+   "dnp": false,
+   "half": "dock",
+   "nets": {
+    "1": "DOCK_VBACKUP",
+    "2": "VBAT_A"
+   },
+   "note": "pin 1 = cathode. The clock chip charges its VBAT pin; a CR2032 must never be charged."
+  },
+  {
+   "des": "C_VBAT",
+   "lcsc": "C14663",
+   "value": "100nF",
+   "dnp": false,
+   "half": "dock",
+   "nets": {
+    "1": "DOCK_VBACKUP",
+    "2": "DOCK_GND"
+   }
+  },
+  {
+   "des": "U104",
+   "lcsc": "C46042255",
+   "value": "RX8900CE",
+   "dnp": false,
+   "half": "dock",
+   "nets": {
+    "1": "DOCK_GND",
+    "2": "DOCK_3V3",
+    "3": "DOCK_VBACKUP",
+    "5": "D_I2C_SCL",
+    "7": "D_I2C_SDA",
+    "9": "DOCK_GND",
+    "10": "RTC_INT_N"
+   }
+  },
+  {
+   "des": "C_U104",
+   "lcsc": "C14663",
+   "value": "100nF",
+   "dnp": false,
+   "half": "dock",
+   "nets": {
+    "1": "DOCK_3V3",
+    "2": "DOCK_GND"
+   }
+  },
+  {
+   "des": "R_INT",
+   "lcsc": "C25804",
+   "value": "10k",
+   "dnp": false,
+   "half": "dock",
+   "nets": {
+    "1": "DOCK_3V3",
+    "2": "RTC_INT_N"
+   }
+  },
+  {
+   "des": "R_DI2C1",
+   "lcsc": "C23162",
+   "value": "4.7k",
+   "dnp": false,
+   "half": "dock",
+   "nets": {
+    "1": "DOCK_3V3",
+    "2": "D_I2C_SCL"
+   }
+  },
+  {
+   "des": "R_DI2C2",
+   "lcsc": "C23162",
+   "value": "4.7k",
+   "dnp": false,
+   "half": "dock",
+   "nets": {
+    "1": "DOCK_3V3",
+    "2": "D_I2C_SDA"
+   }
+  },
+  {
+   "des": "R_DIR",
+   "lcsc": "C22775",
+   "value": "100R",
+   "dnp": false,
+   "half": "dock",
+   "nets": {
+    "1": "DOCK_3V3",
+    "2": "DOCK_IR_LED_A"
+   },
+   "note": "value from the bench (IR calibration)"
+  },
+  {
+   "des": "D101",
+   "lcsc": "C3202699",
+   "value": "VSMY2940GX01",
+   "dnp": false,
+   "half": "dock",
+   "nets": {
+    "1": "DOCK_IR_LED_A",
+    "2": "DOCK_IR_LED_K"
+   }
+  },
+  {
+   "des": "Q102",
+   "lcsc": "C7420339",
+   "value": "BSS138",
+   "dnp": false,
+   "half": "dock",
+   "nets": {
+    "1": "DOCK_IR_TX_G",
+    "2": "DOCK_GND",
+    "3": "DOCK_IR_LED_K"
+   }
+  },
+  {
+   "des": "R_TXPD",
+   "lcsc": "C25804",
+   "value": "10k",
+   "dnp": false,
+   "half": "dock",
+   "nets": {
+    "1": "DOCK_IR_TX_G",
+    "2": "DOCK_GND"
+   },
+   "note": "LED off while the chip is in reset"
+  },
+  {
+   "des": "Q101",
+   "lcsc": "C129153",
+   "value": "VEMT2020X01",
+   "dnp": false,
+   "half": "dock",
+   "nets": {
+    "1": "DOCK_IR_ANA",
+    "2": "DOCK_GND"
+   }
+  },
+  {
+   "des": "R_DLD",
+   "lcsc": "C22975",
+   "value": "2k",
+   "dnp": false,
+   "half": "dock",
+   "nets": {
+    "1": "DOCK_3V3",
+    "2": "DOCK_IR_ANA"
+   },
+   "note": "value from the bench (IR calibration)"
+  },
+  {
+   "des": "R_DTH1",
+   "lcsc": "C25804",
+   "value": "10k",
+   "dnp": false,
+   "half": "dock",
+   "nets": {
+    "1": "DOCK_3V3",
+    "2": "DOCK_IR_VREF"
+   },
+   "note": "value from the bench (IR calibration)"
+  },
+  {
+   "des": "R_DTH2",
+   "lcsc": "C25804",
+   "value": "10k",
+   "dnp": false,
+   "half": "dock",
+   "nets": {
+    "1": "DOCK_IR_VREF",
+    "2": "DOCK_GND"
+   },
+   "note": "value from the bench (IR calibration)"
+  },
+  {
+   "des": "R_DHYS",
+   "lcsc": "C22935",
+   "value": "1M",
+   "dnp": true,
+   "half": "dock",
+   "nets": {
+    "1": "DOCK_IR_RX_CMP",
+    "2": "DOCK_IR_ANA"
+   }
+  },
+  {
+   "des": "U105",
+   "lcsc": "C130037",
+   "value": "TLV3201",
+   "dnp": false,
+   "half": "dock",
+   "nets": {
+    "1": "DOCK_IR_RX_CMP",
+    "2": "DOCK_GND",
+    "3": "DOCK_IR_ANA",
+    "4": "DOCK_IR_VREF",
+    "5": "DOCK_3V3"
+   }
+  },
+  {
+   "des": "C_U105",
+   "lcsc": "C14663",
+   "value": "100nF",
+   "dnp": false,
+   "half": "dock",
+   "nets": {
+    "1": "DOCK_3V3",
+    "2": "DOCK_GND"
+   }
+  },
+  {
+   "des": "J102",
+   "lcsc": "C428492",
+   "value": "Molex_503398",
+   "dnp": false,
+   "half": "dock",
+   "nets": {
+    "1": "SD_DAT2",
+    "2": "SD_CS",
+    "3": "SD_MOSI",
+    "4": "DOCK_3V3",
+    "5": "SD_SCK",
+    "6": "DOCK_GND",
+    "7": "SD_MISO",
+    "8": "SD_DAT1",
+    "9": "DOCK_GND",
+    "10": "SD_CD_N",
+    "11": "DOCK_GND"
+   }
+  },
+  {
+   "des": "C_SD1",
+   "lcsc": "C19702",
+   "value": "10uF",
+   "dnp": false,
+   "half": "dock",
+   "nets": {
+    "1": "DOCK_3V3",
+    "2": "DOCK_GND"
+   }
+  },
+  {
+   "des": "C_SD2",
+   "lcsc": "C14663",
+   "value": "100nF",
+   "dnp": false,
+   "half": "dock",
+   "nets": {
+    "1": "DOCK_3V3",
+    "2": "DOCK_GND"
+   }
+  },
+  {
+   "des": "R_SDCS_PU",
+   "lcsc": "C25804",
+   "value": "10k",
+   "dnp": false,
+   "half": "dock",
+   "nets": {
+    "1": "DOCK_3V3",
+    "2": "SD_CS"
+   }
+  },
+  {
+   "des": "R_SDMISO_PU",
+   "lcsc": "C25804",
+   "value": "10k",
+   "dnp": false,
+   "half": "dock",
+   "nets": {
+    "1": "DOCK_3V3",
+    "2": "SD_MISO"
+   }
+  },
+  {
+   "des": "R_SDD1",
+   "lcsc": "C25819",
+   "value": "47k",
+   "dnp": false,
+   "half": "dock",
+   "nets": {
+    "1": "DOCK_3V3",
+    "2": "SD_DAT1"
+   }
+  },
+  {
+   "des": "R_SDD2",
+   "lcsc": "C25819",
+   "value": "47k",
+   "dnp": false,
+   "half": "dock",
+   "nets": {
+    "1": "DOCK_3V3",
+    "2": "SD_DAT2"
+   }
+  },
+  {
+   "des": "J103",
+   "lcsc": "C88360",
+   "value": "FFC 12P 0.5",
+   "dnp": false,
+   "half": "dock",
+   "nets": {
+    "1": "DOCK_GND",
+    "2": "DOCK_3V3",
+    "3": "D_I2C_SDA",
+    "4": "D_I2C_SCL",
+    "5": "JOY_UP",
+    "6": "JOY_DN",
+    "7": "JOY_LT",
+    "8": "JOY_RT",
+    "9": "JOY_OK",
+    "10": "DOCK_LED_N",
+    "11": "DOCK_3V3",
+    "12": "DOCK_GND",
+    "13": "DOCK_GND",
+    "14": "DOCK_GND"
+   },
+   "note": "pads 13/14 = solder tabs, check numbering on the symbol"
+  },
+  {
+   "des": "C_J103",
+   "lcsc": "C19702",
+   "value": "10uF",
+   "dnp": false,
+   "half": "dock",
+   "nets": {
+    "1": "DOCK_3V3",
+    "2": "DOCK_GND"
+   }
+  }
+ ]
+}

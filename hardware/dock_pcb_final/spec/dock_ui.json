@@ -1,0 +1,264 @@
+{
+ "board": "dock_ui",
+ "schematic": "dock_final_sch",
+ "page": "front",
+ "generatedFrom": "hardware/dock_pcb_final/make_spec.py",
+ "parts": [
+  {
+   "des": "J201",
+   "lcsc": "C88360",
+   "value": "FFC 12P 0.5",
+   "dnp": false,
+   "half": "dock",
+   "nets": {
+    "1": "DOCK_GND",
+    "2": "DOCK_3V3",
+    "3": "D_I2C_SDA",
+    "4": "D_I2C_SCL",
+    "5": "JOY_UP",
+    "6": "JOY_DN",
+    "7": "JOY_LT",
+    "8": "JOY_RT",
+    "9": "JOY_OK",
+    "10": "DOCK_LED_N",
+    "11": "DOCK_3V3",
+    "12": "DOCK_GND",
+    "13": "DOCK_GND",
+    "14": "DOCK_GND"
+   }
+  },
+  {
+   "des": "C201",
+   "lcsc": "C19702",
+   "value": "10uF",
+   "dnp": false,
+   "half": "dock",
+   "nets": {
+    "1": "DOCK_3V3",
+    "2": "DOCK_GND"
+   }
+  },
+  {
+   "des": "C202",
+   "lcsc": "C14663",
+   "value": "100nF",
+   "dnp": false,
+   "half": "dock",
+   "nets": {
+    "1": "DOCK_3V3",
+    "2": "DOCK_GND"
+   }
+  },
+  {
+   "des": "J202",
+   "lcsc": null,
+   "value": "OLED 0.96in 1x4",
+   "dnp": true,
+   "half": "dock",
+   "nets": {
+    "1": "DOCK_GND",
+    "2": "DOCK_3V3",
+    "3": "D_I2C_SCL",
+    "4": "D_I2C_SDA"
+   },
+   "note": "4 plain holes 0.8/1.6 mm, 2.54 pitch; the module's own pins solder in. Some modules swap GND and VCC: check yours."
+  },
+  {
+   "des": "SW201",
+   "lcsc": "C318884",
+   "value": "PAD_OK",
+   "dnp": false,
+   "half": "dock",
+   "nets": {
+    "1": "K_OK",
+    "2": "K_OK",
+    "3": "DOCK_GND",
+    "4": "DOCK_GND"
+   }
+  },
+  {
+   "des": "SW202",
+   "lcsc": "C318884",
+   "value": "PAD_UP",
+   "dnp": false,
+   "half": "dock",
+   "nets": {
+    "1": "K_UP",
+    "2": "K_UP",
+    "3": "DOCK_GND",
+    "4": "DOCK_GND"
+   }
+  },
+  {
+   "des": "SW203",
+   "lcsc": "C318884",
+   "value": "PAD_DN",
+   "dnp": false,
+   "half": "dock",
+   "nets": {
+    "1": "K_DN",
+    "2": "K_DN",
+    "3": "DOCK_GND",
+    "4": "DOCK_GND"
+   }
+  },
+  {
+   "des": "SW204",
+   "lcsc": "C318884",
+   "value": "PAD_LT",
+   "dnp": false,
+   "half": "dock",
+   "nets": {
+    "1": "K_LT",
+    "2": "K_LT",
+    "3": "DOCK_GND",
+    "4": "DOCK_GND"
+   }
+  },
+  {
+   "des": "SW205",
+   "lcsc": "C318884",
+   "value": "PAD_RT",
+   "dnp": false,
+   "half": "dock",
+   "nets": {
+    "1": "K_RT",
+    "2": "K_RT",
+    "3": "DOCK_GND",
+    "4": "DOCK_GND"
+   }
+  },
+  {
+   "des": "R201",
+   "lcsc": "C21190",
+   "value": "1k",
+   "dnp": false,
+   "half": "dock",
+   "nets": {
+    "1": "K_UP",
+    "2": "JOY_UP"
+   }
+  },
+  {
+   "des": "C211",
+   "lcsc": "C14663",
+   "value": "100nF",
+   "dnp": false,
+   "half": "dock",
+   "nets": {
+    "1": "JOY_UP",
+    "2": "DOCK_GND"
+   }
+  },
+  {
+   "des": "R202",
+   "lcsc": "C21190",
+   "value": "1k",
+   "dnp": false,
+   "half": "dock",
+   "nets": {
+    "1": "K_DN",
+    "2": "JOY_DN"
+   }
+  },
+  {
+   "des": "C212",
+   "lcsc": "C14663",
+   "value": "100nF",
+   "dnp": false,
+   "half": "dock",
+   "nets": {
+    "1": "JOY_DN",
+    "2": "DOCK_GND"
+   }
+  },
+  {
+   "des": "R203",
+   "lcsc": "C21190",
+   "value": "1k",
+   "dnp": false,
+   "half": "dock",
+   "nets": {
+    "1": "K_LT",
+    "2": "JOY_LT"
+   }
+  },
+  {
+   "des": "C213",
+   "lcsc": "C14663",
+   "value": "100nF",
+   "dnp": false,
+   "half": "dock",
+   "nets": {
+    "1": "JOY_LT",
+    "2": "DOCK_GND"
+   }
+  },
+  {
+   "des": "R204",
+   "lcsc": "C21190",
+   "value": "1k",
+   "dnp": false,
+   "half": "dock",
+   "nets": {
+    "1": "K_RT",
+    "2": "JOY_RT"
+   }
+  },
+  {
+   "des": "C214",
+   "lcsc": "C14663",
+   "value": "100nF",
+   "dnp": false,
+   "half": "dock",
+   "nets": {
+    "1": "JOY_RT",
+    "2": "DOCK_GND"
+   }
+  },
+  {
+   "des": "R205",
+   "lcsc": "C21190",
+   "value": "1k",
+   "dnp": false,
+   "half": "dock",
+   "nets": {
+    "1": "K_OK",
+    "2": "JOY_OK"
+   }
+  },
+  {
+   "des": "C215",
+   "lcsc": "C14663",
+   "value": "100nF",
+   "dnp": false,
+   "half": "dock",
+   "nets": {
+    "1": "JOY_OK",
+    "2": "DOCK_GND"
+   }
+  },
+  {
+   "des": "LED_D",
+   "lcsc": "C2286",
+   "value": "KT-0603R",
+   "dnp": false,
+   "half": "dock",
+   "nets": {
+    "1": "DOCK_LED_A",
+    "2": "DOCK_LED_N"
+   }
+  },
+  {
+   "des": "R_LD",
+   "lcsc": "C21190",
+   "value": "1k",
+   "dnp": false,
+   "half": "dock",
+   "nets": {
+    "1": "DOCK_3V3",
+    "2": "DOCK_LED_A"
+   }
+  }
+ ]
+}

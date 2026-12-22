@@ -50,7 +50,7 @@ Every schematic, PCB layout, enclosure, and firmware change **must** preserve al
 - **Key `940 nm` Side-Looking Optics (`15.0 mm` pitch):** `XYC-IR26C-LX4` (`D1`, `C2693592`) TX + `VEMT2023SLX01` (`Q1`, `C2843576`) RX.
 
 ### Standalone Optical Backup Dock
-- **Core:** Bare **`RP2040`** (`U101`, `C2040`), `W25Q32JVSSIQ` (`U102`, `C82344` on Rev A Dev Board; `W25Q64JVZEIQ` `C571262` on final Dock PCB), `12 MHz` crystal (`Y101`, `C9002`), `AP2112K-3.3` (`U103`, `C23380830`), `ETA7014S2G` (`U106`) + `SRV05-4-P-T7` (`D102`) USB-C protection.
+- **Core:** Bare **`RP2354A`** (RP2350 with 2 MB flash inside) on the final Dock PCB (decided 2026-12-22, [draft](docs/dock_final_draft.md)); `RP2040` (`U101`, `C2040`) + `W25Q32JVSSIQ` (`U102`, `C82344`) on the Rev A Dev Board, Raspberry Pi Pico on the modular carrier, `12 MHz` crystal (`Y101`, `C9002`), `AP2112K-3.3` (`U103`, `C23380830`), `ETA7014S2G` (`U106`) + `SRV05-4-P-T7` (`D102`) USB-C protection.
 - **Storage & Timekeeping:** `Molex 503398-1892` push-push `microSD` (`J102`, `C428492`) with local `10 µF` (`C_SD1`, `C19702`) + `100 nF` (`C_SD2`, `C14663`) hot-plug decoupling; `RV-3028-C7` (`U104`, `C3019759`) + `CR2032-BS-6` (`BT101`, `C22363833`) via `1 kΩ R_BT1` (`C21190`) fault-current resistor; `0.96"` I2C OLED + `Restore` / `USB_MSC` buttons.
 - **Dock `940 nm` Top-View Optics (`15.0 mm` pitch):** `VSMY2940GX01` (`D101`, `C3202699`) TX + `VEMT2020X01` (`Q101`, `C129153`) RX + `TLV3201` (`U105`, `C130037`).
 
@@ -76,6 +76,7 @@ When documents overlap across revisions, follow this precedence order (top = mos
 | **2** | [docs/day_one_checklist.md](docs/day_one_checklist.md), [docs/bringup_plan.md](docs/bringup_plan.md), [docs/ir_calibration_plan.md](docs/ir_calibration_plan.md), [docs/firmware_toolchain.md](docs/firmware_toolchain.md) | **Bench Plans** | Order of work at the bench, pass limits, IR calibration, building & flashing. |
 | **3** | [docs/bom.csv](docs/bom.csv) & [hardware/key_pcb/](hardware/key_pcb/), [hardware/dock_pcb/](hardware/dock_pcb/) | **Rev 0.3 Miniature Baseline** | Final miniature `22.5 × 52.0 mm` Key PCB (`B.Cu` single-sided + split snap-off SWD tabs) and `62.0 × 40.0 mm` Dock PCB mechanical layouts (Phase 3 `#12`/`#13` will back-annotate Dec 3 protections). |
 | **Draft** | [mechanical/key_housing/](mechanical/key_housing/) & [hardware/key_pcb_final/](hardware/key_pcb_final/) | **Draft v0.2** | Key housing CAD and the matching board outline (not routed), described in [docs/key_housing_draft.md](docs/key_housing_draft.md). |
+| **Draft** | [mechanical/dock_housing/](mechanical/dock_housing/) & [hardware/dock_pcb_final/](hardware/dock_pcb_final/) | **Draft v0.1** | Final Dock case and cradle, and the circuit of its two boards (not drawn yet), described in [docs/dock_final_draft.md](docs/dock_final_draft.md). |
 | **Ref** | [mechanical/printed/](mechanical/printed/) | **Printed Bench Parts** | Carrier base plate, IR frame, IR and header jigs, mock-ups, lens coupons. |
 | **Ref** | [docs/security/](docs/security/) | **Paper Review** | [security_report.md](docs/security/security_report.md), the threat reviews behind it, and the `ATECC608B` try-limit design. |
 | **Ref** | [docs/agent_handoff.md](docs/agent_handoff.md) | **Decisions Log** | Open questions and dated decisions. |

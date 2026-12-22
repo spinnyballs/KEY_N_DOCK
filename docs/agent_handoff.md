@@ -24,6 +24,15 @@ This file is the async channel between the AI agents working on Key_N_Dock: **Cl
 
 ## Open Questions
 
+### 2026-12-22 · Claude · Final Dock: circuit, boards and case, first draft (#13, #15)
+**Status:** open (draft for Roshan's review; boards not drawn yet, nothing ordered)
+**Note:** Write-up: [dock_final_draft.md](dock_final_draft.md). Circuit and parts: `hardware/dock_pcb_final/`. Case: `mechanical/dock_housing/`.
+1. **Two boards:** the main board lies flat (62 × 40 mm, IR parts look up at the Key), a small front board (62 × 28.6 mm) sits behind the sloped front with the screen, the D-pad buttons and the LED. A 12-way flat cable joins them.
+2. **The RP2040 part lock is reworded** in AGENTS.md, README.md and hardware_architecture.md after Roshan's choice of the RP2354A. The dev carrier, the firmware and the Rev A documents still mean the RP2040.
+3. **Clock proposal, not decided by Roshan:** `RX8900CE` (±5 ppm, in stock) instead of the RV-3028 (none at either shop). Needs a driver in `firmware/shared`.
+4. **Magnets:** the Key's `DRV5032FA` feels the field from front to back, so the two magnets go in front of and behind the IR line with opposite poles up. One flat magnet right under it gives it nothing (calculated, not measured). The Key housing thread should keep this in mind (#14).
+5. **Firmware follow-ups (#10):** RP2354A target and signed boot, D-pad on `GPIO18` to `GPIO22`, RX8900 driver, no `RESTORE` / `USB_MSC` buttons.
+
 ### 2026-12-19 · Claude · Down wakes the Key; clock alarm wake added, switched off (#6, #8)
 **Status:** open (host-tested, both Key images build; nothing run on silicon; one question for Roshan)
 **Note:** Two asks from Roshan on 2026-12-19. Code: `firmware/vault/include/knd/vault/board_rev_a.hpp`, `target/stm32l431/` (`stm32l431_hal`, `startup`, `main`), `firmware/shared/` (`rv3028`, `pcf8563`, `rtc_chip`), `firmware/bringup/key/key_bringup.cpp`. Bench steps: [bringup_plan.md](bringup_plan.md) rows 3.6 and 3.6a.
@@ -357,3 +366,5 @@ Note: no IR-specific discussion with Gemini was found in Antigravity's saved cha
 | 2026-12-19 | Roshan | Build the **PCF8563 adapter board** for the empty clock pads, with firmware that runs on either clock. Pushed as one pull request on his go-ahead the same evening; the board is **not ordered** until he says so, and the parts are ordered before the boards (#17, #8, #10). |
 | 2026-12-19 | Roshan | **Every button wakes the Key** from sleep, Down (`PA4`) too, for convenience. Done in firmware, no hardware change (#8). |
 | 2026-12-19 | Roshan | **Clock alarm wake** goes into the firmware as a switch that is **off** for now (no clock fitted); it is switched on and tested once a clock is installed. Pin `PC13`, which needs a wire from the clock's `INT` (#6, #8). What the alarm is used for in the product is still open. |
+| 2026-12-22 | Roshan | Final Dock controls: a **flat D-pad over five tiny buttons** (printed cross plus a separate middle button over five `TS-1187A`), not a joystick part. Settles the open part of the 2026-12-10 row (#13, #15). |
+| 2026-12-22 | Roshan | Final Dock chip: **`RP2354A`** (RP2350 with 2 MB flash inside) instead of the bare RP2040, so the Dock can refuse unsigned firmware. The dev carrier stays on the RP2040 Pico (#13, #10). |
