@@ -4,7 +4,8 @@
 // Seeds are stored zero-padded in EntryPlaintext::totp_seed[20]. HMAC pads
 // keys shorter than its 64 B block with zeros anyway, so a 10 B or 16 B seed
 // padded to 20 B gives exactly the same codes as the unpadded seed.
-// Seeds longer than 20 B (some sites issue 32 B) do not fit the frozen slot.
+// Keys longer than 20 B (Amazon issues 32 B) use the 48-byte field of an entry
+// that has no password; see knd/vault/entry.hpp.
 
 #include <cstddef>
 #include <cstdint>
@@ -30,6 +31,22 @@ inline std::uint32_t totp_seconds_left(std::uint64_t unix_time_s,
                                        std::uint32_t step_s = kTotpStepSeconds) noexcept {
   return step_s - static_cast<std::uint32_t>(unix_time_s % step_s);
 }
+
+// ---- The "setup key" a site shows next to its QR code: base32 (RFC 4648).
+enum class KeyText : std::uint8_t { kOk, kEmpty, kBadChar, kTooLong };
+
+// Decodes `text` into out[0..n). Spaces and '-' are skipped, lower case is
+// accepted, and '=' ends the text. Left-over bits after the last whole byte are
+// dropped, as authenticator apps do. On any error n = 0 and out[0..cap) is
+// wiped: kEmpty is less than one whole byte, kTooLong is more than `cap` bytes,
+// kBadChar any other character. The first problem in the text is reported.
+[[nodiscard]] KeyText base32_decode(const char* text, std::uint8_t* out, std::size_t cap,
+                                    std::size_t& n) noexcept;
+
+// False when no encoder gives this many characters (1, 3 or 6 more than a
+// multiple of 8), so one was probably missed or typed twice. Such a key still
+// decodes: this is only for a hint on the screen.
+bool base32_length_ok(std::size_t chars) noexcept;
 
 // Writes `digits` ASCII digits with leading zeros (no terminator).
 void format_code(std::uint32_t code, std::uint32_t digits, char* out) noexcept;

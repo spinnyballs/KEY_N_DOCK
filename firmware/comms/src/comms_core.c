@@ -164,12 +164,14 @@ static void dispatch(knd_comms* c) {
         led(c, KND_LED_ERROR);
         return;
       }
+      if (p[0] > KND_COMMS_QUEUE_KEYS - c->q_count) {
+        /* No room for the whole frame: drop all of it. A cut one would type
+         * half a password. An entry always fits in one frame. */
+        c->stats.keys_wiped += p[0];
+        led(c, KND_LED_ERROR);
+        break;
+      }
       for (unsigned k = 0; k < p[0]; ++k) {
-        if (c->q_count >= KND_COMMS_QUEUE_KEYS) {
-          c->stats.keys_wiped += (uint32_t)(p[0] - k);
-          led(c, KND_LED_ERROR);
-          break;
-        }
         const uint16_t i = (uint16_t)((c->q_head + c->q_count) % KND_COMMS_QUEUE_KEYS);
         c->q_mod[i] = p[1u + 2u * k];
         c->q_key[i] = p[2u + 2u * k];

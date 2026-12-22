@@ -1,7 +1,7 @@
 #pragma once
 // Key input building blocks: 3-button decoder, press-sequence PIN entry,
-// binary-split text picker, password generator, and the recently-used
-// counter that is saved at most once a week (D1).
+// password generator, and the recently-used counter that is saved at most once
+// a week (D1). Typing text is in text_picker.hpp.
 
 #include <cstddef>
 #include <cstdint>
@@ -19,13 +19,20 @@ namespace knd::ui {
 // ------------------------------------------------------------------ buttons
 // Up (PA0), Enter (PA1), Down (PA4). Short press = on release before
 // kLongMs; long press = fires once at kLongMs while held; Up+Down together =
-// Back (fires when both are down, the individual presses are dropped).
+// Back (fires when both have been down for kChordMs, the individual presses are
+// dropped). Rolling quickly from one button to the other is two presses, not a
+// Back. With one of the two held, each tap of the other is one more Back: that
+// is how a run of characters is deleted.
 enum class Btn : std::uint8_t { kUp, kDown, kEnter, kUpLong, kDownLong, kEnterLong, kBack };
 
 class ButtonDecoder {
  public:
   static constexpr std::uint32_t kDebounceMs = 20U;
   static constexpr std::uint32_t kLongMs = 600U;
+  static constexpr std::uint32_t kChordMs = 30U;
+  // A button that has done its work (a hold, or its part of a Back) and comes
+  // back this soon was never let go: the contact bounced.
+  static constexpr std::uint32_t kBounceMs = 50U;
 
   // Call on every scan (or EXTI edge) with the debounced-or-raw levels.
   // Returns the number of events written to out[] (0..2).
@@ -37,9 +44,12 @@ class ButtonDecoder {
     bool long_sent = false;
     bool eaten = false;  // part of a chord, or long already sent
     std::uint32_t since = 0;
+    std::uint32_t up_at = 0;
   };
   Key k_[3];
-  bool chord_ = false;
+  bool chord_ = false;           // this chord has given its Back
+  bool chord_end_seen_ = false;  // chord_end_ is set: a chord just ended
+  std::uint32_t chord_end_ = 0;
 };
 
 // ------------------------------------------------------------------ PIN
@@ -67,31 +77,6 @@ class PinEntry {
   std::size_t n_ = 0;
   std::size_t len_ = kPinMinLen;
   bool long_ = true;
-};
-
-// ------------------------------------------------------------------ text
-// Binary-split picker (project_spec.md §5.2): the screen shows the remaining
-// characters split in two halves; Up keeps the first half, Down the second,
-// until one is left, which is appended. Enter = done; Back = delete last.
-class SplitPicker {
- public:
-  static constexpr std::size_t kMaxLen = 15U;  // EntryPlaintext::label (16 incl. NUL)
-  static constexpr const char* kCharset = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 .-_@";
-
-  void start() noexcept;
-  // Returns true when Enter finished the text.
-  bool press(Btn b) noexcept;
-  const char* text() const noexcept { return text_; }
-  // Current range [lo, hi) in kCharset and its split point.
-  std::size_t lo() const noexcept { return lo_; }
-  std::size_t hi() const noexcept { return hi_; }
-  std::size_t mid() const noexcept { return lo_ + (hi_ - lo_ + 1U) / 2U; }
-
- private:
-  char text_[kMaxLen + 1U] = {};
-  std::size_t n_ = 0;
-  std::size_t lo_ = 0;
-  std::size_t hi_ = 0;
 };
 
 // ------------------------------------------------------------------ generator

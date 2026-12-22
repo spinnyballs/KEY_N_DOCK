@@ -15,6 +15,7 @@ add_library(knd_vault_core STATIC
   src/strike_log.cpp
   src/vault_store.cpp
   src/vault_session.cpp
+  src/entry.cpp
   src/totp.cpp
   src/comms_link.cpp
   src/ir_link.cpp
@@ -26,7 +27,9 @@ add_library(knd_vault_core STATIC
   src/restore_receiver.cpp
   src/ui/screen.cpp
   src/ui/input.cpp
+  src/ui/text_picker.cpp
   src/app.cpp
+  src/app_entry.cpp
   src/board_rev_a.cpp
   src/oled_port.cpp
 )
@@ -130,7 +133,8 @@ elseif(KND_TARGET STREQUAL "host")
 endif()
 
 if(KND_BUILD_HOST_TESTS)
-  foreach(t test_crypto test_storage test_totp test_comms test_ir_backup test_restore test_app)
+  foreach(t test_crypto test_storage test_totp test_comms test_ir_backup test_restore test_entry
+            test_text_picker test_app test_app_entry test_app_monkey)
     add_executable(vault_${t} tests/${t}.cpp)
     target_include_directories(vault_${t} PRIVATE tests)
     target_link_libraries(vault_${t} PRIVATE knd_vault_core)

@@ -69,9 +69,14 @@ class CommsLink {
   [[nodiscard]] Status type_keys(const knd::proto::HidKeystroke* keys, std::size_t count) noexcept;
 
   // Types an entry per its flags: [username TAB] password [ENTER].
-  // `presets` resolves username preset indices (0xFF prefix); may be null.
-  [[nodiscard]] Status type_entry(const EntryPlaintext& e, const char* const* presets,
-                                  std::size_t preset_count) noexcept;
+  // `username` is the text to type when kFlagTypeUsername is set (the caller
+  // looks up a user card, see knd/vault/entry.hpp); null, empty or longer than
+  // 47 characters is refused then, never cut. Without the flag it is ignored.
+  // e.username is not read. Entries without a password (user cards, 2FA-only
+  // entries) are always refused, so a key or a card can never be typed as a
+  // password. Nothing is sent unless every character can be typed; at most 77
+  // keystrokes, so an entry is always one CMD_TYPE_HID frame.
+  [[nodiscard]] Status type_entry(const EntryPlaintext& e, const char* username) noexcept;
 
  private:
   void write_frame(const std::uint8_t* frame, std::size_t len) noexcept;

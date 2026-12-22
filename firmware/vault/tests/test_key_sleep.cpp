@@ -8,6 +8,7 @@
 // main() runs, on a simulated Key with its own idea of the true time. The
 // register writes are only proven on the chip.
 
+#include <algorithm>
 #include <cstdint>
 #include <initializer_list>
 #include <string>
@@ -95,17 +96,26 @@ void setup_vault(sim::KeyRig& k) {
   CHECK(k.view() == View::kHome);
 }
 
-// A new password with the name "A": five presses pick one letter.
+// A new password with the name "A".
 void add_entry(sim::KeyRig& k) {
   CHECK(k.pick("+ NEW"));
-  CHECK(k.pick("PHRASE"));
-  CHECK(k.pick("NO USER"));
-  for (int i = 0; i < 20 && std::strchr(k.scr().lines[0], 'A') == nullptr; ++i) k.press(Btn::kUp);
-  k.press(Btn::kEnter);
+  CHECK(k.pick("5 WORDS"));
+  CHECK(k.pick("(NONE)"));
+  k.type_name("A");
   CHECK(k.view() == View::kNewPreview);
   CHECK(k.pick("SAVE"));
   k.press(Btn::kEnter);
+  CHECK(k.view() == View::kEntry);
+  k.press(Btn::kBack);
   CHECK(k.view() == View::kHome);
+}
+
+// A 2FA key half typed: text that a lock would throw away.
+void start_text(sim::KeyRig& k) {
+  CHECK(k.pick("+ NEW"));
+  CHECK(k.pick("2FA ONLY"));
+  k.type_name("N");
+  k.type_text(knd::ui::TextPicker::Set::kBase32, "GEZD");
 }
 
 void open_vault(sim::KeyRig& k) {
@@ -178,6 +188,43 @@ void ms_until_lock_names_the_moment_tick_locks() {
   open_vault(k);
   k.press(Btn::kDown);
   check_until_lock(k, App::kAutoLockMs);
+}
+
+// Text that isn't saved yet holds rules 2 and 3 back, 20 min at the latest.
+// Rule 1 stays. ms_until_lock() has to know, or the Key would sleep too long.
+void ms_until_lock_knows_about_unsaved_text() {
+  sim::KeyRig k(27);
+  setup_vault(k);
+  add_entry(k);
+  k.press(Btn::kEnterLong);
+  open_vault(k);
+  CHECK(k.pick("A"));
+  CHECK(k.pick("TYPE PASS"));
+  k.press(Btn::kBack);
+  start_text(k);
+  k.press(Btn::kDown, 60000U);  // the 30 s are long over
+  CHECK(k.session.unlocked());
+  check_until_lock(k, App::kAutoLockMs);
+
+  open_vault(k);
+  const std::uint32_t opened = k.now;
+  start_text(k);
+  while (k.now - opened < App::kTypingCapMs - 100000U) {
+    k.press(Btn::kDown, 50000U);
+    CHECK_EQ(k.a().ms_until_lock(k.now), std::min(App::kAutoLockMs + 0U, App::kTypingCapMs - (k.now - opened)));
+  }
+  CHECK(k.session.unlocked());
+  check_until_lock(k, App::kTypingCapMs - (k.now - opened));
+
+  // Given up after the 10 min: 30 s from then, whatever is pressed.
+  open_vault(k);
+  const std::uint32_t again = k.now;
+  start_text(k);
+  while (k.now - again < App::kSessionCapMs + 60000U) k.press(Btn::kDown, 50000U);
+  for (int i = 0; i < 40 && k.view() != View::kHome; ++i) k.press(Btn::kBack, 10U);  // deletes it all, then leaves
+  CHECK(k.view() == View::kHome);
+  CHECK(k.a().ms_until_lock(k.now) <= App::kLockAfterTypeMs);
+  check_until_lock(k, k.a().ms_until_lock(k.now));
 }
 
 void a_dock_transfer_holds_the_lock_back() {
@@ -399,6 +446,17 @@ void left_alone_with_a_clock_chip(sim::KeyRig& k) {
       CHECK(r.timer_wakes >= 1 && r.timer_wakes <= 4);
       CHECK_EQ(r.timer_starts, r.timer_wakes);
     }
+  }
+}
+
+void left_alone_with_unsaved_text(sim::KeyRig& k) {
+  for (const SleepRig::Chip c : {SleepRig::Chip::kCounting, SleepRig::Chip::kMissing, SleepRig::Chip::kStopped}) {
+    open_vault(k);
+    start_text(k);
+    SleepRig r(k, c);
+    r.leave_alone();
+    check_end_state(r);
+    CHECK(r.locked_after_ms() >= 114500 && r.locked_after_ms() <= 128500);
   }
 }
 
@@ -675,6 +733,7 @@ void whole_sleeps() {
   setup_vault(k);
   k.a().lock();
   left_alone_with_a_clock_chip(k);
+  left_alone_with_unsaved_text(k);
   left_alone_without_a_clock_chip(k);
   left_alone_with_a_stopped_or_failing_clock_chip(k);
   without_a_timer_it_locks_before_it_sleeps(k);
@@ -693,6 +752,7 @@ int main() {
   timer_ticks_round_up_and_are_clamped();
   timer_is_never_early_at_32_khz_and_its_lower_bound_holds();
   ms_until_lock_names_the_moment_tick_locks();
+  ms_until_lock_knows_about_unsaved_text();
   a_dock_transfer_holds_the_lock_back();
   lock_only_touches_an_open_session();
   the_timer_is_a_lower_bound_for_the_time_asleep();
