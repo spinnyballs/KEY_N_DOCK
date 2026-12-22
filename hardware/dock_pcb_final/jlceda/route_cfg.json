@@ -1,0 +1,14 @@
+{
+ "dock_main": {
+  "region": {"board": "dock_main","regions": [{ "name": "SCREW1", "layer": 12, "circle": [  3.5,  15.5,  3.2 ], "rules": [  5,  6,  7 ]},{ "name": "SCREW2", "layer": 12, "circle": [  58.5,  15.5,  3.2 ], "rules": [  5,  6,  7 ]},{ "name": "SCREW3", "layer": 12, "circle": [  3.5,  36.5,  3.2 ], "rules": [  5,  6,  7 ]},{ "name": "SCREW4", "layer": 12, "circle": [  58.5,  36.5,  3.2 ], "rules": [  5,  6,  7 ]}]
+  },
+  "pours": {"board": "dock_main","pours": [{ "name": "GND_TOP", "net": "DOCK_GND", "layer": 1, "rect": [  0.3,  0.3,  61.7,  39.7 ]},{ "name": "GND_BOT", "net": "DOCK_GND", "layer": 2, "rect": [  0.3,  0.3,  61.7,  39.7 ]},{ "name": "GND_IN1", "net": "DOCK_GND", "layer": 15, "rect": [  0.3,  0.3,  61.7,  39.7 ]},{ "name": "V3_IN2", "net": "DOCK_3V3", "layer": 16, "rect": [  0.3,  0.3,  61.7,  39.7 ]}]
+  }
+ },
+ "dock_ui": {
+  "region": {"board": "dock_ui","regions": [{ "name": "SCREW1", "layer": 12, "circle": [  2.6,  2.5,  2.6 ], "rules": [  5,  6,  7 ]},{ "name": "SCREW2", "layer": 12, "circle": [  59.4,  2.5,  2.6 ], "rules": [  5,  6,  7 ]},{ "name": "SCREW3", "layer": 12, "circle": [  9.4,  25.8,  2.6 ], "rules": [  5,  6,  7 ]},{ "name": "SCREW4", "layer": 12, "circle": [  52.6,  25.8,  2.6 ], "rules": [  5,  6,  7 ]}]
+  },
+  "pours": {"board": "dock_ui","pours": [{ "name": "GND_TOP", "net": "DOCK_GND", "layer": 1, "rect": [  0.3,  0.3,  61.7,  28.3 ]},{ "name": "GND_BOT", "net": "DOCK_GND", "layer": 2, "rect": [  0.3,  0.3,  61.7,  28.3 ]}]
+  }
+ }
+}

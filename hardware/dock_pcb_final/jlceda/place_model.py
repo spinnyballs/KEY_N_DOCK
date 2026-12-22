@@ -36,13 +36,13 @@ def fpof(F, p):
         if k: return F[k], FP[l][1]
     return F["R0603" if p["des"].startswith("R") else "C0603"], 0.55 if p["des"].startswith("R") else 0.95
 def place_main():
-    P = dict(FIX["dock_main"]); cx, cy = 44.5, 9.5; c = lambda x, y, r=0: [round(cx + x, 3), round(cy + y, 3), r]
+    P = dict(FIX["dock_main"]); cx, cy = 44.5, 9.9; c = lambda x, y, r=0: [round(cx + x, 3), round(cy + y, 3), r]
     # --- chip, regulator as in "Hardware design with RP2350" fig. 4: input capacitor over pins 47-49, output capacitor, coil on top
     P.update(U101=c(0, 0), C_VIN=c(2.2, 4.95), C_VOUT=c(2.2, 6.1), L101=c(2.2, 7.65, 180), C_AVDD=c(5.6, 3.9), R_AVDD=c(5.6, 5.05, 180), C_IO7=c(5.6, 6.2), C_BULK=c(5.6, 7.35),
              C_IO8=c(-1.0, 4.95, 180), R104A=c(-1.2, 7.1, 90), R104B=c(-0.1, 7.1, 90),
              C_IO1=c(-5.6, 3.3, 180), C_DV1=c(-5.6, 0.95, 180), C_IO2=c(-5.6, -1.3, 180),
              C_IO6=c(5.6, 2.6), C_DV3=c(5.6, 0.95), C_IO5=c(5.6, -0.25), C_IO4=c(5.6, -4.2),
-             C_IO3=c(-2.6, -5.0, 180), R_XO=c(0.6, -5.0), C_DV2=c(3.15, -5.0), Y101=c(1.3, -7.15), C_X1=c(-2.1, -8.0, 180), C_X2=c(4.6, -6.3))
+             C_IO3=c(-2.6, -5.0, 180), C_DV2=c(1.1, -5.0), Y101=c(-1.7, -7.8, 270), R_XO=c(0.55, -7.15, 270), C_X1=c(-4.45, -6.5, 180), C_X2=c(2.35, -7.9))
     # --- boot button, reset, debug header
     P.update(SW_BOOT=[57.4, 8.3, 0], R_BOOT=[53.0, 11.7, 0], J_SWD=[57.2, 2.2, 0], R_RUN=[52.4, 4.0, 90])
     # --- USB power: raw VBUS stays between J101 and U106
