@@ -1,6 +1,7 @@
 # Dev Board Bring-Up Plan: modular set (#5 assembly, #6 power and invariants)
 
-Status: **plan, not run yet.** Written 2026-12-11 for the Rev A board, retargeted 2026-12-15 to the modular set (#17), which is now the only dev board being ordered, and updated 2026-12-17 for its v2 (not ordered yet).
+Status: **plan, not run yet.** Written 2026-12-11 for the Rev A board, retargeted 2026-12-15 to the modular set (#17), which is now the only dev board being built, and updated 2026-12-17 for its v2 (ordered 2026-12-18).
+**Changed 2026-12-18:** Roshan solders these boards himself. Where this plan says JLC places parts, the MDBT50Q included, read "soldered by hand": the hot plate, `Sn42/Bi58` paste and the stencil are needed after all.
 IR link tuning and the Hall interlock are in [ir_calibration_plan.md](ir_calibration_plan.md) (#7). The order of work at the bench is [day_one_checklist.md](day_one_checklist.md).
 
 **Decision (Roshan, 2026-12-15):** order only the modular set: `carrier_100x100` + `u1_stm32l431_breakout` + `u2_mdbt50q_breakout`, with a stock Raspberry Pi Pico as the Dock MCU. Rev A (`hardware/dev_board/`) is not ordered. The carrier's Key half was generated from the Rev A netlist, so the pass limits below carry over unchanged. The steps that only Rev A had (hand reflow of `U2`, the Dock's own USB-C and OVP, the bare RP2040 core) are dropped from this plan and listed under [Deferred to the final boards](#deferred-to-the-final-boards). The Rev A version of this plan is in git history as `docs/rev_a_bringup_plan.md`.

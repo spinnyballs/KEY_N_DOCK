@@ -1,6 +1,7 @@
 #include "knd/vault/ui/screen.hpp"
 
 #include "knd/font5x7.hpp"
+#include "knd/vault/crypto.hpp"
 
 #include <cstdarg>
 #include <cstdio>
@@ -16,8 +17,19 @@ void copy_cut(char* dst, const char* src) noexcept {
   dst[i] = '\0';
 }
 
+const std::uint8_t* glyph(char c) noexcept {
+  // Unsigned first: char is signed on x86 and unsigned on ARM, and the marks
+  // from 0x80 up would be negative on one of them.
+  const auto u = static_cast<unsigned char>(c);
+  constexpr auto kFirstMark = static_cast<unsigned char>(kGlyphSpace);
+  constexpr auto kLastMark = static_cast<unsigned char>(kGlyphDown);
+  static_assert(kLastMark - kFirstMark + 1U == sizeof(kFontMarks5x7) / sizeof(kFontMarks5x7[0]), "one glyph per mark");
+  if (u >= kFirstMark && u <= kLastMark) return kFontMarks5x7[u - kFirstMark];
+  return kFont5x7[(u < 0x20U || u > 0x7EU) ? 0U : u - 0x20U];
+}
+
 void draw_char(Framebuffer& fb, std::size_t x0, std::size_t y0, char c, int scale, bool inverse) noexcept {
-  const std::uint8_t* g = kFont5x7[(c < 0x20 || c > 0x7E) ? 0 : c - 0x20];
+  const std::uint8_t* g = glyph(c);
   for (int col = 0; col < 6; ++col) {
     const std::uint8_t bits = col < 5 ? g[col] : 0U;
     for (int row = 0; row < 8; ++row) {
@@ -32,10 +44,19 @@ void draw_char(Framebuffer& fb, std::size_t x0, std::size_t y0, char c, int scal
   }
 }
 
-void draw_text(Framebuffer& fb, std::size_t x, std::size_t y, const char* t, int scale, bool inverse) noexcept {
-  for (; *t != '\0' && x + 6U * static_cast<std::size_t>(scale) <= kWidth; ++t) {
-    draw_char(fb, x, y, *t, scale, inverse);
-    x += 6U * static_cast<std::size_t>(scale);
+constexpr std::size_t kNoMark = kCols;
+
+// Character number `mark` is drawn the other way round.
+void draw_text(Framebuffer& fb, std::size_t x, std::size_t y, const char* t, int scale, bool inverse,
+               std::size_t mark = kNoMark) noexcept {
+  const std::size_t w = 6U * static_cast<std::size_t>(scale);
+  const std::size_t h = 8U * static_cast<std::size_t>(scale);
+  for (std::size_t i = 0; t[i] != '\0' && x + w <= kWidth; ++i, x += w) {
+    draw_char(fb, x, y, t[i], scale, inverse != (i == mark));
+    if (i != mark) continue;
+    // One pixel more to the left and above, where glyphs would touch the edge.
+    for (std::size_t d = 0; d <= w; ++d) fb.set(x - 1U + d, y - 1U, !inverse);
+    for (std::size_t d = 0; d < h; ++d) fb.set(x - 1U, y + d, !inverse);
   }
 }
 }  // namespace
@@ -54,7 +75,9 @@ int Screen::addf(const char* fmt, ...) noexcept {
   va_start(ap, fmt);
   std::vsnprintf(tmp, sizeof(tmp), fmt, ap);
   va_end(ap);
-  return add(tmp);
+  const int line = add(tmp);
+  knd::crypto::wipe(tmp, sizeof(tmp));  // may be a piece of a 2FA key or a username
+  return line;
 }
 
 bool Screen::contains(const char* text) const noexcept {
@@ -97,7 +120,7 @@ void render(const Screen& s, Framebuffer& fb) noexcept {
         for (std::size_t x = 0; x < kWidth; ++x) fb.set(x, yy, true);
       }
     }
-    draw_text(fb, big ? 2U : 2U, y, s.lines[i], big ? 2 : 1, sel);
+    draw_text(fb, 2U, y, s.lines[i], big ? 2 : 1, sel, static_cast<int>(i) == s.mark_line ? s.mark_col : kNoMark);
     y += h;
   }
   if (s.progress != 0xFF) {

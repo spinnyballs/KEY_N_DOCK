@@ -1,8 +1,9 @@
-// Key UI building blocks (buttons, PIN, text picker, generator, recents,
-// renderer) and the App state machine driven by simulated button presses.
+// Key UI building blocks (buttons, PIN, generator, recents, renderer) and the App state machine driven by simulated button presses.
 // Set KND_SCREENS=<dir> to save every snapped screen as a PNG.
 #include <cstring>
+#include <initializer_list>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "check.hpp"
@@ -42,7 +43,8 @@ void buttons() {
   // Chord Up+Down = Back once; the single presses are dropped, no long press.
   t += 5000;
   CHECK_EQ(d.update(true, false, false, t, out), 0U);
-  CHECK_EQ(d.update(true, true, false, t + 40, out), 1U);
+  CHECK_EQ(d.update(true, true, false, t + 40, out), 0U);
+  CHECK_EQ(d.update(true, true, false, t + 70, out), 1U);
   CHECK(out[0] == Btn::kBack);
   CHECK_EQ(d.update(true, true, false, t + 1500, out), 0U);
   CHECK_EQ(d.update(false, true, false, t + 1600, out), 0U);
@@ -51,6 +53,44 @@ void buttons() {
   CHECK_EQ(d.update(false, true, false, t + 2000, out), 0U);
   CHECK_EQ(d.update(false, false, false, t + 2100, out), 1U);
   CHECK(out[0] == Btn::kDown);
+
+  // Scanned every 5 ms; `steps` = which buttons are held, and for how long.
+  const auto run = [&](std::initializer_list<std::pair<const char*, std::uint32_t>> steps) {
+    std::string got;
+    ui::ButtonDecoder dec;
+    for (const auto& [held, ms] : steps) {
+      const bool u = std::strchr(held, 'U') != nullptr, dn = std::strchr(held, 'D') != nullptr;
+      for (std::uint32_t i = 0; i < ms; i += 5U, t += 5U) {
+        const std::size_t n = dec.update(u, dn, false, t, out);
+        for (std::size_t j = 0; j < n; ++j) got += out[j] == Btn::kBack ? 'B' : (out[j] == Btn::kUp ? 'U' : (out[j] == Btn::kDown ? 'D' : '?'));
+      }
+    }
+    return got;
+  };
+  // Down held, Up tapped: one Back per tap, and Down doesn't count at the end.
+  CHECK(run({{"D", 200}, {"DU", 100}, {"D", 80}, {"DU", 100}, {"D", 80}, {"DU", 100}, {"D", 900}, {"", 100}}) == "BBB");
+  // Rolling from one to the other is two presses.
+  CHECK(run({{"U", 100}, {"UD", 15}, {"D", 100}, {"", 50}}) == "UD");
+  // Contacts that bounce while the chord starts, is held and ends: one Back.
+  CHECK(run({{"U", 60}, {"UD", 5}, {"U", 5}, {"UD", 300}, {"U", 5}, {"UD", 200}, {"D", 5}, {"UD", 5}, {"D", 40}, {"", 5},
+             {"D", 5}, {"", 50}}) == "B");
+  // The same when the button is only looked at every 20 ms.
+  std::string slow;
+  ui::ButtonDecoder dec;
+  const char* const seen[] = {"U", "UD", "UD", "UD", "UD", "U", "UD", "UD", "D", "UD", "UD", "", "", ""};
+  for (const char* held : seen) {
+    t += 20U;
+    const std::size_t n = dec.update(std::strchr(held, 'U') != nullptr, std::strchr(held, 'D') != nullptr, false, t, out);
+    for (std::size_t j = 0; j < n; ++j) slow += out[j] == Btn::kBack ? 'B' : '?';
+  }
+  CHECK(slow == "B");
+  // A contact gap while Enter is held is not a second hold.
+  int holds = 0;
+  for (std::uint32_t i = 0; i < 2000U; i += 10U, t += 10U) {
+    const std::size_t n = dec.update(false, false, i != 900U && i != 910U, t, out);
+    for (std::size_t j = 0; j < n; ++j) holds += out[j] == Btn::kEnterLong ? 1 : 100;
+  }
+  CHECK_EQ(holds, 1);
 }
 
 void pin_entry() {
@@ -78,47 +118,6 @@ void pin_entry() {
   CHECK_EQ(p.length(), 10U);
   p.start(30, true);
   CHECK_EQ(p.length(), 10U);
-}
-
-// Presses for SplitPicker to add character `c`.
-std::string split_presses(char c) {
-  const char* cs = ui::SplitPicker::kCharset;
-  const std::size_t idx = static_cast<std::size_t>(std::strchr(cs, c) - cs);
-  std::size_t lo = 0, hi = std::strlen(cs);
-  std::string s;
-  while (hi - lo > 1U) {
-    const std::size_t mid = lo + (hi - lo + 1U) / 2U;
-    if (idx < mid) { s += 'U'; hi = mid; } else { s += 'D'; lo = mid; }
-  }
-  return s;
-}
-
-void split_picker() {
-  ui::SplitPicker p;
-  p.start();
-  CHECK(!p.press(Btn::kEnter));  // empty: Enter does nothing
-  std::size_t max_presses = 0;
-  for (const char* c = ui::SplitPicker::kCharset; *c; ++c) {
-    max_presses = std::max(max_presses, split_presses(*c).size());
-  }
-  CHECK(max_presses <= 6U);  // 41 characters: at most 6 halvings each
-  for (char c : std::string("GIT HUB")) {
-    for (char b : split_presses(c)) CHECK(!p.press(b == 'U' ? Btn::kUp : Btn::kDown));
-  }
-  CHECK(std::strcmp(p.text(), "GIT HUB") == 0);
-  // Back mid-choice restarts the character; Back at the start deletes one.
-  CHECK(!p.press(Btn::kUp));
-  CHECK(!p.press(Btn::kBack));
-  CHECK(std::strcmp(p.text(), "GIT HUB") == 0);
-  CHECK(!p.press(Btn::kBack));
-  CHECK(std::strcmp(p.text(), "GIT HU") == 0);
-  CHECK(p.press(Btn::kEnter));
-  // Length cap.
-  p.start();
-  for (int i = 0; i < 20; ++i) {
-    for (char b : split_presses('A')) (void)p.press(b == 'U' ? Btn::kUp : Btn::kDown);
-  }
-  CHECK_EQ(std::strlen(p.text()), ui::SplitPicker::kMaxLen);
 }
 
 void generator() {
@@ -237,6 +236,7 @@ std::vector<std::string> setup_key(sim::KeyRig& k, const char* pin = kPin, bool 
   CHECK(k.shows("READY"));
   k.press(Btn::kEnter);
   CHECK(k.view() == View::kHome);
+  k.advance(1000);
   CHECK(k.session.unlocked());
   return words;
 }
@@ -270,7 +270,7 @@ void unlock(sim::KeyRig& k, const char* pin = kPin) {
   k.presses(pin);
 }
 
-// Adds an entry: + NEW -> recipe -> username -> name on the split picker -> SAVE.
+// Adds an entry: + NEW -> recipe -> username -> name -> SAVE.
 void add_entry(sim::KeyRig& k, const char* recipe, const char* user, const char* name, bool snap = false) {
   CHECK(k.view() == View::kHome);
   CHECK(k.pick("+ NEW"));
@@ -278,16 +278,14 @@ void add_entry(sim::KeyRig& k, const char* recipe, const char* user, const char*
   CHECK(k.view() == View::kNewUser);
   CHECK(k.pick(user));
   CHECK(k.view() == View::kNewLabel);
-  for (const char* c = name; *c; ++c) {
-    for (char b : split_presses(*c)) k.press(b == 'U' ? Btn::kUp : Btn::kDown);
-    if (snap && c == name) k.snap("new_name");
-  }
-  k.press(Btn::kEnter);
+  k.type_name(name);
   CHECK(k.view() == View::kNewPreview);
   if (snap) k.snap("new_preview");
   CHECK(k.pick("SAVE"));
   CHECK(k.shows("SAVED"));
   k.press(Btn::kEnter);
+  CHECK(k.view() == View::kEntry);  // the new entry, ready to use
+  k.press(Btn::kBack);
   CHECK(k.view() == View::kHome);
 }
 
@@ -308,9 +306,9 @@ void app_setup_and_entries() {
   k.session.lock();
   CHECK(k.session.unlock_with_backup_key(key) == Status::kOk);
 
-  add_entry(k, "16 ALNUM", "NO USER", "GITHUB", true);
-  add_entry(k, "PHRASE", "me@exampl", "BANK");
-  add_entry(k, "20 FULL", "NO USER", "ZOO");
+  add_entry(k, "16 ABC123", "(NONE)", "GITHUB", true);
+  add_entry(k, "5 WORDS", "(NONE)", "BANK");
+  add_entry(k, "20 ABC1!#", "(NONE)", "ZOO");
   CHECK_EQ(k.a().index_size(), 3U);
   k.snap("home");
   CHECK(k.shows(" GITHUB") && k.shows(" BANK") && k.shows(" ZOO"));
@@ -402,8 +400,8 @@ void app_setup_and_entries() {
 void app_usage_weekly() {
   sim::KeyRig k(2);
   (void)setup_key(k);
-  add_entry(k, "PIN 6", "NO USER", "A");
-  add_entry(k, "PIN 6", "NO USER", "B");
+  add_entry(k, "6 DIGITS", "(NONE)", "A");
+  add_entry(k, "6 DIGITS", "(NONE)", "B");
   // Use B three times: it rises above A on home without any flash write.
   for (int i = 0; i < 3; ++i) {
     CHECK(k.pick(" B"));
@@ -436,7 +434,7 @@ void app_usage_weekly() {
 void app_wrong_pins_wipe() {
   sim::KeyRig k(3);
   (void)setup_key(k);
-  add_entry(k, "PIN 6", "NO USER", "X");
+  add_entry(k, "6 DIGITS", "(NONE)", "X");
   k.press(Btn::kEnterLong);
   k.presses(kWrongPin);
   CHECK(k.shows("WRONG PIN") && k.shows("9 LEFT"));
@@ -508,7 +506,7 @@ void app_session_cap() {
 void app_sleep_without_clock_locks() {
   sim::KeyRig k(8);
   (void)setup_key(k);
-  add_entry(k, "PHRASE", "me@exampl", "BANK");
+  add_entry(k, "5 WORDS", "(NONE)", "BANK");
   k.advance(App::kDisplayOffMs + 1000, 1000);  // display off: the main loop would sleep now
   CHECK(!k.a().display_on());
   CHECK(k.session.unlocked());
@@ -566,7 +564,7 @@ void app_sleep_without_clock_locks() {
 void app_sleep_with_a_stopped_clock_locks() {
   sim::KeyRig k(11);
   (void)setup_key(k);
-  add_entry(k, "PHRASE", "me@exampl", "BANK");
+  add_entry(k, "5 WORDS", "(NONE)", "BANK");
   CHECK(k.shows("BACKUP!"));  // never backed up, and the Key knows the date
   k.a().rtc_reading(5000U, k.now);  // main(): the first reading, right after begin()
   k.advance(App::kDisplayOffMs + 1000, 1000);  // awake for half a minute
@@ -784,7 +782,7 @@ void app_change_pin_and_settings() {
 void app_no_dead_man() {
   sim::KeyRig k(5);
   const auto words = setup_key(k);
-  add_entry(k, "PIN 6", "NO USER", "MAIL");
+  add_entry(k, "6 DIGITS", "(NONE)", "MAIL");
   CHECK(k.shows("BACKUP!"));  // never backed up
   k.press(Btn::kEnterLong);
   k.rtc.utc += 400U * 86400U;
@@ -868,7 +866,7 @@ void strike_out(sim::KeyRig& k) {
 void app_chip_limit_on_the_lock_screen() {
   sim::KeyRig k(20);
   const auto words = setup_key(k);
-  add_entry(k, "PIN 6", "NO USER", "MAIL");
+  add_entry(k, "6 DIGITS", "(NONE)", "MAIL");
   // Someone used up seven tries behind the strike log's back.
   k.press(Btn::kEnterLong);
   CHECK(k.shows("10 TRIES"));
@@ -904,7 +902,7 @@ void app_chip_limit_on_the_lock_screen() {
 void app_chip_limit_in_enter_pin() {
   sim::KeyRig k(21);
   (void)setup_key(k);
-  add_entry(k, "PIN 6", "NO USER", "MAIL");
+  add_entry(k, "6 DIGITS", "(NONE)", "MAIL");
   use_up_the_chip(k);
   CHECK(k.pick("SETTINGS"));
   CHECK(k.view() == View::kReauth);
@@ -1199,7 +1197,7 @@ void app_restore_and_the_chip() {
   constexpr const char* kPin2 = "EEEEUUUUEU";
   sim::KeyRig src(28);
   const auto words = setup_key(src);
-  add_entry(src, "PIN 6", "NO USER", "MAIL");
+  add_entry(src, "6 DIGITS", "(NONE)", "MAIL");
   const auto file = backup_of(src);
 
   // The usual case: wiped by wrong PINs, the same vault comes back. The chip
@@ -1293,8 +1291,9 @@ void app_restore_with_a_failing_chip() {
   // The chip goes silent right after the commit: restored, with a warning.
   k.presses(kPin2);
   k.binder.fault = SimBinder::Fault::kSilent;
-  // check_setup, refill refused, refill (2), bind, then the refill for this vault
-  k.binder.steps_until_fault = 5;
+  // Twice check_setup, refill refused, refill (2), with bind in between; then
+  // the refill for this vault.
+  k.binder.steps_until_fault = 9;
   k.presses(kPin2);
   CHECK(k.shows("RESTORED") && k.shows("CHIP ERROR"));
   k.binder.no_answer = false;
@@ -1322,7 +1321,7 @@ void screens_sample() {
   k.rtc.valid = false;
   (void)setup_key(k);
   CHECK_EQ(k.config.data().last_checkin_utc, 0U);  // no clock: nothing recorded
-  add_entry(k, "PIN 6", "NO USER", "CODE");
+  add_entry(k, "6 DIGITS", "(NONE)", "CODE");
   k.press(Btn::kEnterLong);
   unlock(k);
   CHECK(k.view() == View::kHome);  // no dead-man switch (security D6)
@@ -1344,16 +1343,25 @@ void screens_sample() {
 
 }  // namespace
 
+// Writing down 24 words can take longer than a session may last. The session
+// starts when the setup is done.
+void app_slow_setup_does_not_lock() {
+  sim::KeyRig k(24);
+  k.advance(App::kSessionCapMs + 60000U, 1000);
+  k.press(Btn::kUp);
+  (void)setup_key(k);  // checks that the session is still open after READY
+}
+
 int main() {
   buttons();
   pin_entry();
-  split_picker();
   generator();
   renderer();
   app_setup_and_entries();
   app_usage_weekly();
   app_wrong_pins_wipe();
   app_session_cap();
+  app_slow_setup_does_not_lock();
   app_sleep_without_clock_locks();
   app_sleep_with_a_stopped_clock_locks();
   app_short_sleeps_are_not_a_stopped_clock();

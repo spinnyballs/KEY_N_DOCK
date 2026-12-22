@@ -119,7 +119,8 @@ class VaultStore {
   [[nodiscard]] Status stage_page(std::uint32_t p, const std::uint8_t data[2048]) noexcept;
   // One header commit makes every staged page live with `keys`; the header
   // generation is at least `min_generation` (slots of the restored image
-  // carry the image's generations). Then the old copies are erased.
+  // carry the image's generations). The pages of the replaced vault are
+  // the staging copies from then on: call discard_staging() to erase them.
   [[nodiscard]] Status commit_restore(const KeyBlock& keys, std::uint32_t min_generation) noexcept;
   // Erases all staging copies (cancelled or failed restore). Best effort.
   void discard_staging() noexcept;

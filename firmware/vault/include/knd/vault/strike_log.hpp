@@ -50,7 +50,8 @@ class StrikeLog {
   // element gave no answer. (It counts its own tries, so nobody gains one.)
   [[nodiscard]] Status void_strike() noexcept;
 
-  // Persists a success marker (resets outstanding() to 0).
+  // Persists a success marker (resets outstanding() to 0). Makes a new log if
+  // there is none.
   [[nodiscard]] Status record_success() noexcept;
 
   [[nodiscard]] bool erase_all() noexcept;

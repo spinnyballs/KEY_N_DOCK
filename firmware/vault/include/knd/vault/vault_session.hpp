@@ -142,9 +142,8 @@ class VaultSession {
   // commit. Clears the PIN strike counter and leaves the vault unlocked.
   // `root` = the restored vault's owner root. The secure element must answer
   // to it, be free, or belong to the vault that is open now; it is handed over
-  // on the way. Otherwise kChipBound / kChipSetup / kBinderError, and the live
-  // vault and this session stay as they were; so they do on kLowBattery. After
-  // any later failure the live vault is still there, locked, with its chip.
+  // on the way. Otherwise kChipBound / kChipSetup / kBinderError. After any
+  // error the live vault and this session are as they were, with their chip.
   [[nodiscard]] Status finish_restore(const KeyBlock& image_keys, const std::uint8_t mvk[32],
                                       std::uint32_t image_generation, const std::uint8_t* pin,
                                       std::size_t pin_len, const std::uint8_t root[32]) noexcept;

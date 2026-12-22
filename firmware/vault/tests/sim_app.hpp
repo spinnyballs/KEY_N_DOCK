@@ -132,7 +132,6 @@ struct KeyRig {
   knd::vault::DeviceConfig config{flash, batt};
   knd::vault::CommsLink comms{gpio, uart, clock,
                               {knd::board::kVaultTx, knd::board::kCommsEn, knd::board::kUsbEn, knd::board::kAfUsart1}};
-  const char* presets[2] = {"me@example.com", "work@example.com"};
   std::optional<knd::vault::App> app;
   std::uint32_t now = 1000;
   static int& shots() { static int n = 0; return n; }
@@ -152,7 +151,7 @@ struct KeyRig {
     session.lock();
     (void)session.begin();
     config.load();
-    app.emplace(knd::vault::AppDeps{session, store, config, flash, trng, rtc, ir, comms, presets, 2});
+    app.emplace(knd::vault::AppDeps{session, store, config, flash, trng, rtc, ir, comms});
     app->begin(now);
   }
   knd::vault::App& a() { return *app; }
@@ -179,6 +178,39 @@ struct KeyRig {
       case 'e': return Btn::kEnterLong;
       default: return Btn::kBack;
     }
+  }
+  // Types `text` on the three-way picker that is on the screen now, like a user
+  // would: look which button the character is behind, press it, look again.
+  // `set` must be the one the app is asking for. Hold Enter is left to the caller.
+  void type_text(knd::ui::TextPicker::Set set, const char* text) {
+    using knd::ui::Btn;
+    static constexpr Btn kPick[3] = {Btn::kUp, Btn::kEnter, Btn::kDown};
+    knd::ui::TextPicker p;  // mirrors one character at a time
+    for (const char* c = text; *c; ++c) {
+      p.start(set, 1);
+      while (p.length() == 0U) {
+        int hit = -1;
+        for (int g = 0; g < 3; ++g) {
+          std::size_t n = 0;
+          const char* s = p.group(g, n);
+          if (n > 0U && std::memchr(s, *c, n) != nullptr) hit = g;
+        }
+        if (hit < 0) return;  // not in this set: the caller's check will fail
+        (void)p.press(kPick[hit]);
+        press(kPick[hit], 100);
+      }
+    }
+  }
+  // A name, then hold Enter.
+  void type_name(const char* text) {
+    type_text(knd::ui::TextPicker::Set::kName, text);
+    press(knd::ui::Btn::kEnterLong);
+  }
+  // A password or username, then hold Enter and SAVE on the check screen.
+  void type_checked(knd::ui::TextPicker::Set set, const char* text) {
+    type_text(set, text);
+    press(knd::ui::Btn::kEnterLong);
+    (void)pick("SAVE");
   }
   void advance(std::uint32_t ms, std::uint32_t step = 50) {
     for (std::uint32_t t = 0; t < ms; t += step) {

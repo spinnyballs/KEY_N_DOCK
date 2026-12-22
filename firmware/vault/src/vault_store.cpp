@@ -97,7 +97,7 @@ Status VaultStore::read_entry(const std::uint8_t mvk[32], std::uint16_t slot,
   EncryptedSlot raw;
   read_raw_slot(slot, raw);
   // Cheap structural checks before the MAC (the MAC covers these bytes anyway).
-  if (raw.aad.slot_id != slot || raw.aad.record_version != kRecordVersion || raw.aad.flags != 0U ||
+  if (raw.aad.slot_id != slot || (raw.aad.record_version != kRecordVersion && raw.aad.record_version != kRecordVersionWide) || raw.aad.flags != 0U ||
       raw.aad.vault_generation > header_.generation) {
     return Status::kAuthFailed;
   }
@@ -132,7 +132,7 @@ Status VaultStore::write_entry(const std::uint8_t mvk[32], std::uint16_t slot,
     }
     sealed.aad.vault_generation = header_.generation + 1U;  // the generation this commit gets
     sealed.aad.slot_id = slot;
-    sealed.aad.record_version = kRecordVersion;
+    sealed.aad.record_version = record_version_for(entry->entry_flags);
     sealed.aad.flags = 0U;
     crypto::aead_seal(mvk, sealed.nonce, reinterpret_cast<const std::uint8_t*>(&sealed.aad),
                       sizeof(sealed.aad), reinterpret_cast<const std::uint8_t*>(entry),
@@ -208,13 +208,7 @@ Status VaultStore::commit_restore(const KeyBlock& keys, std::uint32_t min_genera
   if (!battery_ok()) return Status::kLowBattery;
   const std::uint32_t old_map = provisioned_ ? header_.live_map : 0U;
   const std::uint32_t new_map = (~old_map) & kDataPagesMask;
-  const Status st = commit_header(new_map, keys, min_generation, true);
-  if (st != Status::kOk) return st;
-  // Scrub the replaced vault's pages (they are the new staging copies).
-  for (std::uint32_t p = 1; p < kPagesPerBank; ++p) {
-    (void)flash_.erase_page(data_page_index(p, ((old_map >> (p - 1U)) & 1U) != 0U));
-  }
-  return Status::kOk;
+  return commit_header(new_map, keys, min_generation, true);
 }
 
 void VaultStore::discard_staging() noexcept {

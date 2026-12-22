@@ -617,13 +617,12 @@ void open_vault_hands_the_chip_over() {
   k.flash.ops_until_cut = 5;
   CHECK(k.rx.commit(k.session, kPinNew, sizeof(kPinNew)) == Status::kFlashError);
   k.flash.reboot();
-  CHECK(!k.session.unlocked());
-  std::uint8_t sub[32];
-  CHECK(k.session.derive_subkey("x", sub) == Status::kLocked);
+  CHECK(k.session.unlocked());
+  CHECK(k.session.limit_refilled());
   CHECK(chip_owned_by(k, kOldWords));
   CHECK_EQ(k.binder.tries(), 10U);
-  // With that vault open again, the Restore can be repeated.
-  CHECK(k.session.unlock(kPinB, sizeof(kPinB)) == Status::kOk);
+  CHECK(k.session.change_pin(kPinB, sizeof(kPinB)) == Status::kOk);  // it is the old vault's key
+  // So the Restore can be repeated at once.
   CHECK(k.rx.commit(k.session, kPinNew, sizeof(kPinNew)) == Status::kOk);
   check_all_good(k, src.backup_key);
 

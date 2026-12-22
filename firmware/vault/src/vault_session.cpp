@@ -345,42 +345,43 @@ Status VaultSession::finish_restore(const KeyBlock& image_keys, const std::uint8
     return Status::kInvalidArgument;
   }
   if (!store_.battery_ok()) return Status::kLowBattery;  // or the commit below fails
-  // Before anything else, and with the open vault's key still here: get the
-  // secure element. It goes to the factory key first, not straight to the new
-  // owner: a power loss before the commit then leaves it free, and the old
-  // vault takes it back at its next unlock.
-  std::uint8_t old_root[32];
-  const bool had_vault = unlocked_ && root_from_link(old_root);
-  Status s = claim_chip(root, true);
-  if (s != Status::kOk) {
-    if (had_vault) (void)own_chip(old_root);  // a release whose answer got lost
-    crypto::wipe(old_root, sizeof(old_root));
-    return s;
-  }
-  lock();
-  limit_refilled_ = false;
-  std::memcpy(mvk_, mvk, sizeof(mvk_));
+  const bool was_open = unlocked_;
+  std::uint8_t old_root[32], old_mvk[32], kek[32];
+  const bool linked = was_open && root_from_link(old_root);
+  std::memcpy(old_mvk, mvk_, sizeof(old_mvk));
   KeyBlock kb = image_keys;  // salt, iterations and backup_wrap as exported
-  mask_root(kb.salt, root, kb.cm_link);
-  std::uint8_t kek[32];
-  s = derive_kek_pin(pin, pin_len, kb, kek);
-  if (s == Status::kOk) s = wrap(kek, kb, kPurposePin, kb.pin_wrap);
-  crypto::wipe(kek, sizeof(kek));
-  // Slots in the image were sealed with generations up to the image header's,
-  // and read_entry rejects a slot newer than the header: jump past it.
-  if (s == Status::kOk) s = store_.commit_restore(kb, image_generation + 1U);
-  if (s != Status::kOk) {
-    // The old vault is still there: don't leave its chip under the public key.
-    if (had_vault) (void)own_chip(old_root);
-    crypto::wipe(old_root, sizeof(old_root));
-    lock();
-    return s;
+
+  // The slow part first (the PIN, about a second), then the hand-over: between
+  // that and own_chip() the old vault is still in flash and the chip answers
+  // to the public key. claim_chip() twice, because the PIN needs a try.
+  Status s = claim_chip(root, false);
+  if (s == Status::kOk) s = derive_kek_pin(pin, pin_len, kb, kek);
+  // The factory key, not straight to the new owner: after a power loss before
+  // the commit the chip is free, and the old vault takes it back at its next
+  // unlock.
+  if (s == Status::kOk) s = claim_chip(root, true);
+  if (s == Status::kOk) {
+    std::memcpy(mvk_, mvk, sizeof(mvk_));
+    mask_root(kb.salt, root, kb.cm_link);
+    s = wrap(kek, kb, kPurposePin, kb.pin_wrap);
+    // Slots in the image were sealed with generations up to the image header's,
+    // and read_entry rejects a slot newer than the header: jump past it.
+    if (s == Status::kOk) s = store_.commit_restore(kb, image_generation + 1U);
+    if (s != Status::kOk) std::memcpy(mvk_, old_mvk, sizeof(mvk_));
   }
+  limit_refilled_ = false;
+  if (s == Status::kOk) {
+    (void)strikes_.record_success();  // fresh counter for the restored vault
+    unlocked_ = true;
+    (void)own_chip(root);
+    store_.discard_staging();  // now the pages of the replaced vault
+  } else if (linked) {
+    (void)own_chip(old_root);  // the old vault stays: so does its try limit
+  }
+  crypto::wipe(kek, sizeof(kek));
+  crypto::wipe(old_mvk, sizeof(old_mvk));
   crypto::wipe(old_root, sizeof(old_root));
-  (void)strikes_.record_success();  // fresh counter for the restored vault
-  unlocked_ = true;
-  (void)own_chip(root);
-  return Status::kOk;
+  return s;
 }
 
 void VaultSession::lock() noexcept {

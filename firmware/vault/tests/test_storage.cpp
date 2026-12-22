@@ -378,6 +378,73 @@ void strike_log_power_cuts() {
   }
 }
 
+// A write that fails and leaves its double-word blank makes a gap in the log.
+// Entries behind it still count after a reboot, and new ones go on behind them.
+void strike_log_gap() {
+  for (const int fails : {1, 2, 5}) {
+    sim::SimFlash flash;
+    sim::SimBattery batt;
+    StrikeLog log(flash, batt);
+    CHECK(log.load(false) == Status::kOk);
+    CHECK(log.record_strike() == Status::kOk);
+    flash.dead = true;
+    for (int i = 0; i < fails; ++i) CHECK(log.record_strike() == Status::kFlashError);
+    flash.dead = false;
+    CHECK(log.record_strike() == Status::kOk);
+    CHECK_EQ(log.outstanding(), 2U);
+    StrikeLog next(flash, batt);
+    CHECK(next.load(true) == Status::kOk);
+    CHECK_EQ(next.outstanding(), 2U);
+    CHECK(next.record_strike() == Status::kOk);
+    CHECK(next.record_success() == Status::kOk);
+    CHECK(next.record_strike() == Status::kOk);
+    CHECK_EQ(flash.prog_errors, 0);
+    StrikeLog last(flash, batt);
+    CHECK(last.load(true) == Status::kOk);
+    CHECK_EQ(last.outstanding(), 1U);
+  }
+  // The same through the session: right PINs never wipe the vault.
+  Rig r;
+  (void)r.session.begin();
+  CHECK(r.session.provision(kPin, sizeof(kPin), backup_key, kFastKdf) == Status::kOk);
+  r.flash.dead = true;
+  CHECK(r.session.unlock(kPin, sizeof(kPin)) == Status::kFlashError);
+  r.flash.dead = false;
+  CHECK(r.session.unlock(kPin, sizeof(kPin)) == Status::kOk);
+  Rig b;
+  r.reboot_into(b);
+  CHECK(b.session.begin() == Status::kOk);
+  for (int i = 0; i < 30; ++i) CHECK(b.session.unlock(kPin, sizeof(kPin)) == Status::kOk);
+  CHECK_EQ(b.strikes.outstanding(), 0U);
+}
+
+// The strike log can be missing: after a wipe on a battery too low to write a
+// new one, or because something destroyed it.
+void strike_log_made_again() {
+  Rig r;
+  (void)r.session.begin();
+  CHECK(r.session.provision(kPin, sizeof(kPin), backup_key, kFastKdf) == Status::kOk);
+  r.battery.mv = 1000;
+  CHECK(r.session.wipe() == Status::kWiped);
+  CHECK(r.session.provision(kPin, sizeof(kPin), backup_key, kFastKdf) == Status::kLowBattery);
+  r.battery.mv = 1300;  // a new cell, without a restart
+  CHECK(r.session.provision(kPin, sizeof(kPin), backup_key, kFastKdf) == Status::kOk);
+  CHECK(r.session.unlock(kWrongPin, sizeof(kWrongPin)) == Status::kWrongPin);
+  CHECK_EQ(r.session.attempts_left(), kMaxPinAttempts - 1U);
+  Rig b;
+  r.reboot_into(b);
+  CHECK(b.session.begin() == Status::kOk);
+  CHECK_EQ(b.session.attempts_left(), kMaxPinAttempts - 1U);
+  // Gone while the Key runs: a PIN is refused, the words bring it back.
+  CHECK(b.strikes.erase_all());
+  CHECK(b.session.unlock(kPin, sizeof(kPin)) == Status::kFlashError);
+  CHECK(b.strikes.load(true) == Status::kOk);
+  CHECK(b.strikes.outstanding() >= kMaxPinAttempts);
+  CHECK(b.session.unlock_with_backup_key(backup_key) == Status::kOk);
+  CHECK_EQ(b.strikes.outstanding(), 0U);
+  CHECK(b.session.unlock(kPin, sizeof(kPin)) == Status::kOk);
+}
+
 // void_strike() takes back one strike, never more, and a power cut in it
 // never lowers the count further.
 void strike_log_void() {
@@ -1081,6 +1148,8 @@ int main() {
   strike_log_rotation();
   strike_log_power_cuts();
   strike_log_void();
+  strike_log_gap();
+  strike_log_made_again();
   strike_log_fails_closed();
   vault_power_cuts();
   change_pin_and_trng_failure();

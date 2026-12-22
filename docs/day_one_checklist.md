@@ -1,6 +1,6 @@
 # Day-one checklist: from boards arriving to a working Key and Dock
 
-Written 2026-12-12 for Roshan's schedule: about 14 days of prep, then about 14 days in China with JLC express shipping. The goal is that nothing is built, written or downloaded on the bench; you only solder, plug in, flash and read results. **Updated 2026-12-15:** only the modular set (#17) is ordered, so every step below is for the carrier + U1/U2 breakouts + Pico. Rev A is not ordered. **Updated 2026-12-17:** for v2 of the set, which adds two small IR boards on cables (#7).
+Written 2026-12-12 for Roshan's schedule: about 14 days of prep, then about 14 days in China with JLC express shipping. The goal is that nothing is built, written or downloaded on the bench; you only solder, plug in, flash and read results. **Updated 2026-12-15:** only the modular set (#17) is ordered, so every step below is for the carrier + U1/U2 breakouts + Pico. Rev A is not ordered. **Updated 2026-12-17:** for v2 of the set, which adds two small IR boards on cables (#7). **Updated 2026-12-22:** the boards were ordered on 2026-12-18 and Roshan solders them himself, so A1 is history: bring the hot plate, `Sn42/Bi58` paste, flux and the stencil, and solder the boards before B1.
 
 This page is the order of work. The detailed pass limits stay in [bringup_plan.md](bringup_plan.md) (§ numbers below) and [ir_calibration_plan.md](ir_calibration_plan.md); record numbers in §9 of the bring-up plan. What the modular set can't test, and where it moves: [bringup_plan.md](bringup_plan.md#deferred-to-the-final-boards).
 

@@ -21,14 +21,16 @@ The key block in the 192 B vault header record ends with `cm_link` (`32 B`, head
 ### 1.1 Fixed-Size Encrypted Entry (`128 bytes` per Slot)
 Each slot `S ∈ [0, 495]` is encrypted independently with **ChaCha20-Poly1305** (RFC 8439; chosen over AES-256-GCM on 2026-12-09 because it is constant-time in software and the `STM32L431CCT6` has no AES block; nonces from its NIST HW TRNG):
 - **Nonce (`12 B`):** Generated fresh from STM32 HW TRNG on every write.
-- **AAD (`12 B`):** `[vault_generation: u32][slot_id: u16][record_version: u16][flags: u32]` (prevents slot-swapping or rollback).
+- **AAD (`12 B`):** `[vault_generation: u32][slot_id: u16][record_version: u16][flags: u32]` (prevents slot-swapping or rollback). `record_version` is `1`, or `2` for the two kinds of record that use the password field for something else (long 2FA key, saved username, see below), so firmware that only knows version 1 skips those instead of typing a 2FA key out as a password.
 - **Ciphertext (`88 B`):** Fixed-width encrypted payload:
-  - `entry_flags` (`u16`): auto-type mode (password only / user+tab+pass / enter suffix), favorite, deleted tombstone
+  - `entry_flags` (`u16`): bit 0 occupied, 1 favorite, 2 has a username (`user+tab+pass`), 3 Enter after the password, 4 has a 2FA key, 5 the 2FA key is long, 6 the record is a saved username. An entry with any other bit set comes from newer firmware and is neither shown, typed nor changed
   - `usage_count` (`u16`): incremented on inject for Top-5 recents
   - `label[16]`: UTF-8/ASCII display label (zero-padded)
-  - `username_preset_or_custom[20]`: byte `0xFF` + preset index OR null-terminated custom username
+  - `username[20]`: byte `0xFF` + the id (`0..19`) of a saved username, OR a null-terminated username of up to 19 characters (read, but the Key's own screens only write the first form)
   - `password[28]`: plain ASCII password padded with `0x00` (translated to HID keycodes on the fly per selected keyboard layout)
-  - `totp_seed[20]`: optional RFC 6238 HMAC-SHA1 secret (all zeros if unused)
+  - `totp_seed[20]`: optional RFC 6238 HMAC-SHA1 secret, zero-padded (all zeros if unused)
+  - **Long 2FA key** (bit 5, with bit 4): a key of 21 to 40 bytes (some sites give 52 base32 characters = 32 bytes) fills `password[28]` and `totp_seed[20]` as one zero-padded 48-byte field, so such an entry has no password
+  - **Saved username** (bit 6): not an account. `username = {0xFF, id}`, the text (printable ASCII, up to 47 characters) fills the same 48-byte field, the label is empty. Any number of accounts can name it by its id, so an e-mail address is typed once and changed once. At most 20 per vault; each takes one of the 496 slots
 - **Poly1305 Auth Tag (`16 B`):** Verified before copying to temporary RAM; RAM plaintext buffer explicitly zeroed via `volatile` wipe immediately after UART TX.
 - **Slot Overhead (`12 + 12 + 88 + 16 = 128 bytes`)** — exactly 16 entries per `2 KB` flash page!
 
@@ -59,7 +61,7 @@ Physically unidirectional (`STM32 PA9` → `SN74LVC1G125` → `nRF52840 P0.08`).
 | `0x10` | `CMD_MODE_BLE` | `u8 host_slot (0..3)` | Start directed/bonded BLE HID advertising for `host_slot` (LESC Level 4 only). |
 | `0x11` | `CMD_MODE_USB` | *(empty)* | Enable USB HID keyboard endpoint (`USBD`). |
 | `0x12` | `CMD_PAIR` | `u8 host_slot`, `char passkey[6]` | Call `bt_passkey_set()` with Vault TRNG 6-digit passkey and advertise for LESC L4 bonding. |
-| `0x20` | `CMD_TYPE_HID` | `u8 count`, `struct { u8 mod; u8 key; } pairs[count]` | Inject keystroke press+release pairs **only if** USB is enumerated OR BLE link is actively LESC L4 encrypted. Keys that arrive before the chosen link is ready wait in RAM for at most `8 s`, then are wiped untyped; with no `MODE_*` received yet they are refused. Zero payload buffer in RAM immediately after TX. |
+| `0x20` | `CMD_TYPE_HID` | `u8 count`, `struct { u8 mod; u8 key; } pairs[count]` | Inject keystroke press+release pairs **only if** USB is enumerated OR BLE link is actively LESC L4 encrypted. Keys that arrive before the chosen link is ready wait in RAM for at most `8 s`, then are wiped untyped; with no `MODE_*` received yet they are refused. A frame that does not fit in what is left of the 256-key queue is dropped whole, never typed in part. One entry (username, Tab, password, Enter) is at most 77 pairs and always one frame. Zero payload buffer in RAM immediately after TX. |
 | `0x30` | `CMD_WIPE_BONDS` | `u32 magic (0xDEAD_BEEF)` | Erase all BLE bonding keys from `nRF52840` settings flash immediately. |
 
 ---

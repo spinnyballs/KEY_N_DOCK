@@ -350,8 +350,13 @@ void I2c::recover() noexcept {
   init();
 }
 
+// How often to look for the next event of a transfer, which is one byte away:
+// 90 us at 100 kHz. About 3 ms at 80 MHz (10 to 20 cycles a turn). Nothing on
+// these buses holds SCL low for longer; only a dead bus gets here.
+constexpr std::uint32_t kI2cSpins = 20000U;
+
 bool I2c::wait(std::uint32_t flag) noexcept {
-  for (std::uint32_t i = 0; i < 400000U; ++i) {  // ~ several ms at 80 MHz
+  for (std::uint32_t i = 0; i < kI2cSpins; ++i) {
     const std::uint32_t isr = reg(base_ + kI2cIsr);
     if ((isr & (kI2cIsrNackf | kI2cIsrBerr | kI2cIsrArlo)) != 0U) return false;
     if ((isr & flag) != 0U) return true;
@@ -362,7 +367,7 @@ bool I2c::wait(std::uint32_t flag) noexcept {
 bool I2c::finish() noexcept {
   // AUTOEND sends STOP after the last byte, and also after a NACK.
   bool stopped = false;
-  for (std::uint32_t i = 0; i < 400000U && !stopped; ++i) {
+  for (std::uint32_t i = 0; i < kI2cSpins && !stopped; ++i) {
     stopped = (reg(base_ + kI2cIsr) & kI2cIsrStopf) != 0U;
   }
   const bool ok = stopped && (reg(base_ + kI2cIsr) & (kI2cIsrNackf | kI2cIsrBerr | kI2cIsrArlo)) == 0U;

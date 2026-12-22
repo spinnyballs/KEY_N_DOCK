@@ -32,9 +32,12 @@ ctest --test-dir firmware/build --output-on-failure
 | `dock_link` | Key side of check-in (keeps the one verifying reply of up to 2) and pairing (`PAIR_OFFER` + check-in until the Dock confirms, then one config write; one Dock per Key) |
 | `bip39` | 24-word Backup Key (BIP-39 English list, checksum) and the 3-button letter-wheel word entry |
 | `restore_receiver` | Key side of Restore: receives `vault.enc` into the non-live page copies, ACK/NACK, then the user types the 24 words on the Key (nothing about them comes over IR), verifies the file MAC from flash, then one commit with the new PIN |
+| `entry` | What the 88 bytes of a record mean: account, 2FA-only entry, saved username; 2FA keys of up to 40 bytes, names of kept copies |
 | `ui/screen` | What the 64×128 portrait OLED shows (title + 12 lines of 10 characters), 5×7 font, SSD1306 page layout |
-| `ui/input` | Button decoder (short, long 600 ms, Up+Down = Back), press-sequence PIN entry, binary-split text picker, password generator (rejection sampling), weekly recents counter |
-| `app` | The Key's screens and flows: setup, lock, home, entries, new password, settings (PIN asked again), Dock menu, Restore, timers (30 s lock after typing, 10 min cap; `on_wake()` counts the time asleep and locks when the RTC can't give it), Backup reminder |
+| `ui/input` | Button decoder (short, long 600 ms, Up+Down = Back), press-sequence PIN entry, password generator (rejection sampling), weekly recents counter |
+| `ui/text_picker` | Typing any text with three buttons (three groups, 3 to 5 presses per character), and fixing one character in the middle |
+| `app` | The Key's screens and flows: setup, lock, home, entries, settings (PIN asked again), Dock menu, Restore, timers (30 s lock after typing, 10 min cap; `on_wake()` counts the time asleep and locks when the RTC can't give it), Backup reminder |
+| `app_entry` (part of `App`) | Adding and editing entries: generated and typed passwords, 2FA keys, saved usernames, keeping the old copy, the browse list |
 | `board_rev_a` | U1 pin map from `docs/pin_connections_netlist.md` §A3, the safe power-on pin state, and the OLED supply and I2C2 pin steps for the modular carrier (`PB0`, `PB13`/`PB14`) |
 | `oled_port` | The OLED's supply switch and bus selector on the modular carrier: `Q_OLED` on `PB0`, and the module found on the shared I2C1 bus or on its own bus I2C2 (`JP_OI2C`) each time the supply comes on. `PB13`/`PB14` go to Analog before the supply is cut |
 | `hal.hpp` | Interfaces the core uses: GPIO, flash, TRNG, clock, UART TX, battery ADC, secure element (one counted answer per try, tries left, refill, change of owner), I2C port (start/stop) |
@@ -67,7 +70,19 @@ app tests save each snapped screen as a PNG (4x scale):
 mkdir -p /tmp/screens && KND_SCREENS=/tmp/screens firmware/build/vault/vault_test_app
 ```
 
-`docs/ui_screens/key_screens_v0.png` is a sheet of these screens.
+`docs/ui_screens/key_screens_v0.png` is a sheet of these screens (from
+2026-12-10), `key_screens_add_edit.png` one of the screens for adding and
+editing entries (`vault_test_app_entry`).
+
+## Random-button test
+
+`vault_test_app_monkey` presses random buttons on the simulated Key, lets time
+pass, docks, locks, sleeps, drains the battery and cuts the power, and checks
+after every event that the vault holds exactly what the screens promised, that
+nothing is typed out but a whole stored password or code, that no secret stays
+in the app's memory after a lock, and that the lock rules hold. ctest runs a
+few fixed seeds; `vault_test_app_monkey <first seed> <count> [events]` runs
+more, `KND_MONKEY_TRACE=1` prints every press.
 
 ## Power-loss testing
 
@@ -113,6 +128,6 @@ every wake and shows no TOTP codes.
 - After an unlock with the 24 words, Settings and Backup still ask for the PIN.
   So a forgotten PIN or a replaced ATECC608B needs a Restore to get a new PIN.
 - RDP option bytes (Phase D).
-- Editing a saved entry, battery icon, TOTP seed entry (see
-  `docs/key_firmware_plan.md`, "Phase A result").
+- Battery icon, other keyboard layouts (see `docs/key_firmware_plan.md`,
+  "Phase A result").
 - Open questions are tracked in `docs/agent_handoff.md`.
