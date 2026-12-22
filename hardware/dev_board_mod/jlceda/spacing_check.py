@@ -13,7 +13,7 @@ name, cu_file = sys.argv[1:3]
 load = lambda p: (lambda t: json.loads(t[t.index("{"):t.rindex("}") + 1]))(open(p, encoding="utf8").read())
 spec, dnp, cu = load(f"spec/{name}.json"), load("spec/dnp.json"), load(cu_file)["value"]
 bare = spec["board"].startswith("ir_") or spec["board"] == "rtc_adapter"
-holes = {"J1", "TP_CLK"} if spec["board"] == "rtc_adapter" else set()     # wire holes, no plastic body
+holes = {"J1", "TP_INT"} if spec["board"] == "rtc_adapter" else set()     # wire holes, no plastic body
 part = {p["des"]: p for p in spec["parts"]}
 hand = set(part) if bare else set(dnp[spec["board"]])
 below = {"J1", "J2"} if name.startswith("u") else set()      # headers on the bottom side: only pins and solder on top

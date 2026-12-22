@@ -137,17 +137,17 @@ See `docs/firmware_toolchain.md` (`KND_TARGET=stm32l431` through
 | :--- | :--- |
 | `target/stm32l431/startup.cpp`, `stm32l431cc_vault.ld` | Vector table, reset handler; link only into pages 0..59 (120 KB), the build fails if the image would reach the strike log |
 | `stm32l431_hal.cpp` | 80 MHz clock (HSI16 + PLL, 4 WS), GPIO, flash with the ECC double-error NMI rule (torn double-word reads as zeros), TRNG, SysTick + DWT microseconds, USART1 TX to Comms, I2C1 and I2C2 (400 kHz, 100 kHz for the ATECC wake pulse, bus recovery; I2C2 on `PB13`/`PB14` is the OLED's own bus), ADC1 PA6 scaled by VREFINT and powered down between reads, USART2 IR (TXINV, RX ring, receiver only through `board::ir_rx_enable`), STOP2 with EXTI wake on the three buttons PA0/PA1/PA4, USB PA5 and Hall PA7, on the sleep timer (LPTIM1 on the LSI, `SleepTimer`), and on the clock chip's INT on PC13 when that is switched on (`board::kRtcAlarmWake`, off: the pin is not wired on the v2 carrier). `enter_stop2()` switches the OLED supply off first, so no image sleeps with `PB0` LOW |
-| `devices.cpp` | The clock chip as `IRtc`: `drv::RtcChip` finds the RV-3028 (Key config: backup switchover, trickle charger 3 kΩ, CLKOUT off) or the PCF8563 adapter board on its pads at boot, one image for both, ATECC608B HMAC binder (slot 2, fails closed), SSD1306 portrait display on the `oled_port` (off in STOP2, started again on wake; its copies of the last screen are wiped when it goes off), boot order of display and RTC |
+| `devices.cpp` | The clock chip as `IRtc`: `drv::RtcChip` finds the RV-3028 (Key config: backup switchover, trickle charger 3 kΩ, CLKOUT off) or the RX8900 (on the carrier: the adapter board on the RV-3028 pads) at boot, one image for both, ATECC608B HMAC binder (slot 2, fails closed), SSD1306 portrait display on the `oled_port` (off in STOP2, started again on wake; its copies of the last screen are wiped when it goes off), boot order of display and RTC |
 | `entropy_atecc.hpp` | The ATECC608B's `Random` command and the STM32's unique ID as inputs for `entropy` |
 | `key_sleep.hpp` | One sleep in STOP2 as `main()` does it: an open vault only sleeps with the sleep timer set for the next lock, else it locks first. An unfinished setup or typed words get the timer too; if it does not start, the Key stays awake until they are dropped. `tests/test_key_sleep.cpp` runs the same steps on a simulated Key with a good, missing, stopped or failing clock chip and an LSI at both ends of its range |
 | `rtt.cpp` | SEGGER RTT console (decision R3), only with `KND_RTT` |
 | `main.cpp` | Safe pins first, then clocks and chips (OLED supply before the first I2C1 transfer), then `App`; STOP2 when idle with the 800 ms wake hold on whichever button woke it and the OLED off, time asleep added from the clock chip, a wake by the sleep timer when the auto-lock is due (it locks with the display off and sleeps on), and a lock on wake when the chip can't be read or has stopped counting (`App::on_wake`) |
 
-The chip drivers themselves (`RV-3028`, `PCF8563`, `SSD1306`, `ATECC608B`)
+The chip drivers themselves (`RV-3028`, `RX8900`, `SSD1306`, `ATECC608B`)
 are shared with the Dock in `firmware/shared/` and host-tested against
 simulated chips. `RtcChip` picks the clock driver: it looks for the RV-3028 at
-`0x52` and then for a PCF8563 at `0x51` (the adapter board that stands in for
-the RV-3028 while that chip can't be bought, `hardware/dev_board_mod`). With
+`0x52` and then for an RX8900 at `0x32` (the final Key's clock; on the dev
+boards it sits on the `rtc_adapter` board, `hardware/dev_board_mod`). With
 neither fitted the Key runs, but locks at every wake and shows no TOTP codes.
 
 ## Not done yet (needs hardware or a decision)

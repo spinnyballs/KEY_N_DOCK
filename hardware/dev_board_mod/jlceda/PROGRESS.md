@@ -7,7 +7,7 @@ Native JLC EDA design (not a KiCad import). Resume from here if a session ends. 
   - `carrier_100x100` (carrier_sch / carrier_pcb): 100 × 100 mm, 4 layers, one solid board. Key half on top, Dock half below, 3.4 mm isolation gap between them.
   - `u1_stm32l431_breakout` (u1_sch / u1_pcb): 21 × 51 mm, 2 layers. `u2_mdbt50q_breakout` (u2_sch / u2_pcb): 21 × 51 mm, 4 layers.
   - `ir_key_module` (irk_sch / irk_pcb) and `ir_dock_module` (ird_sch / ird_pcb): 40 × 26 mm, 2 layers, LED + receiver + one 4-wire plug ([ir_calibration_plan.md](../../../docs/ir_calibration_plan.md) §1a).
-  - `rtc_adapter` (rtc_sch / rtc_pcb): 14.0 × 12.5 mm, 2 layers, added 2026-12-19. A PCF8563 clock on a small board that is wired with 5 wires onto the empty RV-3028 footprint (`U11` Key, `U104` Dock). Soldered by hand; drawn and checked, not ordered. See the log.
+  - `rtc_adapter` (rtc_sch / rtc_pcb): 2 layers, at most 14.0 × 12.5 mm. A clock on a small board that is wired with 5 wires onto the empty RV-3028 footprint (`U11` Key, `U104` Dock). Changed from the PCF8563 to the RX8900 on 2026-12-22: the circuit file is done, the board is still to be redrawn. Soldered by hand (the RX8900 with paste and hot air). Not ordered. See the log.
 - Joined versions for the order (PCB only, no schematic): `pair_chips` (STM32 + nRF board, 44 × 51 mm, 4 layers) and `pair_ir` (Key + Dock IR board, 40 × 54 mm, 2 layers), held by two break-off tabs each. They are made from the single boards by `make_pairs.sh`; never edit them by hand.
 - The Dock MCU is a bought Raspberry Pi Pico in the carrier's `J_PICOL` / `J_PICOR` sockets.
 - CLI: `lceda-pro` 4.1.128 (mainland), Git Bash. Open headless: `lceda-pro open --headless true --path ".../KND dev_board_mod/KND dev_board_mod.eprj3"`
@@ -82,6 +82,13 @@ Run: `lceda-pro invoke --session <id> --code-file <script> --args "$(cat spec/x.
 - U1 breakout rules: EasyEDA's "JLCPCB Capability (Two Layers Board)" preset (track 0.127 min / 0.254 default, via 0.3 / 0.5 mm min, 0.15 mm spacing). It matches JLC's 2-layer limits, unlike the multilayer preset that had the via limits swapped.
 
 ## Log
+
+### RTC adapter changed to the RX8900, 2026-12-22
+Roshan, 22 Dec: the final boards use the Epson RX8900CE, so the adapter carries that chip instead of the PCF8563. The PCF8563 version below was never ordered; its order files are removed so that nobody orders them by mistake.
+
+- **Circuit** (`spec/rtc_adapter.json`, done): `3V3` → `R1` 100 Ω → `D1` → `VDD_RTC`; `VBK` → `D2` → `VDD_RTC`; `SJ1` joins `VBK` and `VDD_RTC` (Key only). `U1` RX8900CE:UB3 (`C46042255`) with VDD and VBAT both on `VDD_RTC`, FOE on GND, pins 4, 6 and 8 open. `C1` 100 nF, `C2` 1 µF. New hole `TP_INT` for the clock alarm wire. Gone: the crystal, its capacitors, `R2` and `TP_CLK`.
+- **Board: not drawn yet.** `spec/rtc_adapter_draw.json`, `_place`, `_outline` and `_pour` still hold the PCF8563 layout.
+- **Stock, 2026-12-22:** `C46042255` 2,316 at LCSC ($3.82 each, $3.11 from 10); DigiKey has 56.
 
 ### RTC adapter, 2026-12-19
 New board `rtc_adapter` (Roshan, 19 Dec: "give the adapter a start", wants the cost and a careful stock check). The RV-3028 cannot be bought, so each carrier half gets a PCF8563 (I2C `0x51`) on this adapter, wired to the empty RV-3028 pads. One design for Key and Dock; `SJ1` (0603, 0 Ω) is fitted on the Key adapter and left open on the Dock adapter.

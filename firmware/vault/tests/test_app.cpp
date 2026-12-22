@@ -559,8 +559,8 @@ void app_sleep_without_clock_locks() {
   CHECK(k.view() == View::kHome);
 }
 
-// A clock chip that answers but does not count (on the hand-wired PCF8563
-// adapter: a crystal that isn't running) reads the same before and after
+// A clock chip that answers but does not count (its crystal isn't
+// running) reads the same before and after
 // every sleep. That looks like "no time passed", so the lock timers would
 // never fire and the session would stay open for good. The app notices that
 // the reading did not move while the Key was awake, and locks.

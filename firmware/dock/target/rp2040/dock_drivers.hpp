@@ -34,12 +34,13 @@ class NorFlash final : public hal::INorFlash {
   static bool jedec_id(std::uint8_t id[3]) noexcept;  // expect EF 40 16 (Rev A) / EF 40 15 (Pico)
 };
 
-// U104 (R1, R4): the RV-3028-C7 at 0x52, or the PCF8563 adapter board wired
-// onto its pads at 0x51 (drv::RtcChip finds which). init() gives the chip its
+// U104 (R1, R4): the RV-3028-C7 at 0x52, or the RX8900 adapter board wired
+// onto its pads at 0x32 (drv::RtcChip finds which). init() gives the chip its
 // Dock settings. RV-3028: written to its EEPROM once, backup switchover on,
-// trickle charger OFF (BT101 is a primary CR2032), CLKOUT off. PCF8563:
-// CLKOUT, timer and alarms off at every boot; it cannot charge anything, and
-// on the Dock the adapter's SJ1 stays open so the board can't either.
+// trickle charger OFF (BT101 is a primary CR2032), CLKOUT off. RX8900:
+// timer off, supply detector off and its backup switch open at every boot, so
+// the chip has no path to the coin cell; on the Dock the adapter's SJ1 stays
+// open so the board has none either.
 class Rtc final : public hal::IRtc {
  public:
   explicit Rtc(drv::II2c& bus) noexcept : chip_(bus, drv::RtcChip::Board::kDock) {}
