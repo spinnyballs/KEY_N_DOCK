@@ -730,6 +730,12 @@ void App::handle(Btn b, std::uint32_t now_ms) noexcept {
       else if (b == Btn::kDown || b == Btn::kDownLong) words_.next();
       else if (b == Btn::kEnter) words_.select();
       else if (b == Btn::kBack && !words_.back()) {
+        if (release && d_.session.unlocked()) {  // came from "NEW CHIP?" and hasn't got those words
+          words_.wipe();
+          open_without_pin();
+          if (docked_) go(View::kDock); else build_home();
+          return;
+        }
         if (release) { lock_now(); return; }  // the session forgets the words of an old vault, too
         words_.wipe();
         if (restore) { restore_.cancel(); ir_rx(false); }
@@ -1150,14 +1156,16 @@ void App::take_new_chip() noexcept {
     new_pin_after_words();
     return;
   }
-  if (st != Status::kChipBound) {
-    // As when that new PIN can't be saved: the vault stays open without one,
-    // and NEW PIN in the Settings leads back to the question.
-    pin_after_words_ = false;
-    words_session_ = true;
-  }
+  if (st != Status::kChipBound) open_without_pin();
   const View next = docked_ ? View::kDock : View::kHome;
   if (!chip_trouble(st, next)) message("NOT SAVED", st == Status::kLowBattery ? "LOW BATT" : "", next);
+}
+
+void App::open_without_pin() noexcept {
+  // As when the new PIN after the words can't be saved: nobody loses his
+  // passwords over the chip. NEW PIN in the Settings leads back to the question.
+  pin_after_words_ = false;
+  words_session_ = true;
 }
 
 void App::new_pin_after_words() noexcept {

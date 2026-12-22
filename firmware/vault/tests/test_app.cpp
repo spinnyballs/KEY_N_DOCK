@@ -2398,9 +2398,10 @@ void app_new_chip_that_does_not_work() {
   k.a().on_dock(true, k.now);
   CHECK(k.view() == View::kReleaseWords);
   k.a().on_dock(false, k.now);
-  k.press(Btn::kBack);  // he hasn't got them
-  check_locked(k);
+  k.press(Btn::kBack);  // he hasn't got them: his passwords are there, a PIN isn't
+  CHECK(k.view() == View::kHome && k.shows("MAIL") && k.session.unlocked());
   CHECK(chip_owned_by(k, kOtherWords));
+  CHECK_EQ(k.binder.calls, 0);
   yes();
   k.press(Btn::kEnter);
   k.press(Btn::kEnter);

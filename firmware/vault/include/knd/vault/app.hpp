@@ -334,6 +334,7 @@ class App {
   const char* keep_words() noexcept;
   void ask_new_chip() noexcept;      // after the 24 words: did the owner change the chip himself?
   void take_new_chip() noexcept;     // he did
+  void open_without_pin() noexcept;  // the vault is open by its words, and no PIN goes with this chip
   void new_pin_after_words() noexcept;
   void chip_note() noexcept;     // after a good unlock: warns when the chip has not its 10 tries again
 
