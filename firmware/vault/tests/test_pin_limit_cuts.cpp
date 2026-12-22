@@ -216,14 +216,7 @@ void power_cuts() {
 
   // Restore. He knows both vaults' words, the new PIN and the old one.
   const Owner both{{kNewPin, kPin}, {kOtherWords, kWords}, &other};
-  const Step open_staged = [&](Key& k) {
-    open(k);
-    stage(k, other);
-  };
   const Op restore = [&](Key& k) { return finish_restore(k, other, kNewPin); };
-  s = cut_everywhere("Restore, other vault open", vault, both, open_staged, restore);
-  CHECK(s.open_full > 0);  // documented: from the release to the hand-over
-  print_windows(s);
   s = cut_everywhere("Restore on a blank Key", fresh_state(), both,
                      [&](Key& k) {
                        (void)k.boot();
@@ -231,7 +224,7 @@ void power_cuts() {
                      },
                      restore);
   print_windows(s);
-  s = cut_everywhere("Restore, other vault locked", vault, both,
+  s = cut_everywhere("Restore over another vault", vault, both,
                      [&](Key& k) {
                        (void)k.boot();
                        stage(k, other);
@@ -241,12 +234,13 @@ void power_cuts() {
                        const Status st = k.session.release_chip(kWords.data());
                        return st == Status::kOk ? finish_restore(k, other, kNewPin) : st;
                      });
+  CHECK(s.open_full > 0);  // documented: from the release to the hand-over
   print_windows(s);
   // The backup of the same vault: the chip keeps its owner.
   Key src(vault);
   open(src);
   const Image same = image_of(src, kWords, "old-vault");
-  s = cut_everywhere("Restore, same vault open", vault, Owner{{kNewPin, kPin}, {kWords}, &same},
+  s = cut_everywhere("Restore, same vault", vault, Owner{{kNewPin, kPin}, {kWords}, &same},
                      [&](Key& k) {
                        open(k);
                        stage(k, same);

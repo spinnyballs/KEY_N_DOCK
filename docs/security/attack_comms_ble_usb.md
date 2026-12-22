@@ -2,6 +2,8 @@
 
 Written by Claude, 2026-12-12, for Roshan. Paper review against `main` at `441a81b`. Nothing here was run on hardware, and nothing was tried against a real system. No firmware was changed.
 
+**Status 2026-12-22.** Fixes F1, F2 and F3 (§5) are in the firmware since then, not yet run on hardware; the text describes the code of 2026-12-12. How it works now: [firmware/comms/README.md](../../firmware/comms/README.md).
+
 **Scope.** Stealing passwords while the Key is in normal use, through the nRF52840 Comms side: BLE HID, USB HID, the host that receives the typing, and whether the Comms chip can reach back into the Vault. Other reviews cover a stolen Key (physical), the Dock / backup / IR path, and supply chain / human angles.
 
 **Assumption.** Everything is built as the docs say: the six invariants in `AGENTS.md` §2 hold on the board, `APPROTECT` and `RDP` are set (`docs/key_firmware_plan.md` §5), and the firmware is what is in `firmware/` today.

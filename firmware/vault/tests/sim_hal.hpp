@@ -93,7 +93,7 @@ class SimFlash final : public knd::hal::IFlash {
 class SimTrng final : public knd::hal::ITrng {
  public:
   bool fill(std::uint8_t* out, std::size_t len) noexcept override {
-    if (fail) return false;
+    if (fail || (fail_in > 0 && --fail_in == 0)) return false;
     for (std::size_t i = 0; i < len; ++i) {
       state ^= state << 13; state ^= state >> 7; state ^= state << 17;  // xorshift64 (test only!)
       out[i] = static_cast<std::uint8_t>(state >> 24);
@@ -102,6 +102,7 @@ class SimTrng final : public knd::hal::ITrng {
   }
   std::uint64_t state = 0x9E3779B97F4A7C15ULL;
   bool fail = false;
+  int fail_in = 0;  // n > 0: the n-th call from now fails, once
 };
 
 class SimBattery final : public knd::hal::IBattery {

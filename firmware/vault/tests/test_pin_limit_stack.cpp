@@ -191,7 +191,7 @@ void normal_life() {
   check_header(k, kThirdPin, kOtherWords);
   CHECK(k.session.write_entry(0, entry("bank", "second")) == Status::kOk);
 
-  // Restore of the first vault over this one, which is open.
+  // Restore of the first vault over this one.
   Key src(vault_state());
   CHECK(src.boot() == Status::kOk && src.unlock(kPin) == Status::kOk);
   knd::vault::VaultImage img(src.store, src.flash);
@@ -202,6 +202,9 @@ void normal_life() {
   send_image(rx, image);
   CHECK(rx.verify(kOtherWords.data()) == Status::kAuthFailed);
   CHECK(rx.verify(kWords.data()) == Status::kOk);
+  CHECK(k.session.chip_free_for(rx.owner_root()) == Status::kChipBound);
+  CHECK(k.session.release_chip(kWords.data()) == Status::kAuthFailed);
+  CHECK(k.session.release_chip(kOtherWords.data()) == Status::kOk);
   CHECK(k.session.chip_free_for(rx.owner_root()) == Status::kOk);
   CHECK(slot_is(k.chip, 4, owner_key(kOtherWords, sn)));  // asked, nothing handed over yet
   CHECK(rx.commit(k.session, kNewPin.data(), kNewPin.size()) == Status::kOk);
@@ -1046,6 +1049,7 @@ Life life_with(const State& fresh) {
   must(k.session.chip_free_for(nullptr) == Status::kOk);
   must(k.provision(kPin, kOtherWords) == Status::kOk && k.session.limit_refilled());
   must(k.store.stage_page(1U, im.page1.data()) == Status::kOk);
+  must(k.session.release_chip(kOtherWords.data()) == Status::kOk);
   must(finish_restore(k, im, kNewPin) == Status::kOk && k.session.limit_refilled());
   must(k.unlock(kNewPin) == Status::kOk && k.session.limit_refilled() && entry_is(k, 0, "secret"));
   must(!k.chip.awake());
@@ -1355,15 +1359,14 @@ void restore_window() {
   for (const bool blank : {false, true}) {
     Key k(blank ? fresh_state() : vault_state());
     (void)k.boot();
-    if (!blank) CHECK(k.unlock(kPin) == Status::kOk);
+    if (!blank) CHECK(k.session.release_chip(kWords.data()) == Status::kOk);
     CHECK(k.store.stage_page(1U, im.page1.data()) == Status::kOk);
     CHECK(finish_restore(k, im, kNewPin) == Status::kOk);
     const KeyBus::Window& w = k.bus.window;
     CHECK(w.closed);
-    std::printf("  Restore %s: chip free with a vault in flash for about %.1f s (bus %.1f s, %d page erases, KDF on "
-                "top: %s)\n", blank ? "on a blank Key" : "over an open vault",
-                static_cast<double>(w.bus_us) / 1e6 + w.erases * 0.022, static_cast<double>(w.bus_us) / 1e6, w.erases,
-                blank ? "no" : "yes");
+    std::printf("  Restore %s: chip free with a vault in flash for about %.1f s (bus %.1f s, %d page erases)\n",
+                blank ? "on a blank Key" : "over another vault", static_cast<double>(w.bus_us) / 1e6 + w.erases * 0.022,
+                static_cast<double>(w.bus_us) / 1e6, w.erases);
   }
 }
 }  // namespace

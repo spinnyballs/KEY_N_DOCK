@@ -4,6 +4,8 @@
 //   The clock chip's INT pin on PC13 ("clock alarm") can wake it too, but
 //   that is switched off (board::kRtcAlarmWake) until a clock is fitted and
 //   its INT pin is wired to PC13.
+//   The STM32's own timer (LPTIM1) wakes it when an open vault is due to
+//   lock; that sequence is in test_key_sleep.cpp.
 // These check the tables and helpers that stm32::enter_stop2() and the main
 // loops are built from. The register writes themselves are only proven on
 // the chip (bring-up 3.6).
@@ -57,7 +59,8 @@ void a_button_wake_names_the_button_to_hold() {
 }
 
 void other_wakes_need_no_hold() {
-  for (const WakeSource w : {WakeSource::kNone, WakeSource::kHall, WakeSource::kVbus, WakeSource::kRtcAlarm}) {
+  for (const WakeSource w : {WakeSource::kNone, WakeSource::kHall, WakeSource::kVbus, WakeSource::kRtcAlarm,
+                             WakeSource::kTimer}) {
     PinId btn{knd::hal::Port::B, 15};
     CHECK(!knd::stm32::wake_button(w, btn));
     CHECK((btn == PinId{knd::hal::Port::B, 15}));  // left alone
@@ -73,6 +76,43 @@ void wake_sources_have_names() {
   CHECK(std::strcmp(knd::stm32::wake_source_name(WakeSource::kHall), "Hall") == 0);
   CHECK(std::strcmp(knd::stm32::wake_source_name(WakeSource::kVbus), "VBUS") == 0);
   CHECK(std::strcmp(knd::stm32::wake_source_name(WakeSource::kRtcAlarm), "RTC alarm") == 0);
+  CHECK(std::strcmp(knd::stm32::wake_source_name(WakeSource::kTimer), "timer") == 0);
+}
+
+// Several sources can be pending at one wake; their interrupts then run in
+// the order of their numbers, the timer's last. The report must not depend
+// on that order: a button always wins, the timer never hides anything.
+void the_strongest_wake_source_is_reported() {
+  using knd::stm32::stronger_wake;
+  const WakeSource order[] = {WakeSource::kNone, WakeSource::kTimer, WakeSource::kRtcAlarm, WakeSource::kVbus,
+                              WakeSource::kHall};
+  for (std::size_t i = 0; i < 5U; ++i) {
+    for (std::size_t j = 0; j < 5U; ++j) {
+      CHECK(stronger_wake(order[i], order[j]) == order[i > j ? i : j]);
+    }
+    for (const WakeSource b : {WakeSource::kButtonUp, WakeSource::kButtonSelect, WakeSource::kButtonDown}) {
+      CHECK(stronger_wake(order[i], b) == b);
+      CHECK(stronger_wake(b, order[i]) == b);
+    }
+  }
+  // Two buttons: the first one stays, so that one press names one button.
+  CHECK(stronger_wake(WakeSource::kButtonDown, WakeSource::kButtonUp) == WakeSource::kButtonDown);
+}
+
+// A press or the Dock's magnet between the main loop's last look at the pins
+// and the moment the wake lines listen gives no edge any more. enter_stop2()
+// then looks at the levels and does not sleep.
+void a_change_just_before_the_sleep_is_not_missed() {
+  using knd::stm32::missed_wake;
+  // up, select, down pressed; Hall LOW; what the caller last saw of the Hall pin
+  CHECK(missed_wake(false, false, false, false, false) == WakeSource::kNone);
+  CHECK(missed_wake(false, false, false, true, true) == WakeSource::kNone);  // stop2 of the bring-up shell, docked
+  CHECK(missed_wake(true, false, false, false, false) == WakeSource::kButtonUp);
+  CHECK(missed_wake(false, true, false, false, false) == WakeSource::kButtonSelect);
+  CHECK(missed_wake(false, false, true, false, false) == WakeSource::kButtonDown);
+  CHECK(missed_wake(false, false, false, true, false) == WakeSource::kHall);
+  CHECK(missed_wake(false, false, false, false, true) == WakeSource::kHall);
+  CHECK(missed_wake(false, false, true, true, false) == WakeSource::kButtonDown);  // the button wins
 }
 
 void the_clock_alarm_wake_is_switched_off() {
@@ -100,6 +140,8 @@ int main() {
   a_button_wake_names_the_button_to_hold();
   other_wakes_need_no_hold();
   wake_sources_have_names();
+  the_strongest_wake_source_is_reported();
+  a_change_just_before_the_sleep_is_not_missed();
   the_clock_alarm_wake_is_switched_off();
   switched_on_the_clock_alarm_wakes_when_int_goes_low();
   return check::finish("vault_test_key_wake");

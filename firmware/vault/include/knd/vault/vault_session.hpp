@@ -109,14 +109,15 @@ class VaultSession {
                                 std::uint8_t root[32]) noexcept;
 
   // Will the secure element work for a new vault (nullptr) or for a restored
-  // one (its owner root)? Asks for the same owners in the same order as
-  // provision() and finish_restore(), but hands nothing over: all it changes
-  // is that an element with an owner it finds has its 10 tries again.
+  // one (its owner root)? provision() and finish_restore() ask the same. If
+  // it does, it has its 10 tries again; nothing else changes.
   // kOk, kChipBound, kChipSetup, or kBinderError.
   [[nodiscard]] Status chip_free_for(const std::uint8_t* root_or_null) noexcept;
 
   // Hands the secure element back with the 24 words of the vault that owns it
-  // (after kChipBound). kAuthFailed: not that vault's words.
+  // (after kChipBound). kAuthFailed: not that vault's words. For a Restore over
+  // a vault that is still there it only checks the words: finish_restore()
+  // frees the element right before the commit. lock() forgets them.
   [[nodiscard]] Status release_chip(const std::uint8_t backup_key[kBackupKeyBytes]) noexcept;
 
   // Entry access (requires unlocked()).
@@ -141,9 +142,10 @@ class VaultSession {
   // THIS Key's secure element, and makes the staged pages live in one header
   // commit. Clears the PIN strike counter and leaves the vault unlocked.
   // `root` = the restored vault's owner root. The secure element must answer
-  // to it, be free, or belong to the vault that is open now; it is handed over
-  // on the way. Otherwise kChipBound / kChipSetup / kBinderError. After any
-  // error the live vault and this session are as they were, with their chip.
+  // to it, be free, or have been given up with release_chip(); otherwise
+  // kChipBound / kChipSetup / kBinderError. A vault that was open is closed
+  // first. After any error the live vault is as it was, locked and with its
+  // chip, and this can be called again.
   [[nodiscard]] Status finish_restore(const KeyBlock& image_keys, const std::uint8_t mvk[32],
                                       std::uint32_t image_generation, const std::uint8_t* pin,
                                       std::size_t pin_len, const std::uint8_t root[32]) noexcept;
@@ -170,9 +172,9 @@ class VaultSession {
   // 10 tries again for this vault, taking the chip over if nobody owns it.
   // Never touches unlocked_: a chip that won't cooperate doesn't close a vault.
   hal::SeStatus own_chip(const std::uint8_t root[32]) noexcept;
-  // Finds an owner key the chip accepts: `root` (if any), the factory key, the
-  // open vault's. `hand_over`: in the last case make it the factory key.
-  Status claim_chip(const std::uint8_t* root, bool hand_over) noexcept;
+
+  void close() noexcept;  // lock(), but a Restore can go on
+  void forget_old_root() noexcept;
 
   VaultStore& store_;
   StrikeLog& strikes_;
@@ -181,6 +183,9 @@ class VaultSession {
   std::uint8_t mvk_[32] = {};
   bool unlocked_ = false;
   bool limit_refilled_ = false;
+  // The owner of the vault that a Restore is about to replace, see release_chip().
+  std::uint8_t old_root_[32] = {};
+  bool have_old_root_ = false;
   std::uint32_t chip_tries_ = hal::kSeTryWindow;  // see tries_left()
 };
 

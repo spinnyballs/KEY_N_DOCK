@@ -11,6 +11,18 @@ Written by Claude, 2026-12-12, for Roshan. This merges the four scenario reviews
 
 Attack ids in the last column of each table point back to the source: **D** = Dock review (attacks 1–12), **C** = Comms review (C1–C14), **S** = supply chain / user review (sections 3.1–5), **A** = stolen Key review (A1–A11).
 
+**Status 2026-12-22.** The text below is the review as written on 2026-12-12 and describes the code of that day. Fixed since then in the later pull requests: F3, the Dock image part of F5, F7 (dead-man switch removed), most of F1, F4 and F6, and with the "leftover security fixes" pull request of 2026-12-22:
+
+| Finding | What changed |
+| :--- | :--- |
+| F1 | The PIN is also asked again before PAIR DOCK. An open vault now locks on time while the Key sleeps (it wakes itself for that). |
+| F4, F10 | nRF52840 release image that closes the debug port; program flash write-protected at every boot; stack canaries. |
+| F8 | PIN before PAIR DOCK and before a Restore over an existing vault. Bluetooth: outside PAIR HOST only the slot's bonded host can connect, and nobody can pair. |
+| F11 | Random numbers mix the STM32 TRNG, the ATECC608B and the chip ID, with a self-test at start-up. |
+| New | The full wipe cut the Comms power before the Bluetooth bonds were erased; it now waits 1 s. |
+
+Still open: F2 (try limit in the ATECC608B, its own pull request), F9, showing where the Key is about to type and "forget host" (F8, F12), re-keying (F6), F13. None of the fixes has run on hardware yet; the checks are in [bringup_plan.md](../bringup_plan.md).
+
 ---
 
 ## 1. Executive summary

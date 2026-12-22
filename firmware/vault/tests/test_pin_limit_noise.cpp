@@ -144,10 +144,11 @@ void noise_on_the_bus() {
     }
     return k.provision(kNewPin, kOtherWords) == Status::kOk && chip_is_good(k.chip, kOtherWords);
   });
-  one_fault_everywhere("Restore, other vault open", vault,
+  one_fault_everywhere("Restore over another vault", vault,
                        [&](Key& k) {
-                         open(k);
+                         boot(k);
                          stage(k, other);
+                         CHECK(k.session.release_chip(kWords.data()) == Status::kOk);
                        },
                        [&](Key& k) { return finish_restore(k, other, kNewPin); }, 1,
                        [&](Key& k, Status st) {
@@ -157,6 +158,7 @@ void noise_on_the_bus() {
                          // The old vault is as it was, with its chip; then he tries again.
                          if (st != Status::kBinderError || k.unlock(kPin) != Status::kOk) return false;
                          if (!entry_is(k, 0, "old-vault") || !chip_is_good(k.chip, kWords)) return false;
+                         if (k.session.release_chip(kWords.data()) != Status::kOk) return false;
                          return finish_restore(k, other, kNewPin) == Status::kOk && chip_is_good(k.chip, kOtherWords);
                        });
 }
@@ -213,8 +215,9 @@ void resets_with_a_live_chip() {
        Owner{{kPin}, {kWords}, nullptr}},
       {"Restore", vault_state(),
        [&](Key& k) {
-         open(k);
+         boot(k);
          stage(k, other);
+         CHECK(k.session.release_chip(kWords.data()) == Status::kOk);
        },
        [&](Key& k) { return finish_restore(k, other, kNewPin); },
        Owner{{kNewPin, kPin}, {kOtherWords, kWords}, &other}},
@@ -262,7 +265,10 @@ void broken_flash() {
     for (long n = 0; n < 400; ++n) {
       Key k(vault);
       open(k);
-      if (what == 0) stage(k, other);
+      if (what == 0) {
+        stage(k, other);
+        CHECK(k.session.release_chip(kWords.data()) == Status::kOk);
+      }
       k.bus.own_supply = true;
       k.flash.ops_until_cut = n;
       const Status st = what == 0 ? finish_restore(k, other, kNewPin) : what == 1 ? k.change_pin(kNewPin)
