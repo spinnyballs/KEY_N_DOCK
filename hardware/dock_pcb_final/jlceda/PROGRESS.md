@@ -39,7 +39,7 @@ The specs come from `../make_spec.py`; change the circuit there, never in the JS
 | :-- | :-- | :-- |
 | Schematic drawn, netlist equals the spec | 72 parts, 244 of 244 pins, 0 differences | 21 parts, 66 of 66 pins, 0 differences |
 | Outline, holes, fixed parts | done, all on the case's points except the `J102` mouth (change 4) | done, all on the case's points |
-| Placement | - | - |
+| Placement | 72 parts, 0 breaches, editor pads within 0.002 mm of the model | 21 parts, 0 breaches, within 0.002 mm |
 | Routing, planes | - | - |
 | Rule check | - | - |
 | Exports and pictures | - | - |
@@ -57,6 +57,18 @@ The specs come from `../make_spec.py`; change the circuit there, never in the JS
    past its own mouth, so on the drawn point they would hang 0.58 mm over the board edge. Now they end 0.21 mm inside it (JLC needs 0.2 mm). Its centre height y = 26.1 is kept.
    The card then ends about 0.8 mm deeper in the finger dip than the case model draws: `sd_body` / `sd_card` / the dip in `dock_housing.py` need the new position. `placement.json` is unchanged.
 5. **`J103` sits 0.17 mm further from the front edge** (body 1.12 to 6.72 mm instead of 1.0 to 6.5 mm): the pads stick out 1.1 mm behind the body and must stay 0.2 mm inside the board.
+
+6. **`C_IO7` (100 nF for `VREG_VIN`, pin 49) sits 3.3 mm from its pin.** The place right at the pin belongs to `C_VIN` (4.7 uF, 0.5 mm away), as in Raspberry Pi's drawing, which has no second capacitor there.
+   `C_DV2` (pin 23) is 2.0 mm away because the crystal's resistor sits between; `C_IO4` (pin 30) 1.6 mm. All other 100 nF are 0.5 to 0.6 mm from their pins.
+
+## Placement (`place_model.py`), 2026-12-22
+
+- **Main:** chip and regulator lower right, coil 23 mm from the IR receiver; IR receiver parts on their own below `Q101`; clock upper left beside the coin cell's plus pad; power right of the USB socket. Everything on top except `BT101`.
+- **Both clock positions fit:** `U104` (7.6, 28.6) and `U107` (13.6, 28.6), 2.8 mm of free board between the two bodies. Supply capacitor to its pin: `C_U104` 0.85 mm, `C_U107` 0.79 mm, `C_VBAT` 1.76 mm to `U107` pin 6.
+  At least 35 mm from the coil, 41 mm from the crystal, 30 mm from `U103`.
+- **Front:** button resistors and capacitors under the screen module (0.95 mm high, limit 1.0), `J201` on the back, all else on the front. `SW203`'s ground pads come 2.85 mm from the centre of the lower right hole (a screw head is 2.3 mm).
+- Checked: bodies at least 0.25 mm apart, pads 0.2 mm, body over a neighbour's pad 0.15 mm, pads 0.2 mm from the edge, 3.2 mm round the main board's holes, all height limits of `placement.json`.
+- Pictures: `../exports/dock_main_placement_top.png`, `..._bottom.png`, `dock_ui_placement_top.png`, `..._bottom.png`.
 
 ## Fixed parts, measured on the real pads and bodies (`fixed_check.py`), 2026-12-22
 
@@ -86,6 +98,7 @@ The specs come from `../make_spec.py`; change the circuit there, never in the JS
 ## Files
 
 `place_fixed.json` fixed parts · `geo_dump.js` real pads of a board · `fp_read.py` reads and draws the footprints inside an `.epcb2` · `fixed_check.py` compares with `../placement.json` ·
+`place_model.py` positions, checks and pictures of the placement (writes the input for `pcb_place.js`, compares with `geo_dump.js`) ·
 `sch_groups.json` + `run_sch.py` + `sch_build_groups.js` draw a schematic with one frame per circuit block (`run_sch.py <session> dock_main|dock_ui`) ·
 `sch_check_dock.py` marks the parts not to fit and compares pin by pin · `sync_to_repo.sh` copies project and exports into the repo.
 The online library drops a request now and then ("Unexpected end of JSON input"); the scripts try again.
