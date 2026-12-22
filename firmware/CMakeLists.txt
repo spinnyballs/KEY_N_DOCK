@@ -64,4 +64,15 @@ if(KND_BUILD_HOST_TESTS)
   target_include_directories(shared_test_drivers PRIVATE vault/tests)
   target_link_libraries(shared_test_drivers PRIVATE knd_drivers knd_crypto)
   add_test(NAME shared_test_drivers COMMAND shared_test_drivers)
+
+  # Byte-level ATECC608B simulator (shared/tests/sim_atecc608.hpp) and its own
+  # self-test. Other tests include the header to run the driver against it.
+  add_executable(shared_test_sim_atecc608 shared/tests/test_sim_atecc608.cpp)
+  target_include_directories(shared_test_sim_atecc608 PRIVATE vault/tests shared/tests)
+  target_link_libraries(shared_test_sim_atecc608 PRIVATE knd_drivers knd_crypto)
+  if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(shared_test_sim_atecc608 PRIVATE -Wall -Wextra -Wpedantic -Wshadow -Wconversion
+                                                            -Wno-sign-conversion -Werror)
+  endif()
+  add_test(NAME shared_test_sim_atecc608 COMMAND shared_test_sim_atecc608)
 endif()
