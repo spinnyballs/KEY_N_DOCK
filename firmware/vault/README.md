@@ -23,7 +23,7 @@ ctest --test-dir firmware/build --output-on-failure
 | `strike_log` | PIN strike log, pages 60..61, written **before** each PIN check. A strike is taken back (void marker) when the ATECC608B gave no answer, because the PIN was not checked then |
 | `atecc_limit` | The PIN try limit that the ATECC608B enforces itself: one counted HMAC for each try, 10 tries, refill after a proof of the owner key (made from the 24 words), hand-over of the chip between two vaults. Design and tests: [atecc_try_limit.md](../../docs/security/atecc_try_limit.md) |
 | `vault_store` | 496 × 128 B AEAD slots, banks A/B (pages 64..127), per-page copy-on-write, header commit. A PIN change erases the older headers, because they still hold the vault key under the old PIN |
-| `vault_session` | Provision, PIN unlock (strike first, ATECC608B binding), Backup-Key unlock, PIN change, wipe. Also takes the ATECC608B over for a new vault, gives it back on a wipe, and refills its tries after a right PIN or the 24 words. `cm_link` in the header ties the vault to the serial number of one chip: with another chip there is no refill and no new PIN until `accept_chip()` |
+| `vault_session` | Provision, PIN unlock (strike first, ATECC608B binding), Backup-Key unlock, PIN change, wipe. Also takes the ATECC608B over for a new vault, gives it back on a wipe, and refills its tries after a right PIN or the 24 words. `cm_link` in the header ties the vault to the serial number of one chip: with another chip, or one that another vault took over, there is no refill and no new PIN until `accept_chip()`. That also ends the old PIN (`has_pin()`, `kNoPin`). `change_pin()` reads the serial number again before it saves |
 | `totp` | RFC 6238 TOTP / RFC 4226 HOTP |
 | `comms_link` | 1-way UART frames to the nRF52840, 250 ms / 15 ms pacing, 1 s for Comms to erase its pairings, PA9 sequencing, US HID keymap, passkeys |
 | `ir_link` | 940 nm frame codec + parser, backup fingerprint, Backup Export stream, check-in verify |
@@ -36,7 +36,7 @@ ctest --test-dir firmware/build --output-on-failure
 | `ui/screen` | What the 64×128 portrait OLED shows (title + 12 lines of 10 characters), 5×7 font, SSD1306 page layout |
 | `ui/input` | Button decoder (short, long 600 ms, Up+Down = Back), press-sequence PIN entry, password generator (rejection sampling), weekly recents counter |
 | `ui/text_picker` | Typing any text with three buttons (three groups, 3 to 5 presses per character), and fixing one character in the middle |
-| `app` | The Key's screens and flows: setup, lock, home, entries, settings, Dock menu, Restore (the PIN is asked again before settings, Backup, PAIR DOCK and a Restore over an existing vault), a new PIN after the 24 words opened the vault (no way around it: Back locks), before that `NEW CHIP?` if the ATECC608B is not the one of this vault, timers (30 s lock after typing, 10 min cap; an unfinished setup, typed words and a half-typed PIN are dropped after 10 min without a press; `on_wake()` counts the time asleep and locks when the RTC can't give it; `ms_until_lock()` tells `main()` when to wake a sleeping Key for either), Backup reminder |
+| `app` | The Key's screens and flows: setup, lock, home, entries, settings, Dock menu, Restore (the PIN is asked again before settings, Backup, PAIR DOCK and a Restore over an existing vault), a new PIN after the 24 words opened the vault (no way around it: Back locks), before that `NEW CHIP?` if the ATECC608B is not the one of this vault (NO opens the vault for one session without a PIN), timers (30 s lock after typing, 10 min cap; an unfinished setup, typed words and a half-typed PIN are dropped after 10 min without a press; `on_wake()` counts the time asleep and locks when the RTC can't give it; `ms_until_lock()` tells `main()` when to wake a sleeping Key for either), Backup reminder |
 | `app_entry` (part of `App`) | Adding and editing entries: generated and typed passwords, 2FA keys, saved usernames, keeping the old copy, the browse list |
 | `board_rev_a` | U1 pin map from `docs/pin_connections_netlist.md` §A3, the safe power-on pin state, and the OLED supply and I2C2 pin steps for the modular carrier (`PB0`, `PB13`/`PB14`) |
 | `oled_port` | The OLED's supply switch and bus selector on the modular carrier: `Q_OLED` on `PB0`, and the module found on the shared I2C1 bus or on its own bus I2C2 (`JP_OI2C`) each time the supply comes on. `PB13`/`PB14` go to Analog before the supply is cut |
@@ -119,7 +119,8 @@ nothing is typed out but a whole stored password or code, that no secret stays
 in the app's memory after a lock, and that the lock rules hold. ctest runs a
 few fixed seeds; `vault_test_app_monkey <first seed> <count> [events]` runs
 more, `KND_MONKEY_TRACE=1` prints every press. `vault_test_app_monkey_chip`
-does the same with a PIN chip that goes silent, loses answers or is swapped.
+does the same with a PIN chip that goes silent, loses answers, is swapped, or
+comes back after another vault took it over.
 
 ## Power-loss testing
 

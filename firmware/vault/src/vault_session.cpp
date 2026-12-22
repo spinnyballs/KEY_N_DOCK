@@ -1,5 +1,6 @@
 #include "knd/vault/vault_session.hpp"
 
+#include <algorithm>
 #include <cstring>
 
 namespace knd::vault {
@@ -54,9 +55,19 @@ Status VaultSession::begin() noexcept {
   if (s != Status::kOk) return s;
   // At (or past) the limit: wipe now rather than at the next PIN entry.
   if (store_.provisioned() && strikes_.outstanding() >= kMaxPinAttempts) return wipe();
-  std::uint32_t n = 0;
-  if (store_.provisioned() && binder_.tries_left(n)) chip_tries_ = n;
+  if (store_.provisioned()) refresh_tries();
   return vs;
+}
+
+bool VaultSession::has_pin() const noexcept {
+  const WrappedKey& w = store_.header().keys.pin_wrap;
+  const auto* p = reinterpret_cast<const std::uint8_t*>(&w);
+  return std::any_of(p, p + sizeof(w), [](std::uint8_t b) { return b != 0U; });
+}
+
+void VaultSession::refresh_tries() noexcept {
+  std::uint32_t n = 0;
+  if (binder_.tries_left(n)) chip_tries_ = n;
 }
 
 // ------------------------------------------------------------------ secure element: owner and tries
@@ -124,8 +135,7 @@ hal::SeStatus VaultSession::own_chip(const std::uint8_t root[32]) noexcept {
   } else {
     // A refill that stopped half way can leave more tries than there should be.
     (void)binder_.settle();
-    std::uint32_t n = 0;
-    if (binder_.tries_left(n)) chip_tries_ = n;
+    refresh_tries();
   }
   return s;
 }
@@ -277,6 +287,9 @@ Status VaultSession::unlock(const std::uint8_t* pin, std::size_t pin_len) noexce
   limit_refilled_ = false;
   if (pin == nullptr || pin_len == 0U || pin_len > kMaxPinBytes) return Status::kInvalidArgument;
   if (!store_.provisioned()) return Status::kNotProvisioned;
+  // Every PIN is wrong then, also the one that was right before. Ten of those
+  // must not wipe the vault.
+  if (!has_pin()) return Status::kNoPin;
   if (strikes_.outstanding() >= kMaxPinAttempts) {
     (void)wipe();
     return Status::kWiped;
@@ -342,14 +355,15 @@ Status VaultSession::unlock_with_backup_key(const std::uint8_t backup_key[kBacku
   const Status chip = root_from_link(root);
   crypto::wipe(root, sizeof(root));
   if (chip == Status::kOk) {
-    (void)own_chip(words_root_);
+    // Refused: the right chip, but another vault has taken it over since. Then
+    // it is no more this vault's than a new one.
+    chip_changed_ = own_chip(words_root_) == hal::SeStatus::kRefused;
     return Status::kOk;
   }
   // No chip, or one that this vault doesn't know. Leave it alone: the owner has
   // to say whether he put it there (accept_chip).
   chip_changed_ = chip == Status::kChipChanged;
-  std::uint32_t n = 0;
-  chip_tries_ = binder_.tries_left(n) ? n : 0U;  // a chip that says nothing: the PIN won't work
+  refresh_tries();
   return Status::kOk;
 }
 
@@ -365,6 +379,9 @@ Status VaultSession::accept_chip() noexcept {
   // find a chip without a link again, and taking it over twice does no harm.
   KeyBlock kb = store_.header().keys;
   make_link(sn, words_root_, kb);
+  // In the same write: the PIN was made with the old chip's secret, so from now
+  // on it is wrong however well its owner knows it. See has_pin().
+  std::memset(&kb.pin_wrap, 0, sizeof(kb.pin_wrap));
   s = store_.update_keys(kb);
   if (s == Status::kOk) chip_changed_ = false;
   return s;
@@ -375,14 +392,15 @@ Status VaultSession::change_pin(const std::uint8_t* new_pin, std::size_t new_pin
   if (new_pin == nullptr || new_pin_len == 0U || new_pin_len > kMaxPinBytes) {
     return Status::kInvalidArgument;
   }
+  const bool owned = limit_refilled_;  // own_chip() has worked since the unlock
   limit_refilled_ = false;
   // The new wrap needs one answer from the secure element. First of all: is it
   // the one this vault belongs to? It may have been swapped or silent before.
   std::uint8_t root[32];
-  const Status chip = root_from_link(root);
-  if (chip != Status::kOk) {
-    chip_changed_ = chip == Status::kChipChanged;
-    return chip;
+  Status s = root_from_link(root);
+  if (s != Status::kOk) {
+    if (s == Status::kChipChanged) chip_changed_ = true;
+    return s;
   }
   std::uint32_t n = 0;
   if (!binder_.tries_left(n)) {
@@ -390,23 +408,38 @@ Status VaultSession::change_pin(const std::uint8_t* new_pin, std::size_t new_pin
     return Status::kBinderError;
   }
   chip_tries_ = n;
-  if (n == 0U) {
+  if (n == 0U || !owned) {
+    // It has no tries, or hasn't said yet that it is still this vault's. A PIN
+    // on another owner's chip would work ten times and no more.
     const hal::SeStatus c = own_chip(root);
     if (c != hal::SeStatus::kOk) {
       crypto::wipe(root, sizeof(root));
-      return c == hal::SeStatus::kRefused ? Status::kChipLimit : Status::kBinderError;
+      if (c != hal::SeStatus::kRefused) return Status::kBinderError;
+      chip_changed_ = true;
+      return Status::kChipChanged;
     }
   }
   KeyBlock kb = store_.header().keys;  // keep salt, iterations, backup_wrap and cm_link
   std::uint8_t kek[32];
-  Status s = derive_kek_pin(new_pin, new_pin_len, kb, kek);
+  s = derive_kek_pin(new_pin, new_pin_len, kb, kek);
+  // That took a second. Nothing is saved, and nobody is made the owner, unless
+  // the same chip still answers.
+  std::uint8_t again[32];
+  const Status still = root_from_link(again);
+  crypto::wipe(again, sizeof(again));
+  if (still != Status::kOk) s = still;
+  if (still == Status::kChipChanged) chip_changed_ = true;
   if (s == Status::kOk) s = wrap(kek, kb, kPurposePin, kb.pin_wrap);
   crypto::wipe(kek, sizeof(kek));
   if (s == Status::kOk) s = store_.update_keys(kb);
-  // Tries of the old PIN don't count against the new one. They can still be
-  // there when the 24 words opened the vault.
-  if (s == Status::kOk && strikes_.outstanding() > 0U) (void)strikes_.record_success();
-  (void)own_chip(root);  // also after a failure: the try may be gone
+  if (s == Status::kOk) {
+    // Tries of the old PIN don't count against the new one. They can still be
+    // there when the 24 words opened the vault.
+    if (strikes_.outstanding() > 0U) (void)strikes_.record_success();
+    chip_changed_ = false;
+    forget_words_root();
+  }
+  if (still == Status::kOk) (void)own_chip(root);  // also after a failure: the try may be gone
   crypto::wipe(root, sizeof(root));
   return s;
 }
@@ -463,10 +496,14 @@ void VaultSession::lock() noexcept {
 
 void VaultSession::close() noexcept {
   crypto::wipe(mvk_, sizeof(mvk_));
-  crypto::wipe(words_root_, sizeof(words_root_));
-  have_words_root_ = false;
+  forget_words_root();
   chip_changed_ = false;
   unlocked_ = false;
+}
+
+void VaultSession::forget_words_root() noexcept {
+  crypto::wipe(words_root_, sizeof(words_root_));
+  have_words_root_ = false;
 }
 
 void VaultSession::forget_old_root() noexcept {
@@ -495,10 +532,12 @@ Status VaultSession::wipe() noexcept {
   // number of PINs while the vault is still there. If power fails in between,
   // the next new vault needs the old 24 words once.
   std::uint8_t root[32];
-  const bool linked = unlocked_ && root_from_link(root) == Status::kOk;
+  bool have_root = have_words_root_;  // surer than the link, which may be damaged
+  if (have_root) std::memcpy(root, words_root_, sizeof(root));
+  else have_root = unlocked_ && root_from_link(root) == Status::kOk;
   lock();
   const bool a = store_.wipe();
-  if (a && linked) (void)binder_.release(root);
+  foreign_after_wipe_ = a && have_root && binder_.release(root) == hal::SeStatus::kRefused;
   crypto::wipe(root, sizeof(root));
   // Clear the strikes only once the vault erase is verified. If it failed,
   // the strikes stay at the limit and the next boot or unlock wipes again.
