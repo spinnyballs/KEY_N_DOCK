@@ -19,6 +19,7 @@ add_library(knd_drivers STATIC
   shared/src/rtc_chip.cpp
   shared/src/ssd1306.cpp
   shared/src/atecc608.cpp
+  shared/src/atecc608_plan.cpp
 )
 target_link_libraries(knd_drivers PUBLIC knd_shared)
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
