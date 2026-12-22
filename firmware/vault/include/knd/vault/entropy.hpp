@@ -33,7 +33,9 @@
 //     bytes cross the I2C bus in the clear: against someone who probes the
 //     bus at that moment, only the TRNG counts.)
 //   - A later RAM dump does not give earlier numbers: the pool they came from
-//     is replaced through a one-way step after each block.
+//     is replaced through a one-way step after each block. (The dump may show
+//     16 TRNG bytes that the health tests hold on to. They don't help: the old
+//     pool is gone, and so are the other 24 bytes of the block.)
 //   - The UID is not secret. It only keeps two Keys apart if everything else
 //     were the same.
 
@@ -59,21 +61,30 @@ class IEntropySource {
 // find a TRNG that is dead or badly off, not one that was made predictable on
 // purpose; the mixing is there for that.
 //
-//   Test                                   Limit             False alarm, good TRNG
-//   Repetition count (4.4.1), per byte     9 equal in a row  2^-64 per byte
-//   Adaptive proportion (4.4.2), 512 B     first byte 32x    2^-85 per window
-//   Share of ones, same window (4096 bits) 2048 +/- 320      2^-75 per window
+//   Test                                   Limit                False alarm, good TRNG
+//   Repetition count (4.4.1), per byte     9 equal in a row     2^-64 per byte
+//   Cycle: first 8 bytes of each 1024      come back in these   2^-64 per byte
+//   Adaptive proportion (4.4.2), 512 B     first byte 32x       2^-85 per window
+//   Share of ones, same window (4096 bits) 2048 +/- 320         2^-75 per window
+//   Stuck bit, same window (128 words)     1 of 32 never moves  2^-122 per window
 //
-// Even over 1 GB, far more than a Key reads in its life, that is about 2^-34
-// in all, so an alarm means broken hardware. There is room for a TRNG that is
-// a bit worse than the datasheet: at 6 bits of entropy per byte the first two
-// are still at 2^-48 and 2^-31, and bits that are 1 in 52 % of cases set the
-// last one off with 2^-44.
-// They do catch: any stuck byte, any pattern that repeats after 16 bytes or
-// less, and bits with 40 % / 60 % ones or worse (99.8 % per window).
+// That is 2^-53 for a start-up, and even over 1 GB, far more than a Key reads
+// in its life, about 2^-33 in all, so an alarm means broken hardware. There is
+// room for a TRNG that is a bit worse than the datasheet: at 6 bits of entropy
+// per byte the first three are still at 2^-48, 2^-48 and 2^-31, and bits that
+// are 1 in 52 % of cases set the share of ones off with 2^-44.
+//
+// What they catch, in the 1 KB at start-up or later within 2 KB of the fault:
+//   - all bytes the same (after 9 of them);
+//   - any of the 32 bits of the TRNG's words stuck, so also a stuck byte lane;
+//   - words or blocks that repeat in a cycle of up to 1016 bytes;
+//   - bits with 40 % / 60 % ones or worse (99.8 % per window).
+// What no such test can see: a generator that computes good-looking numbers
+// from something that can be guessed.
 class TrngHealth {
  public:
   static constexpr std::uint32_t kRepeatLimit = 9U;
+  static constexpr std::uint32_t kCycleBytes = 1024U;
   static constexpr std::uint32_t kWindowBytes = 512U;
   static constexpr std::uint32_t kSameLimit = 32U;
   static constexpr std::uint32_t kOnesOff = 320U;
@@ -84,10 +95,12 @@ class TrngHealth {
     kRepeated = 2,    // repetition count
     kProportion = 3,  // adaptive proportion
     kBiased = 4,      // share of ones
+    kStuckBit = 5,    // a bit that is the same in every word
+    kCycle = 6,       // the same bytes over again
   };
 
-  // Tests the next bytes from the TRNG, in order. false = failed, now or
-  // earlier: a failure is final.
+  // Tests the next bytes from the TRNG, in order and without gaps inside a
+  // 32-bit word. false = failed, now or earlier: a failure is final.
   [[nodiscard]] bool feed(const std::uint8_t* data, std::size_t len) noexcept;
   Fault fault() const noexcept { return fault_; }
 
@@ -96,7 +109,10 @@ class TrngHealth {
   std::uint32_t in_window_ = 0;  // bytes seen of this window
   std::uint32_t same_ = 0;       // of those, equal to the first one
   std::uint32_t ones_ = 0;
-  std::uint8_t last_ = 0;
+  std::uint32_t changed_ = 0;    // bits that were not the same in all words of this window
+  std::uint32_t in_cycle_ = 0;   // bytes seen of these 1024
+  std::uint64_t mark_ = 0;       // the first 8 of them
+  std::uint64_t last8_ = 0;      // the last 8 bytes, the newest in the low bits
   std::uint8_t first_ = 0;
   Fault fault_ = Fault::kNone;
 };
@@ -104,7 +120,7 @@ class TrngHealth {
 class MixedTrng final : public hal::ITrng {
  public:
   static constexpr std::size_t kUidBytes = 12U;
-  static constexpr std::size_t kSelfTestBytes = 2U * TrngHealth::kWindowBytes;  // SP 800-90B: at least 1024
+  static constexpr std::size_t kSelfTestBytes = TrngHealth::kCycleBytes;  // SP 800-90B: at least 1024
   static constexpr int kSelfTestRounds = 3;
   static constexpr std::size_t kFreshBytes = 40U;  // TRNG bytes for each block of 32 out
   static constexpr std::size_t kKeySized = 16U;    // from here on the second source is read again
@@ -114,21 +130,30 @@ class MixedTrng final : public hal::ITrng {
   MixedTrng(const MixedTrng&) = delete;
   MixedTrng& operator=(const MixedTrng&) = delete;
 
-  // Self-test and seed; call once at start-up. false = the TRNG is no good,
-  // and fill() then says false until the next reset.
-  // Another round is allowed only when the TRNG itself reported an error: the
-  // cure for a seed error is to restart the RNG and read again, and the
-  // driver has restarted it by then. (The driver also says so for a word that
-  // is 0 or the same as the last one, which is chance once in 2^31 words.)
-  // Bytes that fail the health tests never get a second chance: a false alarm
-  // there does not happen, and trying until it passes would hide a TRNG that
-  // is half broken.
+  // Self-test and seed; call once at start-up. false = no numbers for now, or
+  // none until the next reset:
+  // - The TRNG itself reported an error (fault() is kHardware), for example
+  //   because its clock is not steady yet. The cure is to restart the RNG,
+  //   which the driver has done by then, and to read again. begin() does that
+  //   up to 3 times, but all of them can be over within microseconds, so each
+  //   later fill() tries once more. This can't let a bad TRNG through: a
+  //   round that ended in an error is thrown away as a whole, and the next one
+  //   has to bring 1 KB through every test from its first byte. (The driver
+  //   also reports a word that is 0 or the same as the last one, which is
+  //   chance once in 2^31 words. A TRNG that is stuck there never gets a round
+  //   to its end.)
+  // - Bytes failed the health tests: final. A false alarm there does not
+  //   happen, and trying until it passes would hide a TRNG that is half broken.
   [[nodiscard]] bool begin() noexcept;
 
   // len >= kKeySized reads the second source over I2C (about 25 ms with the
   // ATECC608B); shorter requests never touch the bus. On false all of `out`
   // is zero. A TRNG error fails this call only; bytes that fail the health
   // tests, which go on here, fail all later calls too.
+  // When begin() ended with a TRNG error, the self-test and the seed come
+  // first (about 50 ms more, once). As long as the TRNG is dead that is one
+  // round for each call: about 15 ms at most, the time the driver waits for a
+  // word, so many small requests don't hold the Key up for seconds.
   [[nodiscard]] bool fill(std::uint8_t* out, std::size_t len) noexcept override;
 
   // Whether the last block of the second source counted. Not when it gave no
@@ -139,8 +164,10 @@ class MixedTrng final : public hal::ITrng {
   TrngHealth::Fault fault() const noexcept { return fault_; }
 
  private:
-  enum class State : std::uint8_t { kNew, kReady, kFailed };
+  // kRetry: like kNew, after begin(). The pool is not seeded in either.
+  enum class State : std::uint8_t { kNew, kRetry, kReady, kFailed };
 
+  void try_to_start() noexcept;
   bool self_test_and_seed() noexcept;
   bool read_hw(std::uint8_t* out, std::size_t len) noexcept;
   bool read_second(std::uint8_t out[32]) noexcept;
