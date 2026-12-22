@@ -6,12 +6,11 @@
 #include <initializer_list>
 
 #include "knd/drivers/atecc608_plan.hpp"
-#if defined(KND_ATECC_LOCK)
 #include "knd/vault/atecc_limit.hpp"
 #include "knd/vault/crypto.hpp"
-#if defined(KND_RELEASE)
+
+#if defined(KND_ATECC_LOCK) && defined(KND_RELEASE)
 #error "KND_ATECC_LOCK is for the bring-up image only: the product must not be able to lock a chip"
-#endif
 #endif
 
 #if defined(__GNUC__) || defined(__clang__)
@@ -144,17 +143,13 @@ bool atecc_show_plan(const AteccBench& b) noexcept {
   return true;
 }
 
-#if defined(KND_ATECC_LOCK)
-// ================================================================== the lock image only
+// ------------------------------------------------------------------ cuttest
 namespace {
 using hal::SeStatus;
 using vault::AteccLimit;
 
 constexpr std::size_t kSnBytes = 9U;
-constexpr std::size_t kUserExtraWord = 84U;  // UserExtra, UserExtraAdd, LockValue, LockConfig: not for Write
 constexpr std::uint8_t kNumIn[20] = {};  // our share of a nonce, constant as in AteccLimit
-constexpr std::uint8_t kEncryptedWrite = Atecc608::kZoneData | Atecc608::kZone32 | Atecc608::kZoneEncrypted;
-constexpr std::uint32_t kFirstMatch = AteccLimit::kMatchStep;
 
 bool hex_digit(char c, unsigned& v) noexcept {
   if (c >= '0' && c <= '9') {
@@ -182,6 +177,224 @@ bool parse_hex(const char* text, std::size_t digits, std::uint32_t& value) noexc
   }
   return true;
 }
+
+// The owner the bench plays for the hand-over test. Not random on purpose: a
+// power cut in the middle would leave a random one in the chip with nobody who
+// knows it, and the chip would be lost. This one can be worked out again, so
+// the next run finishes the hand-over. It is as public as the factory key.
+void bench_root(const std::uint8_t sn[kSnBytes], std::uint8_t root[32]) noexcept {
+  static constexpr char kLabel[] = "KND-ATECC-BENCH-v1";
+  crypto::Sha256 h;
+  h.init();
+  h.update(reinterpret_cast<const std::uint8_t*>(kLabel), sizeof(kLabel) - 1U);
+  h.update(sn, kSnBytes);
+  h.final(root);
+}
+
+// Factory key in slots 4 and 5 and 10 tries, whatever a cut run left behind.
+// release() with no root rewrites both slots under the factory key and so
+// repairs one that was torn; if slot 5 still has the bench owner, the second
+// one hands the chip back. Refused by both: a vault owns this chip. Only after a
+// refusal: the second one does not write slot 4 when that has the factory key
+// already, so it would say ok to a chip where slot 4 can't be written any more.
+SeStatus restore_factory(AteccLimit& limit, const std::uint8_t sn[kSnBytes]) noexcept {
+  const SeStatus st = limit.release(nullptr);
+  if (st != SeStatus::kRefused) return st;
+  std::uint8_t root[32];
+  bench_root(sn, root);
+  const SeStatus second = limit.release(root);
+  crypto::wipe(root, sizeof(root));
+  return second;
+}
+
+const char* se_text(SeStatus st) noexcept {
+  switch (st) {
+    case SeStatus::kOk: return "ok";
+    case SeStatus::kNoAnswer: return "no usable answer";
+    case SeStatus::kRefused: return "refused: another owner's key";
+    case SeStatus::kNotConfigured: return "not set up as planned";
+    case SeStatus::kWornOut: return "worn out";
+  }
+  return "?";
+}
+
+bool read_count(Atecc608& se, std::uint32_t& count) noexcept {
+  for (unsigned round = 0; round < 3U; ++round) {
+    if (se.open() && se.counter_read(0U, count)) return true;
+  }
+  return false;
+}
+
+// Whose key an owner slot has.
+enum class Owner : std::uint8_t { kFactory, kBench, kOther, kNoAnswer };
+const char* owner_text(Owner o, bool both_unknown) noexcept {
+  switch (o) {
+    case Owner::kFactory: return "factory key";
+    case Owner::kBench: return "test owner";
+    case Owner::kOther: return both_unknown ? "unknown key" : "half written";
+    case Owner::kNoAnswer: return "no answer";
+  }
+  return "?";
+}
+
+// Asks by a proof. That changes nothing: the proof is gone with the sleep.
+Owner owner_in(Atecc608& se, const std::uint8_t sn[kSnBytes], std::uint8_t slot) noexcept {
+  std::uint8_t root[32], key[32], rand_out[32], response[32];
+  bench_root(sn, root);
+  Owner found = Owner::kOther;
+  for (const bool bench : {false, true}) {
+    AteccLimit::owner_key(bench ? root : nullptr, sn, key);
+    bool yes = false, no = false;
+    for (unsigned round = 0; round < 3U && !yes && !no; ++round) {
+      if (!se.open() || !se.nonce_random(kNumIn, rand_out)) continue;
+      AteccLimit::owner_proof(rand_out, kNumIn, key, sn, response);
+      yes = se.check_mac(slot, response);
+      const std::uint8_t status = se.last_status();
+      no = !yes && (status == Atecc608::kStatusMiscompare || status == Atecc608::kStatusExecution);
+    }
+    if (yes || !no) {
+      found = !yes ? Owner::kNoAnswer : bench ? Owner::kBench : Owner::kFactory;
+      break;
+    }
+  }
+  (void)se.sleep();
+  crypto::wipe(root, sizeof(root));
+  crypto::wipe(key, sizeof(key));
+  return found;
+}
+
+// The first 4 bytes of what slot 2 makes of a fixed public text. A lost answer
+// costs a try, and there are 10 of them.
+bool slot2_mark(AteccLimit& limit, std::uint32_t& mark) noexcept {
+  static constexpr char kText[] = "KND-ATECC-CUTTEST-v1";
+  std::uint8_t in[32] = {}, out[32];
+  std::memcpy(in, kText, sizeof(kText) - 1U);
+  bool ok = false;
+  for (unsigned round = 0; round < 3U && !ok; ++round) ok = limit.bind(in, out);
+  mark = 0U;
+  for (unsigned i = 0; i < 4U && ok; ++i) mark = (mark << 8) | out[i];
+  crypto::wipe(out, sizeof(out));
+  return ok;
+}
+constexpr char kCutBroken[] = "Pulled the supply before this? Then lock no real chip, keep this one and send the log.";
+
+// What a cut has left, and back to the factory key and 10 tries.
+bool look_and_repair(const AteccBench& b, AteccLimit& limit, const std::uint8_t sn[kSnBytes],
+                     const std::uint32_t* before) noexcept {
+  const Owner four = owner_in(b.se, sn, plan::kSlotOwner), five = owner_in(b.se, sn, plan::kSlotOwner2);
+  std::uint8_t block[32];
+  std::uint32_t match = 0, count = 0, tries = 0, mark = 0;
+  bool read = false;
+  for (unsigned round = 0; round < 3U && !read; ++round) {
+    read = b.se.open() && b.se.read_data32(plan::kSlotMatch, 0U, block);
+  }
+  if (four == Owner::kNoAnswer || five == Owner::kNoAnswer || !read) {
+    (void)b.se.sleep();
+    say(b, "ERR no usable answer from the chip (status 0x%02x). Nothing was changed: start it again.",
+        b.se.last_status());
+    return false;
+  }
+  const bool unknown = four == Owner::kOther && five == Owner::kOther;
+  say(b, "found: slot 4 %s, slot 5 %s, match %s", owner_text(four, unknown), owner_text(five, unknown),
+      AteccLimit::decode_match(block, match) ? "good" : "half written");
+  if (unknown) {
+    (void)b.se.sleep();
+    b.print("ERR neither slot has the factory key or the test owner's: a vault owns this chip, or a cut damaged both.");
+    b.print("Nothing was changed. This test is for a spare chip with the factory key.");
+    b.print(kCutBroken);
+    return false;
+  }
+
+  SeStatus st = restore_factory(limit, sn);
+  // A repair writes only what needs it. Once more, so that both slots have been
+  // written: that shows that the two write keys are still good.
+  if (st == SeStatus::kOk && (four != Owner::kFactory || five != Owner::kFactory)) st = restore_factory(limit, sn);
+  const bool repaired = st == SeStatus::kOk && limit.tries_left(tries) && tries == hal::kSeTryWindow &&
+                        owner_in(b.se, sn, plan::kSlotOwner) == Owner::kFactory &&
+                        owner_in(b.se, sn, plan::kSlotOwner2) == Owner::kFactory;
+  if (!repaired) {
+    say(b, "ERR not back to the factory key and 10 tries (%s). Start it again. If it stays so:",
+        st != SeStatus::kOk ? se_text(st) : "the check after it");
+    b.print(kCutBroken);
+    return false;
+  }
+  if (!slot2_mark(limit, mark)) {
+    say(b, "ERR slot 2 gives no answer, with 10 tries left (status 0x%02x). Start it again. If it stays so:",
+        b.se.last_status());
+    b.print(kCutBroken);
+    return false;
+  }
+  if (before != nullptr && mark != *before) {
+    say(b, "ERR slot 2 has CHANGED: it answers %08lx, and before it was %08lx (or that was typed wrong).",
+        static_cast<unsigned long>(mark), static_cast<unsigned long>(*before));
+    b.print(kCutBroken);
+    return false;
+  }
+  if (!read_count(b.se, count)) {
+    (void)b.se.sleep();
+    b.print("ERR the count can't be read: start it again.");
+    return false;
+  }
+  (void)b.se.sleep();
+  say(b, "OK slot 2 answers %08lx, slots 4 and 5 have the factory key, 10 tries, the count is %lu.",
+      static_cast<unsigned long>(mark), static_cast<unsigned long>(count));
+  b.print("The 8 digits must be the same at every start, and the count must never go down.");
+  if (before == nullptr) {
+    say(b, "Next time type: atecc cuttest %08lx  Then the tool compares them itself.",
+        static_cast<unsigned long>(mark));
+  }
+  return true;
+}
+}  // namespace
+
+bool atecc_cuttest(const AteccBench& b, const char* before, unsigned rounds) noexcept {
+  std::uint32_t expected = 0;
+  if (before != nullptr && !parse_hex(before, 8U, expected)) {
+    b.print("ERR atecc cuttest, or atecc cuttest <the 8 hex digits it printed for slot 2>. Nothing was changed.");
+    return false;
+  }
+  AteccLimit limit(b.se);
+  std::uint8_t sn[kSnBytes], root[32];
+  SeStatus st = limit.check_setup();
+  if (st == SeStatus::kOk && !limit.serial_number(sn)) st = SeStatus::kNoAnswer;
+  if (st != SeStatus::kOk) {
+    say(b, "ERR check_setup: %s. Only a chip that went through both setup steps can be tested.", se_text(st));
+    return false;
+  }
+  b.print("CUT, for a SPARE chip only: slots 3, 4 and 5 are written over and over while you pull the supply.");
+  if (!look_and_repair(b, limit, sn, before != nullptr ? &expected : nullptr)) return false;
+
+  // Slot 3 is written three times a round, slots 4 and 5 twice; once or twice
+  // each by the repair above. The counts: that of slot2_mark(), then up to a
+  // multiple of 32.
+  say(b, "Wear: up to %u writes to one slot in this run, it is made for 400,000. And about 32 of 2,097,151 counts.",
+      3U * rounds + 2U);
+  b.print("Now pull the supply of the WHOLE Key at any moment, then start this again. About 30 times.");
+  bench_root(sn, root);
+  const char* what = "";
+  unsigned done = 0;
+  for (; done < 2U * rounds && st == SeStatus::kOk; ++done) {
+    const bool there = done % 2U == 0U;
+    what = there ? "to the test owner" : "back";
+    st = there ? limit.adopt(root) : limit.release(root);
+    if (st == SeStatus::kOk) say(b, "%u", done + 1U);
+  }
+  crypto::wipe(root, sizeof(root));
+  if (st != SeStatus::kOk) {
+    say(b, "ERR hand-over %u, %s: %s (status 0x%02x)", done, what, se_text(st), b.se.last_status());
+    b.print("Did you pull the supply? Then start this again. If you did not: lock no real chip and send the log.");
+    return false;
+  }
+  say(b, "OK %u hand-overs and no cut. Chip left with the factory key and 10 tries.", done);
+  return true;
+}
+
+#if defined(KND_ATECC_LOCK)
+// ================================================================== the lock image only
+namespace {
+constexpr std::size_t kUserExtraWord = 84U;  // UserExtra, UserExtraAdd, LockValue, LockConfig: not for Write
+constexpr std::uint8_t kEncryptedWrite = Atecc608::kZoneData | Atecc608::kZone32 | Atecc608::kZoneEncrypted;
+constexpr std::uint32_t kFirstMatch = AteccLimit::kMatchStep;
 
 // Exactly 18 hex digits, equal to the serial number in `cfg`.
 bool serial_matches(const char* text, const std::uint8_t cfg[plan::kConfigBytes], std::uint8_t sn[kSnBytes]) noexcept {
@@ -264,51 +477,6 @@ bool random_works(const AteccBench& b) noexcept {
   crypto::wipe(r, sizeof(r));
   crypto::wipe(c, sizeof(c));
   return ok;
-}
-
-// The owner the bench plays for the hand-over test. Not random on purpose: a
-// power cut in the middle would leave a random one in the chip with nobody who
-// knows it, and the chip would be lost. This one can be worked out again, so
-// the next run finishes the hand-over. It is as public as the factory key.
-void bench_root(const std::uint8_t sn[kSnBytes], std::uint8_t root[32]) noexcept {
-  static constexpr char kLabel[] = "KND-ATECC-BENCH-v1";
-  crypto::Sha256 h;
-  h.init();
-  h.update(reinterpret_cast<const std::uint8_t*>(kLabel), sizeof(kLabel) - 1U);
-  h.update(sn, kSnBytes);
-  h.final(root);
-}
-
-// Factory key in slots 4 and 5 and 10 tries, whatever a cut run left behind.
-// release() with no root rewrites both slots under the factory key and so
-// repairs one that was torn; if slot 5 still has the bench owner, the second
-// one hands the chip back. Refused by both: a vault owns this chip.
-SeStatus restore_factory(AteccLimit& limit, const std::uint8_t sn[kSnBytes]) noexcept {
-  SeStatus st = limit.release(nullptr);
-  if (st == SeStatus::kOk) return st;
-  std::uint8_t root[32];
-  bench_root(sn, root);
-  const SeStatus second = limit.release(root);
-  crypto::wipe(root, sizeof(root));
-  return second == SeStatus::kRefused ? st : second;
-}
-
-const char* se_text(SeStatus st) noexcept {
-  switch (st) {
-    case SeStatus::kOk: return "ok";
-    case SeStatus::kNoAnswer: return "no usable answer";
-    case SeStatus::kRefused: return "refused: another owner's key";
-    case SeStatus::kNotConfigured: return "not set up as planned";
-    case SeStatus::kWornOut: return "worn out";
-  }
-  return "?";
-}
-
-bool read_count(Atecc608& se, std::uint32_t& count) noexcept {
-  for (unsigned round = 0; round < 3U; ++round) {
-    if (se.open() && se.counter_read(0U, count)) return true;
-  }
-  return false;
 }
 
 // One hand-over to the bench owner and back. Both key slots get written under
@@ -404,8 +572,8 @@ bool check_finished(const AteccBench& b, const std::uint8_t sn[kSnBytes], const 
   if (wrong != nullptr) {
     say(b, "ERR bind: %s (count %lu -> %lu)", wrong, static_cast<unsigned long>(before),
         static_cast<unsigned long>(after));
-    b.print(costs_more ? "This firmware does not fit this chip yet. Keep it, lock no other one, run atecc sparetest and "
-                         "send the log."
+    b.print(costs_more ? "This firmware does not fit this chip yet. Keep it, lock no other one, "
+                         "run atecc sparetest and send the log."
                        : "Don't use this chip and don't lock another one.");
     return false;
   }
@@ -450,8 +618,8 @@ bool atecc_setup_config(const AteccBench& b, const char* serial, const char* pla
     b.print(plan_crc == nullptr
                 ? "ERR the CRC of the plan is missing: atecc setup config <serial> <CRC>. Nothing was changed."
                 : "ERR that is not the CRC of the plan in this image (4 hex digits). Nothing was changed.");
-    b.print("Compare `atecc plan` of this image with section 3 of docs/security/atecc_try_limit.md, and its planned CRC");
-    b.print("with section 8.2. Both the same: type that CRC. If not, the image is old: build and flash it again.");
+    b.print("Compare `atecc plan` of this image with section 3 of docs/security/atecc_try_limit.md, and its planned");
+    b.print("CRC with section 8.2. Both the same: type that CRC. If not, the image is old: build and flash it again.");
     return false;
   }
   if (now[plan::kOffLockConfig] == plan::kLocked) {
@@ -2347,7 +2515,8 @@ bool SpareTest::run() noexcept {
         "HARD STOP: lock no real chip yet. Keep this chip and send the log: maybe only the firmware has to change.");
   } else if (open != 0U) {
     say(b_,
-        "NOT DONE: %u test(s) got no clear answer. That says nothing against the chip. Run it again, then send the log.",
+        "NOT DONE: %u test(s) got no clear answer. That says nothing against the chip. "
+        "Run it again, then send the log.",
         open);
   } else if (others == 0U) {
     b_.print("OK every test passed. By hand, before a real chip is locked: P17 and CUT.");

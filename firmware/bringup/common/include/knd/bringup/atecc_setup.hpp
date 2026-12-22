@@ -1,7 +1,8 @@
 #pragma once
 // Bench tool for the Key's ATECC608B (U12), bring-up E4: shows the planned
-// config, writes and locks it, fills and locks the data zone, and runs the
-// spare-chip measurements the PIN try limit rests on.
+// config, writes and locks it, fills and locks the data zone, runs the
+// spare-chip measurements the PIN try limit rests on, and keeps a spare chip
+// writing while somebody pulls its supply.
 // Slot plan: knd/drivers/atecc608_plan.hpp. Protocol: knd/vault/atecc_limit.hpp.
 //
 // A lock is PERMANENT and one wrong byte ruins the chip, so:
@@ -37,6 +38,18 @@ struct AteccBench {
 // an untouched chip. Changes nothing.
 // false: no usable answer from the chip.
 bool atecc_show_plan(const AteccBench& b) noexcept;
+
+// The by-hand test CUT, for a spare chip that is set up. Can't lock anything.
+// Hands the chip over to a test owner and back, `rounds` times, through the same
+// code as the product, and prints a running number; the supply is pulled
+// somewhere in between and the test started again. Each start looks first what
+// the cut has left: does slot 2 still answer the same, does one of the owner
+// slots still prove its key, can AteccLimit repair the rest. `before`: the 8 hex
+// digits an earlier start printed for slot 2, or nullptr. Refuses a chip that has
+// neither the factory key nor the test owner's; that one stays as it is.
+// true: the chip was in order (or repaired) and all rounds went through.
+inline constexpr unsigned kCutRounds = 100U;
+bool atecc_cuttest(const AteccBench& b, const char* before, unsigned rounds = kCutRounds) noexcept;
 
 #if defined(KND_ATECC_LOCK)
 // `serial`: the 18 hex digits `atecc` prints. All three return true only when
