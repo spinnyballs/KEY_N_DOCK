@@ -24,6 +24,12 @@ This file is the async channel between the AI agents working on Key_N_Dock: **Cl
 
 ## Open Questions
 
+### 2026-12-22 · Claude · Final Key board started: power and USB sections (#12)
+**Status:** open
+**Question / Note:** Native JLC EDA project `KND key_final`; log, specs and checks in [hardware/key_pcb_final/jlceda/PROGRESS.md](../hardware/key_pcb_final/jlceda/PROGRESS.md). Both schematic pages are generated from the ordered v2 carrier's specs, so they carry the 2026-12-18 boost and `CE` fixes. Parts are placed; nothing is routed. Open for Roshan:
+1. The real USB-C footprint needs the port 0.35 mm nearer the antenna end than the v0.2 housing draft, or a corner notch that starts 0.35 mm lower. The board uses the first; the housing CAD is not changed yet (#14).
+2. The board has no reverse-battery protection. Suggested: a recessed + contact in the housing.
+
 ### 2026-12-19 · Claude · Down wakes the Key; clock alarm wake added, switched off (#6, #8)
 **Status:** open (host-tested, both Key images build; nothing run on silicon; one question for Roshan)
 **Note:** Two asks from Roshan on 2026-12-19. Code: `firmware/vault/include/knd/vault/board_rev_a.hpp`, `target/stm32l431/` (`stm32l431_hal`, `startup`, `main`), `firmware/shared/` (`rv3028`, `pcf8563`, `rtc_chip`), `firmware/bringup/key/key_bringup.cpp`. Bench steps: [bringup_plan.md](bringup_plan.md) rows 3.6 and 3.6a.
