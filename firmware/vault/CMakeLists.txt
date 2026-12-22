@@ -15,17 +15,21 @@ add_library(knd_vault_core STATIC
   src/strike_log.cpp
   src/vault_store.cpp
   src/vault_session.cpp
+  src/entry.cpp
   src/totp.cpp
   src/comms_link.cpp
   src/ir_link.cpp
   src/backup_image.cpp
   src/device_config.cpp
+  src/entropy.cpp
   src/dock_link.cpp
   src/bip39.cpp
   src/restore_receiver.cpp
   src/ui/screen.cpp
   src/ui/input.cpp
+  src/ui/text_picker.cpp
   src/app.cpp
+  src/app_entry.cpp
   src/board_rev_a.cpp
   src/oled_port.cpp
 )
@@ -129,7 +133,8 @@ elseif(KND_TARGET STREQUAL "host")
 endif()
 
 if(KND_BUILD_HOST_TESTS)
-  foreach(t test_crypto test_storage test_totp test_comms test_ir_backup test_restore test_app)
+  foreach(t test_crypto test_storage test_totp test_comms test_ir_backup test_restore test_entry
+            test_text_picker test_app test_app_entry test_app_monkey)
     add_executable(vault_${t} tests/${t}.cpp)
     target_include_directories(vault_${t} PRIVATE tests)
     target_link_libraries(vault_${t} PRIVATE knd_vault_core)
@@ -147,4 +152,18 @@ if(KND_BUILD_HOST_TESTS)
   target_include_directories(vault_test_key_wake PRIVATE tests target/stm32l431)
   target_link_libraries(vault_test_key_wake PRIVATE knd_vault_core knd_drivers)
   add_test(NAME vault_test_key_wake COMMAND vault_test_key_wake)
+  # The auto-lock while the Key sleeps: sleep timer arithmetic,
+  # App::ms_until_lock(), and whole sleeps with main()'s own steps
+  # (target/stm32l431/key_sleep.hpp).
+  add_executable(vault_test_key_sleep tests/test_key_sleep.cpp)
+  target_include_directories(vault_test_key_sleep PRIVATE tests target/stm32l431)
+  target_link_libraries(vault_test_key_sleep PRIVATE knd_vault_core knd_drivers)
+  add_test(NAME vault_test_key_sleep COMMAND vault_test_key_sleep)
+  # Random numbers: TRNG self-test, mixing, and the ATECC608B as the second
+  # source (target/stm32l431/entropy_atecc.hpp) on a simulated I2C bus.
+  add_executable(vault_test_entropy tests/test_entropy.cpp)
+  target_include_directories(vault_test_entropy PRIVATE tests target/stm32l431)
+  find_package(Threads REQUIRED)  # one test looks at a stack of its own
+  target_link_libraries(vault_test_entropy PRIVATE knd_vault_core knd_drivers Threads::Threads)
+  add_test(NAME vault_test_entropy COMMAND vault_test_entropy)
 endif()

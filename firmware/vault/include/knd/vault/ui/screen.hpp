@@ -17,11 +17,19 @@ inline constexpr std::size_t kHeight = 128U;
 inline constexpr std::size_t kCols = 10U;     // 6 px per glyph
 inline constexpr std::size_t kLines = 12U;    // body lines under the title
 
+// Extra glyphs, usable in any Screen text (drawn from kFontMarks5x7).
+inline constexpr char kGlyphSpace = '\x7F';  // a space the reader can see
+inline constexpr char kGlyphUp = '\x80';     // the three buttons
+inline constexpr char kGlyphEnter = '\x81';
+inline constexpr char kGlyphDown = '\x82';
+
 struct Screen {
   char title[kCols + 1U] = {};
   char lines[kLines][kCols + 1U] = {};
   std::uint8_t n_lines = 0;
   std::int8_t cursor = -1;      // highlighted body line, -1 = none
+  std::int8_t mark_line = -1;   // body line with one highlighted character, -1 = none
+  std::uint8_t mark_col = 0;    // which character of that line
   std::uint8_t progress = 0xFF;  // bottom bar 0..100, 0xFF = no bar
   bool big = false;             // lines 0 and 1 drawn at 2x (codes, PIN dots)
 

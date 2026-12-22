@@ -95,6 +95,18 @@ static void queue_run(knd_comms* c) {
   led(c, KND_LED_CONNECTED);
 }
 
+/* The chosen output can't be used: no mode, so nothing waits for it and later
+ * keys are refused, until the Vault picks a mode again. */
+static void refuse_mode(knd_comms* c) {
+  queue_clear(c, true);
+  c->mode = KND_MODE_NONE;
+  led(c, KND_LED_ERROR);
+}
+
+void knd_comms_ble_closed(knd_comms* c) {
+  if (c->mode == KND_MODE_BLE) refuse_mode(c);
+}
+
 /* ------------------------------------------------------------------ dispatch */
 
 static uint32_t le32(const uint8_t* p) {
@@ -113,16 +125,20 @@ static void dispatch(knd_comms* c) {
       if (c->mode != KND_MODE_BLE || c->slot != p[0]) queue_clear(c, true);
       c->mode = KND_MODE_BLE;
       c->slot = p[0];
-      if (c->ops.ble_start != NULL) (void)c->ops.ble_start(c->ops.ctx, p[0]);
-      led(c, KND_LED_BLE_ADVERTISING);
+      if (c->ops.ble_start != NULL && c->ops.ble_start(c->ops.ctx, p[0]) != KND_OK) {
+        refuse_mode(c);
+      } else {
+        led(c, KND_LED_BLE_ADVERTISING);
+      }
       break;
     case KND_CMD_MODE_USB:
       if (n != 0u) { ++c->stats.bad_length; return; }
       if (c->mode != KND_MODE_USB) queue_clear(c, true);
       c->mode = KND_MODE_USB;
-      if (c->ops.usb_start != NULL) (void)c->ops.usb_start(c->ops.ctx);
+      if (c->ops.usb_start != NULL && c->ops.usb_start(c->ops.ctx) != KND_OK) refuse_mode(c);
       break;
     case KND_CMD_PAIR: {
+      int r = KND_OK;
       if (n != 7u || p[0] >= KND_BLE_SLOTS) { ++c->stats.bad_length; return; }
       for (int i = 1; i < 7; ++i) {
         if (p[i] < '0' || p[i] > '9') { ++c->stats.bad_length; return; }
@@ -132,9 +148,13 @@ static void dispatch(knd_comms* c) {
       queue_clear(c, true);
       c->mode = KND_MODE_BLE;
       c->slot = p[0];
-      if (c->ops.ble_pair != NULL) (void)c->ops.ble_pair(c->ops.ctx, p[0], pk);
+      if (c->ops.ble_pair != NULL) r = c->ops.ble_pair(c->ops.ctx, p[0], pk);
       wipe(pk, sizeof(pk));
-      led(c, KND_LED_BLE_PAIRING);
+      if (r != KND_OK) {
+        refuse_mode(c);
+      } else {
+        led(c, KND_LED_BLE_PAIRING);
+      }
       break;
     }
     case KND_CMD_TYPE_HID: {
@@ -144,12 +164,14 @@ static void dispatch(knd_comms* c) {
         led(c, KND_LED_ERROR);
         return;
       }
+      if (p[0] > KND_COMMS_QUEUE_KEYS - c->q_count) {
+        /* No room for the whole frame: drop all of it. A cut one would type
+         * half a password. An entry always fits in one frame. */
+        c->stats.keys_wiped += p[0];
+        led(c, KND_LED_ERROR);
+        break;
+      }
       for (unsigned k = 0; k < p[0]; ++k) {
-        if (c->q_count >= KND_COMMS_QUEUE_KEYS) {
-          c->stats.keys_wiped += (uint32_t)(p[0] - k);
-          led(c, KND_LED_ERROR);
-          break;
-        }
         const uint16_t i = (uint16_t)((c->q_head + c->q_count) % KND_COMMS_QUEUE_KEYS);
         c->q_mod[i] = p[1u + 2u * k];
         c->q_key[i] = p[2u + 2u * k];
@@ -161,9 +183,12 @@ static void dispatch(knd_comms* c) {
     case KND_CMD_WIPE_BONDS:
       if (n != 4u || le32(p) != KND_WIPE_BONDS_MAGIC) { ++c->stats.bad_length; return; }
       queue_clear(c, true);
-      if (c->ops.wipe_bonds != NULL) (void)c->ops.wipe_bonds(c->ops.ctx);
       c->mode = KND_MODE_NONE;
-      led(c, KND_LED_OFF);
+      if (c->ops.wipe_bonds != NULL && c->ops.wipe_bonds(c->ops.ctx) != KND_OK) {
+        led(c, KND_LED_ERROR); /* a bond may still be stored */
+      } else {
+        led(c, KND_LED_OFF);
+      }
       break;
     default:
       ++c->stats.bad_command;

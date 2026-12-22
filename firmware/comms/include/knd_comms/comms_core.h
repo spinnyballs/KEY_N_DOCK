@@ -51,7 +51,7 @@ typedef enum {
   KND_LED_BLE_PAIRING,
   KND_LED_CONNECTED,
   KND_LED_TYPING,
-  KND_LED_ERROR, /* dropped frame / keys wiped untyped / refused command */
+  KND_LED_ERROR, /* dropped frame / keys wiped untyped / refused command / no bond / pairing failed */
 } knd_led_t;
 
 /* Return codes of the glue functions. */
@@ -64,8 +64,9 @@ typedef struct {
   /* Link state, polled before every keystroke. */
   bool (*usb_ready)(void* ctx);  /* USB HID configured by the host */
   bool (*ble_secure)(void* ctx); /* connected AND LESC L4 (authenticated, encrypted) */
-  /* Actions. */
-  int (*ble_start)(void* ctx, uint8_t slot); /* reconnect / advertise to a bonded host */
+  /* Actions. Anything but KND_OK: no mode is active, keys are refused and
+   * the LED shows the error. */
+  int (*ble_start)(void* ctx, uint8_t slot); /* let the slot's bonded host connect; none = KND_ERR */
   int (*ble_pair)(void* ctx, uint8_t slot, const char passkey[6]);
   int (*usb_start)(void* ctx);
   /* One key: press report then release report. KND_BUSY = not sent, retry. */
@@ -121,6 +122,9 @@ void knd_comms_rx_isr(knd_comms* c, uint8_t byte);
 /* From the main loop / work queue: parses what arrived, dispatches frames,
  * and types queued keys while the link allows it. */
 void knd_comms_poll(knd_comms* c, uint32_t now_ms);
+/* From the main loop: the Bluetooth glue gave up on its own (pairing failed or
+ * its window ran out). Waiting keys are wiped, further ones refused. */
+void knd_comms_ble_closed(knd_comms* c);
 /* Keys still waiting (tests, LED). */
 static inline size_t knd_comms_pending(const knd_comms* c) { return c->q_count; }
 

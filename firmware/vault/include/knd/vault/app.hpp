@@ -20,6 +20,12 @@
 //      before Settings (new PIN, output, host pairing, wipe) and before a
 //      Backup; the Key locks 30 s after a password or code is typed; an
 //      unlocked session never lasts more than 10 min
+//   F8 (security_report.md): the PIN is also asked before PAIR DOCK and
+//      before a Restore over an existing vault, from the lock menu too. A
+//      forgotten PIN is replaced right after the 24 words opened the vault;
+//      without a new PIN the Key locks again
+//   Secrets typed or shown while no vault is open (a first setup, the 24
+//      words, a half-typed PIN) are dropped after 10 min without a press
 
 #include <cstddef>
 #include <cstdint>
@@ -29,10 +35,12 @@
 #include "knd/vault/comms_link.hpp"
 #include "knd/vault/device_config.hpp"
 #include "knd/vault/dock_link.hpp"
+#include "knd/vault/entry.hpp"
 #include "knd/vault/hal.hpp"
 #include "knd/vault/restore_receiver.hpp"
 #include "knd/vault/ui/input.hpp"
 #include "knd/vault/ui/screen.hpp"
+#include "knd/vault/ui/text_picker.hpp"
 #include "knd/vault/vault_session.hpp"
 
 namespace knd::vault {
@@ -46,8 +54,6 @@ struct AppDeps {
   hal::IRtc& rtc;
   hal::IIrPort& ir;
   CommsLink& comms;
-  const char* const* username_presets = nullptr;  // e.g. the user's e-mail addresses
-  std::size_t preset_count = 0;
 };
 
 class App {
@@ -57,6 +63,15 @@ class App {
   static constexpr std::uint32_t kCommsOffMs = 60000U;     // D11
   static constexpr std::uint32_t kLockAfterTypeMs = 30000U;   // security D1 (Roshan)
   static constexpr std::uint32_t kSessionCapMs = 600000U;     // security D1
+  // Secrets in RAM without an open vault (see secret_held()). Longer than the
+  // auto-lock: people write 24 words on paper during the setup.
+  static constexpr std::uint32_t kSecretIdleMs = 600000U;
+  // The two D1 locks wait while a text that was started isn't saved yet,
+  // and come 30 s after it is saved or given up; at 20 min they wait no more.
+  // Nothing can be typed out while a text is open, and the 2 min idle lock
+  // stays, so this gives nobody else more to use (docs/key_firmware_plan.md).
+  static constexpr std::uint32_t kTypingCapMs = 1200000U;
+  static constexpr std::uint32_t kLastCallMs = 60000U;        // "LOCK 45S" in the title from here
   // Security D2: wait before the next PIN try, by strikes already used
   // (index 0..9). Applied at boot too, so a power cut does not skip it.
   static constexpr std::uint32_t kPinWaitMs[10] = {0U, 0U, 0U, 30000U, 60000U, 120000U,
@@ -74,6 +89,9 @@ class App {
     kRestoreRx, kRestoreCode, kRestoreWords, kRestoreReplace, kRestorePin, kRestorePinConfirm,
     kConfirm, kMessage,
     kReauth,  // PIN asked again before a sensitive action (security D1)
+    // Adding and editing entries (app_entry.cpp). kNewLabel is the name of a
+    // new or edited entry; kText is every other text typed on the Key.
+    kText, kCheck, kKeepOld, kOwnEntry, kEdit, kUsers, kUserCard, kUsedBy,
   };
 
   explicit App(const AppDeps& d) noexcept;
@@ -86,6 +104,21 @@ class App {
   void on_dock(bool docked, std::uint32_t now_ms) noexcept;
   void on_ir_frame(const IrFrame& f, std::uint32_t now_ms) noexcept;
   void tick(std::uint32_t now_ms) noexcept;
+
+  // How long until tick() locks the open session by itself: 2 min without a
+  // press, 30 s after typing, or the 10 min cap, whichever comes first. With
+  // no session open but a secret in RAM (a setup in progress, typed words, a
+  // half-typed PIN): until tick() drops that, 10 min after the last press.
+  // tick() does it exactly when this reads 0. main() sets the sleep timer
+  // with it. kNoLockDue: nothing secret is in RAM, or a transfer with the
+  // Dock holds the lock back (the Key does not sleep then).
+  static constexpr std::uint32_t kNoLockDue = 0xFFFFFFFFU;
+  [[nodiscard]] std::uint32_t ms_until_lock(std::uint32_t now_ms) const noexcept;
+  // Locks an open session now, like the auto-lock (display off). main() calls
+  // it when the Key goes to sleep and the sleep timer can't be used. Does
+  // nothing when no session is open.
+  void lock() noexcept;
+  bool unlocked() const noexcept { return d_.session.unlocked(); }
 
   // After a sleep in STOP2, where the millisecond clock stood still.
   // `rtc_before_s` and `rtc_after_s` are the RTC's seconds counter, read just
@@ -100,6 +133,10 @@ class App {
   // session is locked at once and 0 is returned (Roshan, 2026-12-18). It is an
   // ordinary lock: the PIN opens it, no try is used and nothing is wiped. The
   // PIN wait of security D2 does not move, which is the safe side.
+  // With no session open but a secret in RAM (kSecretIdleMs), `at_least_ms`
+  // is returned instead: a nap of the Key must not throw away the words that
+  // someone is writing down, and the 10 min still run out, because the timer
+  // counts every sleep, also one that something else ended (USB, a magnet).
   //
   // A stopped clock: an RTC that answers but does not count (a crystal that
   // isn't running on the PCF8563 adapter board, say) reads the same before
@@ -114,9 +151,17 @@ class App {
   // short sleeps within one RTC second are fine however many there are.
   // What this does not catch: an RTC that stops DURING a sleep makes that one
   // sleep look shorter than it was; the lock then comes at the next wake.
+  // The next value closes that for an open session.
+  //
+  // `at_least_ms`: how long the sleep was at the very least by the STM32's own
+  // sleep timer (0 = no timer). An RTC that counts
+  // whole seconds can come out up to one second short: then this value is
+  // returned. More than a second short means that the RTC did not count: "not
+  // known", as above. It never stands in for an RTC that can't be read.
   static constexpr std::uint32_t kMaxSleepMs = 86400000U;  // 24 h
   static constexpr std::uint32_t kRtcStallMs = 3000U;
-  [[nodiscard]] std::uint32_t on_wake(std::uint32_t rtc_before_s, std::uint32_t rtc_after_s) noexcept;
+  [[nodiscard]] std::uint32_t on_wake(std::uint32_t rtc_before_s, std::uint32_t rtc_after_s,
+                                      std::uint32_t at_least_ms = 0U) noexcept;
 
   // What the RTC's seconds counter reads now, while the Key is awake (0 = not
   // readable). main() calls it once after begin(), so that the very first
@@ -150,27 +195,46 @@ class App {
     bool move(ui::Btn b) noexcept;  // Up/Down (long = page); true if handled
     std::uint16_t sel() const noexcept { return value[cursor]; }
   };
-  enum class Act : std::uint8_t { kNone, kDeleteEntry, kInjectAgain, kWipeAll, kReplaceVault };
-  enum class Reauth : std::uint8_t { kSettings, kBackup };
+  enum class Act : std::uint8_t {
+    kNone, kDeleteEntry, kInjectAgain, kWipeAll, kReplaceVault, kDelete2fa, kDeleteCard, kDiscard,
+  };
+  enum class Reauth : std::uint8_t { kSettings, kBackup, kPair, kRestore };
 
   // views
   void go(View v) noexcept;
   void draw() noexcept;
   void draw_menu(const char* title, const Menu& m) noexcept;
   void message(const char* l1, const char* l2, View next) noexcept;
-  void confirm(const char* q, Act a, View back) noexcept;
+  void confirm(const char* q, Act a, View back, const char* name = nullptr) noexcept;
+  void back_hint() noexcept;  // "U+D: BACK" at the bottom, when there is room
+  void lock_hint() noexcept;  // what was typed, and how long until D1 locks
   void handle(ui::Btn b, std::uint32_t now_ms) noexcept;
 
   // flows
   void start_setup() noexcept;
   void start_pin_entry(View v, std::size_t len, bool long_press) noexcept;
-  void after_unlock(std::uint32_t now_ms) noexcept;
+  void open_session(std::uint32_t now_ms) noexcept;  // timers, recents and index of a just opened vault
+  void after_unlock(std::uint32_t now_ms) noexcept;  // the first screen of an open vault
   void lock_now() noexcept;
+  bool secret_held() const noexcept;  // without a session: is a secret in RAM?
+  void drop_secret() noexcept;
+  void wipe_typed() noexcept;
+  void finish_wipe() noexcept;
+  void session_limits(std::uint32_t now_ms) noexcept;  // security D1
+  // Ms until a lock that no longer waits for the text being typed.
+  std::uint32_t text_time_left(std::uint32_t now_ms) const noexcept;
+  bool last_call(std::uint32_t now_ms) const noexcept;
+  void add_name(const char label[16]) noexcept;
   void start_reauth(Reauth r) noexcept;
+  void reauth_action(std::uint32_t now_ms) noexcept;  // what the PIN was asked for
+  static const char* reauth_name(Reauth r) noexcept;
+  bool need_dock() noexcept;  // false: not docked, and the screen says so
+  void rng_error_in_setup() noexcept;
   void build_settings() noexcept;
   void note_typed(std::uint32_t now_ms) noexcept;
   void arm_pin_wait(std::uint32_t now_ms) noexcept;
   bool pin_waiting(std::uint32_t now_ms) const noexcept;
+  bool dock_transfer() const noexcept;
   void finish_backup() noexcept;
   void full_wipe() noexcept;
   void build_index() noexcept;
@@ -179,6 +243,8 @@ class App {
   void open_entry(std::uint16_t slot) noexcept;
   void build_entry_menu() noexcept;
   void type_entry(bool with_user, std::uint32_t now_ms) noexcept;
+  bool type_record(const EntryPlaintext& rec, std::uint16_t slot, bool with_user, std::uint32_t now_ms,
+                   View back) noexcept;
   bool ensure_comms(std::uint32_t now_ms) noexcept;
   void show_totp() noexcept;
   void build_dock_menu() noexcept;
@@ -189,11 +255,63 @@ class App {
   void restore_progress() noexcept;
   void after_restore(std::uint32_t now_ms) noexcept;
   void words_screen(const char* title) noexcept;
-  void save_new_entry() noexcept;
   void do_act(Act a, std::uint32_t now_ms) noexcept;
   bool now_utc(std::uint64_t& t) noexcept;
   void ir_rx(bool on) noexcept;
   void flush_usage() noexcept;
+
+  // adding and editing entries, saved usernames, browsing (app_entry.cpp)
+  static constexpr std::uint16_t kNoSlot = 0xFFFFU;
+  enum class Job : std::uint8_t { kNone, kNew, kNew2fa, kEdit, kCards };
+  enum class Typing : std::uint8_t { kName, kPassword, kTotpKey, kUsername };
+  struct Card {
+    std::uint16_t slot;
+    std::uint8_t id;
+  };
+  void draw_add_edit() noexcept;
+  void handle_add_edit(ui::Btn b, std::uint32_t now_ms) noexcept;
+  void handle_preview(ui::Btn b, std::uint32_t now_ms) noexcept;
+  void handle_user_card(ui::Btn b) noexcept;
+  void draw_check() noexcept;
+  void draw_users() noexcept;
+  void draw_browse() noexcept;
+  void draw_used_by() noexcept;
+  void browse_move(ui::Btn b) noexcept;
+  void start_new() noexcept;
+  void begin_edit() noexcept;
+  void reset_draft() noexcept;
+  void leave_draft() noexcept;
+  void discard_text() noexcept;
+  bool text_started() const noexcept;  // a job is open, and a lock now would lose something
+  bool take_name() noexcept;
+  void build_recipes() noexcept;
+  void build_users(bool pick) noexcept;
+  void build_edit_menu() noexcept;
+  void build_check() noexcept;
+  void build_preview() noexcept;
+  void build_card_menu() noexcept;
+  void ask(const char* first, const char* second) noexcept;
+  void start_typing(Typing t, const char* initial) noexcept;
+  void typing_done() noexcept;
+  void typing_left() noexcept;
+  void make_password() noexcept;
+  void after_user() noexcept;
+  void check_save() noexcept;
+  void save_change(bool has_old) noexcept;
+  void save_edit(const char* line2) noexcept;
+  void finish_saved(const char* line2) noexcept;
+  void not_saved(Status st, View back) noexcept;
+  [[nodiscard]] Status store_new(const EntryPlaintext& e, std::uint16_t& slot) noexcept;
+  [[nodiscard]] Status store_draft() noexcept;
+  [[nodiscard]] Status write_edit() noexcept;
+  [[nodiscard]] Status keep_old_copy() noexcept;
+  [[nodiscard]] Status store_card(const char* text, std::uint8_t& id) noexcept;
+  void free_name(const char* suffix, char out[16]) const noexcept;
+  int find_card(std::uint8_t id) const noexcept;
+  bool card_text(std::uint8_t id, char out[kMaxUserChars + 1U]) noexcept;
+  bool user_text(const EntryPlaintext& e, char out[kMaxUserChars + 1U]) noexcept;
+  std::size_t card_uses(std::uint8_t id, bool list = false) noexcept;
+
   std::size_t pin_len_setting() const noexcept;
   bool long_press_setting() const noexcept;
 
@@ -205,6 +323,7 @@ class App {
   Act act_ = Act::kNone;
   char msg_[2][ui::kCols + 1U] = {};
   char confirm_q_[ui::kCols + 1U] = {};
+  char confirm_name_[16] = {};
   Menu menu_;
   bool display_on_ = true;
   bool docked_ = false;
@@ -215,6 +334,11 @@ class App {
   std::uint32_t unlocked_at_ = 0;    // start of this unlocked session (cap)
   std::uint32_t type_lock_at_ = 0;   // lock this long after the last typing
   bool type_lock_ = false;
+  std::uint32_t cap_at_ = 0;         // the cap is reached: lock at this time
+  bool cap_due_ = false;
+  bool cap_waits_ = false;           // for the text that was open at that moment
+  bool text_lost_ = false;           // a lock threw a text away: say so on the PIN screen
+  bool entry_typed_ = false;         // cur_ was typed out while it is on the screen
   std::uint32_t pin_wait_until_ = 0;
   bool pin_wait_ = false;
   std::uint32_t now_ms_ = 0;  // last time seen, for draw()
@@ -228,18 +352,38 @@ class App {
   std::size_t n_index_ = 0;
   ui::UsageTracker usage_;
 
-  // entry being viewed / created
+  Card cards_[kMaxUserCards] = {};  // saved usernames; their text stays in flash
+  std::size_t n_cards_ = 0;
+  std::uint32_t hidden_uses_ = 0;   // bit = card id named by an entry from newer firmware
+  std::uint16_t list_[kMaxIndex] = {};  // the browse list: positions in index_, by name
+  std::size_t n_list_ = 0;
+  std::size_t list_pos_ = 0;
+
+  // entry being viewed, as stored
   EntryPlaintext cur_{};
-  std::uint16_t cur_slot_ = 0xFFFFU;
+  std::uint16_t cur_slot_ = kNoSlot;
+
+  // entry being added or changed; wiped when it is saved, dropped or the Key locks
+  EntryPlaintext draft_{};
+  std::uint16_t draft_slot_ = kNoSlot;  // kNoSlot = not in the vault yet
+  Job job_ = Job::kNone;
+  Typing typing_ = Typing::kName;
+  ui::TextPicker text_;
   ui::Recipe recipe_ = ui::Recipe::kFull20;
-  std::uint8_t new_user_ = 0xFFU;
-  ui::SplitPicker picker_;
+  bool own_ = false;         // the password is typed, not generated
+  bool key_change_ = false;  // the 2FA key is what changes
+  bool typed_ = false;       // the generated password went out at least once
+  bool touched_ = false;     // a button was pressed while typing: the text is not just the old one
+  bool old_kept_ = false;    // the copy of the old entry is already stored
+  std::uint8_t card_id_ = 0;  // the username being changed (Job::kCards)
 
   // PIN entry
   ui::PinEntry pin_;
   std::uint8_t pin_first_[ui::kPinMaxLen] = {};
   std::size_t new_pin_len_ = 8U;
   bool new_pin_long_ = true;
+  bool pin_after_words_ = false;  // NEW PIN step after the 24 words: done, or locked again
+  bool words_session_ = false;    // opened with the words, new PIN not saved: don't ask for a PIN
 
   // setup
   std::uint8_t setup_key_[32] = {};

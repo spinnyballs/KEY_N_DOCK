@@ -9,11 +9,21 @@
 // to STOP2 until a button (any of the three), the Hall sensor or USB wakes
 // it. The clock chip's alarm can wake it too once board::kRtcAlarmWake is
 // switched on (off for now: no clock fitted, INT not wired); nothing in this
-// image starts an alarm yet, a wake from one only clears it. Time spent in
-// STOP2 is measured with the clock chip and added to the millisecond clock,
-// so the auto-lock (D11, 2 min) still fires on wake. If the chip can't be
-// read before or after the sleep, or has stopped counting, the Key locks on
-// wake (App::on_wake).
+// image starts an alarm yet, a wake from one only clears it.
+//
+// Sleeping with the vault open: the display goes off after 30 s, the lock is
+// due after 2 min (or 30 s after typing, or 10 min in all), and the
+// millisecond clock stands still in STOP2. So the STM32's own sleep timer
+// (LPTIM1) runs then and wakes the Key when the lock is due; it locks with
+// the display off and goes back to STOP2, now without a timer. If the timer
+// does not start, the Key locks before it sleeps. The steps are in
+// key_sleep.hpp. The timer also runs when no vault is open but an unfinished
+// setup, typed words or a half-typed PIN are in RAM: those are dropped 10 min
+// after the last press.
+// Time spent in STOP2 is measured with the clock chip and added to the
+// millisecond clock. If the chip can't be read before or after the sleep, or
+// has stopped counting, the Key locks at that wake (App::on_wake), so without
+// a clock chip any wake locks.
 //
 // Clock chip: the RV-3028 (0x52) or the PCF8563 adapter board on its pads
 // (0x51), whichever answers (knd/drivers/rtc_chip.hpp). With neither fitted
@@ -30,6 +40,8 @@
 #include <cstring>
 
 #include "devices.hpp"
+#include "entropy_atecc.hpp"
+#include "key_sleep.hpp"
 #include "knd/drivers/atecc608.hpp"
 #include "knd/drivers/rtc_chip.hpp"
 #include "knd/drivers/ssd1306.hpp"
@@ -37,6 +49,7 @@
 #include "knd/ir_tuning.hpp"
 #include "knd/vault/app.hpp"
 #include "knd/vault/board_rev_a.hpp"
+#include "knd/vault/entropy.hpp"
 #include "knd/vault/ir_link.hpp"
 #include "knd/vault/oled_port.hpp"
 #include "knd/vault/release_check.hpp"
@@ -66,6 +79,29 @@ bool wake_hold_ok(hal::PinId btn) noexcept {
   }
   return false;
 }
+
+// The chip side of stm32::sleep_once().
+struct SleepHw {
+  stm32::RtcClock& rtc;
+  stm32::KeyDisplay& display;
+
+  std::uint32_t now_ms() noexcept { return SysTickClock{}.now_ms(); }
+  void advance(std::uint32_t ms) noexcept { SysTickClock::advance(ms); }
+  bool timer_start(std::uint32_t ms) noexcept {
+    const bool ok = stm32::SleepTimer::start(ms);
+    KND_LOG("lock due in %lu ms: sleep timer %s\r\n", static_cast<unsigned long>(ms), ok ? "set" : "FAILED");
+    return ok;
+  }
+  std::uint32_t timer_stop() noexcept { return stm32::SleepTimer::stop(); }
+  std::uint32_t rtc_seconds() noexcept { return rtc.seconds(); }
+  void display_suspend() noexcept { display.suspend(); }  // panel asleep, PB13/PB14 Analog, PB0 HIGH until wake
+  void display_resume() noexcept { display.resume(); }
+  stm32::WakeSource stop2() noexcept {
+    const stm32::WakeSource w = stm32::enter_stop2(false);  // the main loop never sleeps on the Dock
+    (void)stm32::Trng::enable_clock();
+    return w;
+  }
+};
 
 #if defined(KND_RTT)
 // RTT console lines (bring-up builds): "IR?" lists the IR timing, "IR <name>
@@ -118,7 +154,7 @@ int main() {
 
   // 3. Peripherals and chips.
   static stm32::Flash flash;
-  static stm32::Trng trng;
+  static stm32::Trng hw_trng;  // not used directly: see `trng` below
   const bool trng_ok = stm32::Trng::enable_clock();
   static stm32::Battery battery;
   static stm32::I2c i2c(stm32::I2c::Instance::kI2c1);
@@ -164,6 +200,18 @@ int main() {
 #else
   static stm32::AteccBinder binder(atecc);
 #endif
+
+  // All random numbers: STM32 TRNG + ATECC608B + UID, after a self-test. If
+  // that fails, everything that needs a new number says so and stops (setup,
+  // new passwords, pairing, saving). For an error of the TRNG itself (fault 1)
+  // the next request tries again; if its 48 MHz clock did not start at all,
+  // that helps after the next STOP2, which starts the clock afresh.
+  // The pool is in RAM, which STOP2 keeps.
+  static stm32::AteccEntropy atecc_random(i2c, clock);
+  static vault::MixedTrng trng(hw_trng, atecc_random, stm32::read_chip_uid().b);
+  [[maybe_unused]] const bool rng_ok = trng.begin();
+  KND_LOG("RNG self-test %s (fault %u), ATECC608B random counts: %s\r\n", rng_ok ? "ok" : "FAILED",
+          static_cast<unsigned>(trng.fault()), trng.second_source_ok() ? "yes" : "no");
 
   static stm32::UsartTx comms_uart(stm32::kUsart1Base, stm32::kCoreHz, hw::kCommsUartBaud, false);
   static stm32::IrPort ir(g_gpio, stm32::kCoreHz);
@@ -237,24 +285,21 @@ int main() {
     // STOP2 when idle. Comms must be off (its rail is cut by COMMS_EN = 0).
     if (!app.display_on() && !docked && !comms.powered() && !up && !dn && !sel) {
       g_gpio.write(board::kVaultLedN, true);
-      // RTC first, while the OLED still has its supply: on the shared bus an
-      // unpowered module can pull I2C1 down.
-      const std::uint32_t t0 = rtc.seconds();
-      display.suspend();  // panel asleep, PB13/PB14 Analog, PB0 HIGH until wake
-      const stm32::WakeSource w = stm32::enter_stop2();
-      (void)stm32::Trng::enable_clock();
-      display.resume();   // supply back (and I2C1 restarted) before the RTC is read
-      const std::uint32_t t1 = rtc.seconds();
-      // The time asleep goes onto the millisecond clock. If the RTC could not
-      // be read, or does not count, the app locks instead (App::on_wake).
-      SysTickClock::advance(app.on_wake(t0, t1));
-      if (t0 == 0U || t1 == 0U || t1 < t0) {
-        KND_LOG("RTC not readable around STOP2 (%lu, %lu): session locked\r\n", static_cast<unsigned long>(t0),
-                static_cast<unsigned long>(t1));
+      SleepHw sleep_hw{rtc, display};
+      const stm32::SleepReport slept = stm32::sleep_once(app, sleep_hw);
+      if (!slept.slept) continue;  // a lock is due first, or the timer failed with a setup in RAM
+      const stm32::WakeSource w = slept.woke_by;
+      if (slept.rtc_before == 0U || slept.rtc_after == 0U || slept.rtc_after < slept.rtc_before) {
+        KND_LOG("RTC not readable around STOP2 (%lu, %lu): session locked\r\n",
+                static_cast<unsigned long>(slept.rtc_before), static_cast<unsigned long>(slept.rtc_after));
       } else if (app.rtc_stalled()) {
-        KND_LOG("RTC is not counting (still %lu): session locked\r\n", static_cast<unsigned long>(t0));
+        KND_LOG("RTC is not counting (still %lu): session locked\r\n", static_cast<unsigned long>(slept.rtc_before));
       }
-      app.tick(clock.now_ms());  // auto-lock and session timers first
+      if (w == stm32::WakeSource::kTimer) {
+        // Nothing to turn on and no button to hold: with the display off the
+        // loop goes back to sleep, now without a timer if this wake locked.
+        KND_LOG("woke by the sleep timer: vault %s\r\n", session.unlocked() ? "still open" : "locked");
+      }
       if (w == stm32::WakeSource::kRtcAlarm) {
         // Let go of INT and clear the flag, or the next alarm gives no edge.
         // Nothing else to do yet: the timers above have run, and with the

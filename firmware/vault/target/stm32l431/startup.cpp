@@ -32,6 +32,7 @@ KND_WEAK_IRQ(EXTI15_10_IRQHandler);
 KND_WEAK_IRQ(USART1_IRQHandler);
 KND_WEAK_IRQ(USART2_IRQHandler);
 KND_WEAK_IRQ(FLASH_IRQHandler);
+KND_WEAK_IRQ(LPTIM1_IRQHandler);
 #undef KND_WEAK_IRQ
 
 using Handler = void (*)();
@@ -75,16 +76,18 @@ __attribute__((section(".isr_vector"), used)) const Handler g_vectors[16 + 84] =
     USART2_IRQHandler,   // 38 USART2 (IR)
     Default_Handler,       // 39 USART3
     EXTI15_10_IRQHandler,  // 40 EXTI15_10 (PC13 clock INT, only when alarm wake is switched on)
-    // 41..83: unused here (all Default_Handler).
+    // 41..64: unused here.
+    Default_Handler, Default_Handler, Default_Handler, Default_Handler, Default_Handler,
+    Default_Handler, Default_Handler, Default_Handler, Default_Handler, Default_Handler,
+    Default_Handler, Default_Handler, Default_Handler, Default_Handler, Default_Handler,
+    Default_Handler, Default_Handler, Default_Handler, Default_Handler, Default_Handler,
+    Default_Handler, Default_Handler, Default_Handler, Default_Handler,
+    LPTIM1_IRQHandler,   // 65 LPTIM1 (sleep timer)
+    // 66..83: unused here.
+    Default_Handler, Default_Handler, Default_Handler, Default_Handler, Default_Handler,
+    Default_Handler, Default_Handler, Default_Handler, Default_Handler, Default_Handler,
+    Default_Handler, Default_Handler, Default_Handler, Default_Handler, Default_Handler,
     Default_Handler, Default_Handler, Default_Handler,
-    Default_Handler, Default_Handler, Default_Handler, Default_Handler, Default_Handler,
-    Default_Handler, Default_Handler, Default_Handler, Default_Handler, Default_Handler,
-    Default_Handler, Default_Handler, Default_Handler, Default_Handler, Default_Handler,
-    Default_Handler, Default_Handler, Default_Handler, Default_Handler, Default_Handler,
-    Default_Handler, Default_Handler, Default_Handler, Default_Handler, Default_Handler,
-    Default_Handler, Default_Handler, Default_Handler, Default_Handler, Default_Handler,
-    Default_Handler, Default_Handler, Default_Handler, Default_Handler, Default_Handler,
-    Default_Handler, Default_Handler, Default_Handler, Default_Handler, Default_Handler,
 };
 
 void Reset_Handler() {

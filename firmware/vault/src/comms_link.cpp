@@ -4,6 +4,7 @@
 
 #include "knd/hw_config.hpp"
 #include "knd/vault/crypto.hpp"
+#include "knd/vault/entry.hpp"
 
 namespace knd::vault {
 
@@ -153,7 +154,9 @@ Status CommsLink::wipe_bonds() noexcept {
   std::uint8_t p[4];
   const std::uint32_t magic = knd::proto::kWipeBondsMagic;
   std::memcpy(p, &magic, 4);
-  return send(CommsCmd::kWipeBonds, p, sizeof(p));
+  const Status s = send(CommsCmd::kWipeBonds, p, sizeof(p));
+  if (s == Status::kOk) clock_.delay_ms(knd::hw::kCommsWipeBondsMs);
+  return s;
 }
 
 Status CommsLink::type_keys(const HidKeystroke* keys, std::size_t count) noexcept {
@@ -171,40 +174,40 @@ Status CommsLink::type_keys(const HidKeystroke* keys, std::size_t count) noexcep
   return s;
 }
 
-Status CommsLink::type_entry(const EntryPlaintext& e, const char* const* presets,
-                             std::size_t preset_count) noexcept {
-  // Worst case: 20 username + TAB + 28 password + ENTER = 50 keystrokes.
-  constexpr std::size_t kCap = sizeof(e.username) + 1U + sizeof(e.password) + 1U;
+Status CommsLink::type_entry(const EntryPlaintext& e, const char* username) noexcept {
+  // Also refuses user cards and long 2FA keys: their password field holds other
+  // data, and a 2FA key typed into a login form would be given away.
+  if (!has_password(e)) return Status::kInvalidArgument;
+
+  // Worst case: 47 username + TAB + 28 password + ENTER = 77 keystrokes.
+  constexpr std::size_t kCap = kMaxUserChars + 1U + kMaxPasswordChars + 1U;
+  static_assert(kCap <= kHidPairsPerFrame, "an entry must fit one frame, so that one CRC covers all of it");
   HidKeystroke keys[kCap];
   std::size_t n = 0;
-  Status s = Status::kOk;
-  auto push_str = [&](const char* str, std::size_t max) {
-    for (std::size_t i = 0; i < max && str[i] != '\0' && s == Status::kOk; ++i) {
-      if (n + 2U > kCap || !ascii_to_hid_us(str[i], keys[n])) {
-        s = Status::kInvalidArgument;  // never type a partial/garbled secret
-        return;
-      }
+  const auto push_text = [&](const char* text, std::size_t max) {
+    for (std::size_t i = 0; i < max && text[i] != '\0'; ++i) {
+      // Never type a partial or garbled secret, nor a Tab or Enter from inside
+      // one: that would submit half a login.
+      if (text[i] < ' ' || !ascii_to_hid_us(text[i], keys[n])) return false;
       ++n;
     }
+    return true;
   };
+
+  bool ok = true;
   if ((e.entry_flags & kFlagTypeUsername) != 0U) {
-    if (e.username[0] == 0xFFU) {
-      const std::size_t idx = e.username[1];
-      if (presets == nullptr || idx >= preset_count) {
-        s = Status::kInvalidArgument;
-      } else {
-        push_str(presets[idx], sizeof(e.username));  // presets obey the same 20-char cap
-      }
-    } else {
-      push_str(reinterpret_cast<const char*>(e.username), sizeof(e.username));
+    // Too long is refused, not cut: half an e-mail address is a wrong login.
+    std::size_t len = 0;
+    if (username != nullptr) {
+      while (len <= kMaxUserChars && username[len] != '\0') ++len;
     }
-    if (s == Status::kOk) keys[n++] = HidKeystroke{0, kHidKeyTab};
+    ok = len > 0U && len <= kMaxUserChars && push_text(username, len);
+    if (ok) keys[n++] = HidKeystroke{0, kHidKeyTab};
   }
-  push_str(e.password, sizeof(e.password));
-  if (s == Status::kOk && (e.entry_flags & kFlagAppendEnter) != 0U) {
-    keys[n++] = HidKeystroke{0, kHidKeyEnter};
-  }
-  if (s == Status::kOk) s = type_keys(keys, n);
+  ok = ok && push_text(e.password, kMaxPasswordChars);  // 28 characters have no NUL
+  if (ok && (e.entry_flags & kFlagAppendEnter) != 0U) keys[n++] = HidKeystroke{0, kHidKeyEnter};
+
+  const Status s = ok ? type_keys(keys, n) : Status::kInvalidArgument;
   crypto::wipe(keys, sizeof(keys));
   return s;
 }
