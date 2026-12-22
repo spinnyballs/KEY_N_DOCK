@@ -1,11 +1,12 @@
 # Final Dock: boards, case and cradle, draft v0.1 (#13, #15)
 
-Status: **draft for review, 2026-12-22.** Nothing ordered. Both boards are drawn and routed in JLC EDA since 2026-12-22 (rule check 0 errors), not reviewed yet. Roshan chose the D-pad and the chip on 2026-12-22 (section 1).
+Status: **draft for review, 2026-12-22.** Nothing ordered. Both boards are drawn and routed in JLC EDA since 2026-12-22 (rule check 0 errors) and wait for Roshan's review. Roshan chose the D-pad and the chip on 2026-12-22 (section 1).
 
 | What | Where |
 | :--- | :--- |
 | Circuit of both boards (one Python source, checks included) | [`hardware/dock_pcb_final/make_spec.py`](../hardware/dock_pcb_final/make_spec.py) → `spec/dock_main.json`, `spec/dock_ui.json` |
 | Parts list with LCSC and DigiKey stock | [`hardware/dock_pcb_final/bom_dock_final.csv`](../hardware/dock_pcb_final/bom_dock_final.csv) |
+| Boards as drawn: pictures, Gerber, BOM, CPL, JLC EDA project | [`hardware/dock_pcb_final/exports/`](../hardware/dock_pcb_final/exports/), log in [`jlceda/PROGRESS.md`](../hardware/dock_pcb_final/jlceda/PROGRESS.md) |
 | Fixed positions of holes, plugs and IR parts (written by the case model) | [`hardware/dock_pcb_final/placement.json`](../hardware/dock_pcb_final/placement.json) |
 | Case and cradle (CadQuery, every number in one `P` dict) | [`mechanical/dock_housing/dock_housing.py`](../mechanical/dock_housing/dock_housing.py) |
 | STEP, STL, check reports, 3D viewer | `mechanical/dock_housing/out/` |
@@ -29,6 +30,15 @@ The IR parts have to look straight up at the Key and the screen has to face the 
 - **Cable:** 12-way 0.5 mm flat cable, 100 mm, contacts on the **same side** at both ends (`C5151956`, 1,450 in stock, or Würth `687612100002` at DigiKey, 3,988), `FH12-12S-0.5SH(55)` on both boards. It makes one loop beside the Key's pocket, long enough to plug in with the main board outside the case. The order is `GND 3V3 SDA SCL UP DN LT RT OK LED 3V3 GND` on the main board and backwards on the front board, because the loop turns the cable over. The other kind of cable ("reverse") would not work, but it never puts 3.3 V on ground.
 - **By hand:** the cable plug on the back of the front board and the coin cell holder under the main board. Everything else is on one side of each board.
 
+### As drawn
+
+![main board, top](../hardware/dock_pcb_final/exports/dock_main_top.png)
+![front board, front](../hardware/dock_pcb_final/exports/dock_ui_top.png)
+
+- Rule check 0 errors on both. Every connection was also read back from the Gerber files alone: 48 nets on the main board and 16 on the front board are joined and none touch.
+- Both clock positions fit, 2.8 mm apart. The IR parts sit exactly 15.00 mm apart, and layer 2 is one unbroken ground plane.
+- The microSD socket sits 0.79 mm further in than first planned, because its solder pads would have hung over the edge. The case follows.
+
 ## 3. Circuit
 
 Same blocks as the Dock half of the dev board, with these differences:
@@ -43,7 +53,7 @@ Same blocks as the Dock half of the dev board, with these differences:
 
 Power path and ESD are unchanged: USB-C, then `ETA7014S2G`, then `DOCK_5V` with `SRV05-4` and `AP2112K`.
 
-Checked: the RP2354A drops into the RP2350A reference design with the flash chip left off, BOOTSEL stays on `QSPI_SS` (Raspberry Pi hardware design guide); the RX8900 answers at `0x32` (Linux device tree binding). To confirm before the order: the `QSPI_IOVDD` limits for the RP2354A in the RP2350 datasheet (the guide's reference design uses 3.3 V, as here).
+Checked: the RP2354A drops into the RP2350A reference design with the flash chip left off, BOOTSEL stays on `QSPI_SS` (Raspberry Pi hardware design guide); the RX8900 answers at `0x32` (Linux device tree binding). The flash supply pin `QSPI_IOVDD` is on 3.3 V as in that design; the datasheet's own limits were not looked up.
 
 ## 4. Parts and stock (checked 2026-12-22)
 
@@ -71,7 +81,7 @@ Not looked up at DigiKey: the other resistors and capacitors (common values from
 - **IR:** 15.00 mm pitch, 3.0 mm between the Key's bottom face and the IR parts (`ir_gap`, final value from the bench). Each part has its own tube, 0.4 mm above the board, with room for a Ø9 × 1 mm clear window.
 - **Magnets:** two N52 Ø5 × 2 mm, one in front of and one behind the IR line, **opposite poles up**. The Key's Hall chip only feels the field from front to back, so a single flat magnet right under it would give it nothing. Calculated: 36 mT seated, 5 mT with the Key lifted 5 mm; the chip switches at a few mT.
 - **D-pad:** the cross rests on four buttons and tilts, the middle button moves on its own. Both have a rim behind the panel, so they can't fall out; they go in from behind, before the front board. The cross stands 1.2 mm proud of the front.
-- **microSD** on the right with a finger dip, **USB-C** at the back, **coin cell door** in the bottom, two stick-on steel weights, four Ø8 feet.
+- **microSD** on the right: a slot in a finger dip, with a 7.5 mm round hole so a fingertip can push the card in to release it (the hole is narrower than the card, so the card can't slip past the socket), **USB-C** at the back, **coin cell door** in the bottom, two stick-on steel weights, four Ø8 feet.
 - **Screws:** 4 × M2 × 16 from below hold bottom plate, main board and shell together; 4 × M2 × 5 for the front board; 1 × M2 × 5 for the cell door.
 - **Assembly:** D-pad and middle button into the shell, front board behind them (cable already in its plug, straight up from below, then 4 screws), the cable into the main board, main board, bottom plate.
 
@@ -82,5 +92,5 @@ What the model checks (`out/report.json`, `out/mesh_check.json`): no part touche
 - IR gap, window tint and whether the printed nylon blocks 940 nm light: bench (#7).
 - How the D-pad feels: print the shell front, the cross and the middle button first.
 - Real sizes to measure before printing: your OLED module (glass and pin positions), the microSD card's end position in the Molex socket, the height of the coin cell holder.
-- `check_jlc3dp_dfm.py` from the skill box has not been run on these STLs. Thinnest walls: 0.6 mm above the magnets (on purpose), 0.9 to 1.0 mm at the finger dip, the cable plug recess and the window edge.
+- `check_jlc3dp_dfm.py` from the skill box has not been run on these STLs. Thinnest walls: 0.6 mm above the magnets (on purpose), 1.0 mm at the finger dip, 0.9 to 1.0 mm at the cable plug recess and the window edge.
 - Both boards are drawn and routed; what differs from this draft and what is open before an order: [`hardware/dock_pcb_final/jlceda/PROGRESS.md`](../hardware/dock_pcb_final/jlceda/PROGRESS.md).

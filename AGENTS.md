@@ -73,7 +73,7 @@ gh project item-list 2 --owner spinnyballs
 - **Phase 0 (`#1`–`#3`):** Closed / Done.
 - **Phase 1 (`#4`–`#7`, `#17`):** `#4` (Rev A schematic & routing) and `#17` (modular `dev_board_mod` set, ordered 2026-12-18) are Done. Active: `#5` (solder the boards when they arrive); then `#6` (bring-up) and `#7` (IR calibration).
 - **Phase 2 (`#8`–`#11`):** In progress. `#8`–`#10` are written and host-tested, nothing has run on silicon; `#11` needs the boards.
-- **Phase 3 (`#12`–`#13`):** `#13` has a draft circuit and board positions (v0.1, [docs/dock_final_draft.md](docs/dock_final_draft.md)), not drawn yet; `#12` see the handoff file.
+- **Phase 3 (`#12`–`#13`):** `#13` is drawn and routed in JLC EDA (v0.1, [docs/dock_final_draft.md](docs/dock_final_draft.md)), waiting for Roshan's review, not ordered; `#12` see the handoff file.
 - **Phase 4 (`#14`–`#16`):** `#14` has a draft housing (v0.2), `#15` a draft Dock case (v0.1); `#16` is Todo.
 
 ---

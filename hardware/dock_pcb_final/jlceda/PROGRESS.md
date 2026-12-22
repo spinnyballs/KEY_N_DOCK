@@ -17,7 +17,7 @@ The specs come from `../make_spec.py`; change the circuit there, never in the JS
 
 **Main board**
 1. Holes: 4 × Ø2.4 mm, no copper within 3.2 mm of the centre (M2 head and post, Ø6).
-2. `J101` mouth 0.5 mm past the top edge, `J102` mouth 0.3 mm past the right edge. `Q101` and `D101` exactly 15.00 mm apart, lens centres on the given points.
+2. `J101` mouth 0.5 mm past the top edge, `J102` mouth 0.49 mm inside the right edge (change 4). `Q101` and `D101` exactly 15.00 mm apart, lens centres on the given points.
 3. `J103` opens toward the top edge (+y), `J201` on the back of the front board opens toward that board's top edge. The mouth of an `FH12` is the side **away** from the 12 signal pads. The pins of `J201` run backwards against `J103` on purpose.
 4. `BT101` is the only part on the bottom. All other parts on top.
 5. RP2354A core supply as in Raspberry Pi's "Hardware design with RP2350": `C_VIN`, `L101`, `C_VOUT` right at pins 46 to 50, short `VREG_LX`, the capacitor grounds straight back to pin 47 `VREG_PGND`, `L101` turned the way their drawing shows (the coil is marked), `R_AVDD` + `C_AVDD` at pin 46.
@@ -43,7 +43,7 @@ The specs come from `../make_spec.py`; change the circuit there, never in the JS
 | Routing, planes | done, 174 vias, ground on layer 2, 3.3 V on layer 3, ground poured on both outer layers | done, 29 vias, ground poured on both sides |
 | Rule check | 0 errors | 0 errors |
 | Nets, read from the Gerber (`gerber_nets.py`) | 48 nets joined, none touch, 244 pads on the right net | 16 nets joined, none touch, 66 pads on the right net |
-| Exports and pictures | `../exports/dock_main/`, 68 parts to fit | `../exports/dock_ui/`, 20 parts to fit |
+| Exports and pictures | `../exports/dock_main/`, 68 parts to fit, 67 of them by JLC | `../exports/dock_ui/`, 20 parts to fit, 19 of them by JLC |
 
 **Nothing is ordered.** Order the parts before the boards.
 
@@ -51,14 +51,14 @@ The specs come from `../make_spec.py`; change the circuit there, never in the JS
 
 1. **`U106` (ETA7014) had its supply pins mixed up in `make_spec.py`:** raw VBUS on pin 6 and ground on pin 4. The maker's datasheet (Rev 2.1, SOT23-6) says
    1 FB, 2 EN, 3 OUT, **4 IN, 5 VCC, 6 GND**, and so do the library symbol and the ordered dev board. Fixed, and `make_spec.py` now stops if it comes back.
-   The table in `docs/pin_connections_netlist.md` still has 4/5/6 mixed up (known since the Rev A pin audit).
+   The table in `docs/pin_connections_netlist.md` had the same mix-up and is corrected too.
 2. **Second clock position** `U107` (RV-3028-C7) with `C_U107`, not fitted. Fit `U104` or `U107`, never needed together.
 3. **Clock supply through two diodes:** `D103` from the coin cell, new `D104` from 3.3 V, `C_VBAT` 1 uF. `U104` has VDD and VBAT both on `DOCK_VBACKUP`.
    Checked in Epson's manual ETM45E-11: VDD tied to VBAT may run from 1.6 to 5.5 V, SCL/SDA/INT stand 6.5 V, the bus draws about 6 uA, so the chip sees about 2.8 V.
 
 4. **`J102` sits 0.79 mm further in than `placement.json` says** (mouth 0.49 mm inside the right edge instead of 0.3 mm past it). Its solder pads reach 0.28 mm
    past its own mouth, so on the drawn point they would hang 0.58 mm over the board edge. Now they end 0.21 mm inside it (JLC needs 0.2 mm). Its centre height y = 26.1 is kept.
-   The card then ends about 0.8 mm deeper in the finger dip than the case model draws: `sd_body` / `sd_card` / the dip in `dock_housing.py` need the new position. `placement.json` is unchanged.
+   The case model and `placement.json` follow since 2026-12-22: the dip is 0.4 mm deeper and the slot has a round finger hole (7.5 mm), so the card can still be pushed in.
 5. **`J103` sits 0.17 mm further from the front edge** (body 1.12 to 6.72 mm instead of 1.0 to 6.5 mm): the pads stick out 1.1 mm behind the body and must stay 0.2 mm inside the board.
 
 6. **`C_IO7` (100 nF for `VREG_VIN`, pin 49) sits 3.3 mm from its pin.** The place right at the pin belongs to `C_VIN` (4.7 uF, 0.5 mm away), as in Raspberry Pi's drawing, which has no second capacitor there.
@@ -71,11 +71,10 @@ The specs come from `../make_spec.py`; change the circuit there, never in the JS
 
 ## Open before an order
 
-- Case model: take over the new `J102` position (change 4).
-- `BT101` (under the main board) and `J201` (back of the front board) are soldered by hand, but BOM and CPL list them. Take them out in the order form, or pay for two-sided assembly.
+- `BT101` (under the main board) and `J201` (back of the front board) are soldered by hand. BOM and CPL leave them out, so both boards are assembled on one side; buy them with the other loose parts.
 - Look at every part's rotation in JLC's order viewer, above all `L101` (its marked end), `U101`, `U104`, `U106`, `D102`, `Q101`, `D101`.
-- Not checked at the source: the Molex 503398 drawing, the limits of `QSPI_IOVDD` in the RP2350 datasheet, which way round JLC loads the coil `L101`.
-- `docs/pin_connections_netlist.md` still has pins 4, 5 and 6 of `U106` mixed up (change 1).
+- Not checked at the source: the Molex 503398 drawing, which way round JLC loads the coil `L101`.
+- `QSPI_IOVDD` on 3.3 V: Raspberry Pi's hardware guide uses the same reference design for the RP2354, with the external flash left off. The datasheet's own limits were not looked up.
 
 ## Placement (`place_model.py`), 2026-12-22
 
@@ -92,7 +91,7 @@ The specs come from `../make_spec.py`; change the circuit there, never in the JS
 | :-- | :-- | :-- |
 | `J101` mouth | y 40.50, centre x 31.00 | y 40.5, x 31.0 |
 | `Q101` / `D101` lens | (23.50, 19.50) / (38.50, 19.50), 15.000 mm apart | the same |
-| `J102` mouth | x 61.51, centre y 26.12 | x 62.3, y 26.1 |
+| `J102` mouth | x 61.51, centre y 26.12 | x 62.3 in the draft (now 61.51), y 26.1 |
 | `J103` | mouth toward +y at y 6.72, contacts at y 0.97 | opens toward +y |
 | `J201` (back) | body centre (10.99, 6.35), mouth toward +y | (11.0, 6.35) |
 | Cable | all 12 wires join the same net at both plugs | |

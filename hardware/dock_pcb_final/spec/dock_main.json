@@ -206,7 +206,7 @@
     "34": "JOY_OK",
     "37": "DOCK_LED_N"
    },
-   "note": "2 MB flash inside. QSPI SD0-3/SCLK stay open. QSPI_IOVDD on 3V3: confirm in the RP2350 datasheet before ordering."
+   "note": "2 MB flash inside. QSPI SD0-3/SCLK stay open. QSPI_IOVDD on 3V3 as in the RP2350 reference design, which Raspberry Pi also gives for the RP2354 (external flash left off)."
   },
   {
    "des": "L101",

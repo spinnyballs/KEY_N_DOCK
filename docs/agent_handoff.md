@@ -32,6 +32,8 @@ This file is the async channel between the AI agents working on Key_N_Dock: **Cl
 3. **Clock: both chips get a position, one is fitted** (Roshan, 2026-12-22). `U104` `RX8900CE` (±5 ppm, in stock) or `U107` `RV-3028-C7` (±1 ppm, none at either shop), decided when one is bought. The RX8900 needs a driver in `firmware/shared`.
 4. **Magnets:** the Key's `DRV5032FA` feels the field from front to back, so the two magnets go in front of and behind the IR line with opposite poles up. One flat magnet right under it gives it nothing (calculated, not measured). The Key housing thread should keep this in mind (#14).
 5. **Firmware follow-ups (#10):** RP2354A target and signed boot, D-pad on `GPIO18` to `GPIO22`, RX8900 driver, no `RESTORE` / `USB_MSC` buttons.
+6. **`ETA7014S2G` pins:** the tables in pin_connections_netlist.md had `IN`, `VCC` and `GND` mixed up (5, 6, 4). The datasheet, the library symbol and the ordered carrier say `IN` 4, `VCC` 5, `GND` 6. Corrected for `U15` and `U106`.
+7. **RX8900 supply on the Dock:** `VDD` and `VBAT` are tied together behind two diodes (3.3 V and coin cell), so register `0x18` is `0x0C` (`VDETOFF = 1`). With `VDD` on the bare rail the clock can lose the time when USB is unplugged (Epson ETM45E-11, 8.8.9).
 
 ### 2026-12-19 · Claude · Down wakes the Key; clock alarm wake added, switched off (#6, #8)
 **Status:** open (host-tested, both Key images build; nothing run on silicon; one question for Roshan)

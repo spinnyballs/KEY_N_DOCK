@@ -101,7 +101,7 @@ u.update({21: "XIN", 22: "XOUT", 24: "SWCLK", 25: "SWDIO", 26: "RUN", 46: "VREG_
           51: "RP_USB_DM", 52: "RP_USB_DP", 60: "QSPI_SS", 61: G})
 u.update({GPIO_PIN[g]: n for g, n in FW_PINS.items()})
 add(MAIN, "U101", "C41378174", "RP2354A", u,
-    note="2 MB flash inside. QSPI SD0-3/SCLK stay open. QSPI_IOVDD on 3V3: confirm in the RP2350 datasheet before ordering.")
+    note="2 MB flash inside. QSPI SD0-3/SCLK stay open. QSPI_IOVDD on 3V3 as in the RP2350 reference design, which Raspberry Pi also gives for the RP2354 (external flash left off).")
 two(MAIN, "L101", "C42411119", "3.3uH", "VREG_LX", V1, note="orientation mark as in the Raspberry Pi layout")
 two(MAIN, "C_VIN", "C19666", "4.7uF", V3, G)
 two(MAIN, "C_VOUT", "C19666", "4.7uF", V1, G)
