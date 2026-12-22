@@ -5,6 +5,7 @@
 #include "knd/vault/backup_image.hpp"
 #include "knd/vault/device_config.hpp"
 #include "knd/vault/ir_link.hpp"
+#include "knd/vault/record_log.hpp"
 #include "sim_hal.hpp"
 
 using namespace knd::vault;
@@ -133,6 +134,11 @@ void backup_export_roundtrip() {
   const WrappedKey zero_wrap{};
   CHECK_MEM(&exported.keys.pin_wrap, &zero_wrap, sizeof(zero_wrap));
   CHECK(std::memcmp(&store.header().keys.pin_wrap, &zero_wrap, sizeof(zero_wrap)) != 0);
+  // Nor the link to the secure element's owner root.
+  const std::uint8_t zero_link[32] = {};
+  CHECK_MEM(exported.keys.cm_link, zero_link, 32);
+  CHECK(std::memcmp(store.header().keys.cm_link, zero_link, 32) != 0);
+  CHECK_EQ(exported.crc32, crc32(file.data(), sizeof(HeaderRecord) - 4U));
 
   // Restore-side verification with the 24-word key; wrong key / tamper fail.
   std::uint8_t mvk[32];
