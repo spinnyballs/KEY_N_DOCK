@@ -15,7 +15,7 @@ Written by Claude, 2026-12-12, at Roshan's request. Paper review of the design a
 There are two realistic ways to get the passwords from a stolen Key, and a third that is cheap to close:
 
 1. **Grab it while it is unlocked.** No tools. Nothing stops the thief from keeping it awake and typing out every password into their own laptop (A1).
-2. **Read the STM32, then guess the PIN against the ATECC608B.** The STM32L4 read protection has a published bypass, the key block sits in RAM, and the secure element answers anyone on the I2C bus with no limit on tries. A 6^8 PIN falls in about a day, a 3^10 PIN in under an hour (A2). This is the main structural weakness: the only thing that limits PIN tries is STM32 software.
+2. **Read the STM32, then guess the PIN against the ATECC608B.** The STM32L4 read protection has a published bypass, the key block sits in RAM, and the secure element answers anyone on the I2C bus with no limit on tries. A 6^8 PIN falls in about a day, a 3^10 PIN in under an hour (A2). This is the main structural weakness: the only thing that limits PIN tries is STM32 software. *Status 2026-12-22: fix 1 of A2 is coded, tested on a simulated chip only; see A2.*
 3. **Reset the strike counter with a glitch.** The strike log starts again from zero if it cannot find its header (A3). One-line class of fix.
 
 Everything else (decapping, lasers, side channels, attacking through Comms) costs far more than these or does not reach the vault.
@@ -93,6 +93,8 @@ The salt and `pin_wrap` are in STM32 flash, and the firmware copies them into RA
 6. Keep the key block out of RAM while locked (read it from flash only inside `unlock()`), so a Level 1 RAM dump holds nothing useful. Cheap, and it forces the attacker onto route (c).
 
 Fix 1 is the one that changes the picture; 2–6 raise the cost.
+
+**Status 2026-12-22.** Fix 1 is coded: the ATECC608B counts the tries itself and stops after 10. It has run on a simulated chip only, never on a real one, and no chip is locked yet. The shape differs from the text above in some points, see [atecc_try_limit.md](atecc_try_limit.md). The bus is still not encrypted (fix 2).
 
 ### A3. Reset the strike counter
 
