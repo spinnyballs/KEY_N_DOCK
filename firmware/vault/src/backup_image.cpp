@@ -37,6 +37,10 @@ Status VaultImage::prepare(VaultSession& session) noexcept {
   // nothing that the PIN (plus a Key's ATECC608B) could open.
   export_hdr_ = store_.header();
   std::memset(&export_hdr_.keys.pin_wrap, 0, sizeof(export_hdr_.keys.pin_wrap));
+  // The same goes for cm_link: it belongs to this Key's secure element, and a
+  // Restore makes a new one from the words. Left in the file, it would give
+  // whoever learns the vault key the element's owner root as well.
+  std::memset(export_hdr_.keys.cm_link, 0, sizeof(export_hdr_.keys.cm_link));
   export_hdr_.crc32 = crc32(reinterpret_cast<const std::uint8_t*>(&export_hdr_),
                             sizeof(HeaderRecord) - 4U);
   std::uint8_t k_file[32];

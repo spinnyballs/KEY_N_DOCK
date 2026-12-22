@@ -49,6 +49,10 @@ struct KeyBlock {
   std::uint8_t salt[16];
   WrappedKey pin_wrap;     // MVK wrapped by KEK_pin (PIN + ATECC608B binding)
   WrappedKey backup_wrap;  // MVK wrapped by KEK_backup (24-word Backup Key)
+  // The secure element's owner root, masked with the MVK (VaultSession), so a
+  // PIN unlock can give the element its full set of tries again. All zero =
+  // none stored (exported images, vaults from before the try limit).
+  std::uint8_t cm_link[32];
 };
 
 struct HeaderRecord {
@@ -58,14 +62,14 @@ struct HeaderRecord {
   std::uint16_t record_bytes;
   std::uint32_t live_map;    // bit p-1: data page p is live in bank B
   KeyBlock keys;
-  std::uint8_t reserved[28];
-  std::uint32_t reserved2;
   std::uint32_t crc32;
 };
 #pragma pack(pop)
 
 static_assert(sizeof(WrappedKey) == 60U, "WrappedKey layout");
 static_assert(sizeof(HeaderRecord) == 192U, "HeaderRecord must be 192 B (10 per page)");
+static_assert(offsetof(HeaderRecord, keys) == 16U && offsetof(HeaderRecord, crc32) == 188U,
+              "cm_link took the reserved bytes; everything else stays where it was");
 
 class VaultStore {
  public:
