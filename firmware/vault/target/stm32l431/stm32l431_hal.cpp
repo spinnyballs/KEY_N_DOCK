@@ -617,13 +617,27 @@ bool SleepTimer::start(std::uint32_t ms) noexcept {
 }
 
 std::uint32_t SleepTimer::stop() noexcept {
-  const bool done = g_timer_done || (reg(kLptim1Isr) & kLptimArrm) != 0U;
+  std::uint32_t ticks = g_timer_ticks;
+  if (!g_timer_done && (reg(kLptim1Isr) & kLptimArrm) == 0U) {
+    // Something else ended the sleep: how far it got. The counter runs on the
+    // LSI, so a value only counts when two reads in a row agree (RM0394).
+    ticks = 0U;
+    std::uint32_t last = reg(kLptim1Cnt);
+    for (int i = 0; i < 8; ++i) {
+      const std::uint32_t c = reg(kLptim1Cnt);
+      if (c == last) {
+        ticks = c & 0xFFFFU;
+        break;
+      }
+      last = c;
+    }
+  }
   lptim1_reset();
   reg(kRccApb1Enr1) &= ~kRccApb1Lptim1;
   reg(kRccCsr) &= ~kRccCsrLsion;  // nothing else in this firmware uses the LSI
   nvic_clear_pending(kIrqLptim1);
   g_timer_done = false;
-  return done ? sleep_timer_least_ms(g_timer_ticks) : 0U;
+  return sleep_timer_least_ms(static_cast<std::uint16_t>(ticks));
 }
 
 // ------------------------------------------------------------------ STOP2

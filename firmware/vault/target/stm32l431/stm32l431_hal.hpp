@@ -196,8 +196,8 @@ class SleepTimer {
   // Call shortly before enter_stop2(); the wait counts from here. false: the
   // LSI or the timer did not start (both are off again then).
   [[nodiscard]] static bool start(std::uint32_t ms) noexcept;
-  // After the wake, whatever caused it: timer and LSI off. Returns
-  // sleep_timer_least_ms() when the wait was over, else 0.
+  // After the wake, whatever caused it: timer and LSI off. Returns how long
+  // it has run at the very least, sleep_timer_least_ms().
   static std::uint32_t stop() noexcept;
 };
 

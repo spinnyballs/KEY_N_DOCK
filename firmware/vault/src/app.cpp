@@ -61,11 +61,21 @@ App::~App() { lock_now(); }
 
 void App::begin(std::uint32_t now_ms) noexcept {
   last_input_ms_ = now_ms;
-  (void)d_.config.ensure_key_id(d_.trng);
   ir_rx(false);
+  DeviceConfigRecord& c = d_.config.data();
   if (!d_.store.provisioned()) {
+    // No vault, and no mark of a wipe that got to its end: the battery came
+    // out in the middle of one, or VaultSession::begin() has just wiped at
+    // the try limit. A Key that never had a vault does this once as well.
+    if ((c.ui_flags & kUiWiped) == 0U) finish_wipe();
+    (void)d_.config.ensure_key_id(d_.trng);
     start_setup();
   } else {
+    if ((c.ui_flags & kUiWiped) != 0U) {  // the save at the end of the setup failed
+      c.ui_flags = static_cast<std::uint8_t>(c.ui_flags & ~kUiWiped);
+      (void)d_.config.save();
+    }
+    (void)d_.config.ensure_key_id(d_.trng);
     arm_pin_wait(now_ms);  // a power cut does not skip a wait (security D2)
     start_pin_entry(View::kLocked, pin_len_setting(), long_press_setting());
   }
@@ -529,7 +539,9 @@ void App::handle(Btn b, std::uint32_t now_ms) noexcept {
             // The setup time is the floor for a Dock's clock at pairing;
             // without a clock the first Dock pairing sets it.
             std::uint64_t tc = 0;
-            if (now_utc(tc)) d_.config.data().last_checkin_utc = tc;
+            DeviceConfigRecord& c = d_.config.data();
+            if (now_utc(tc)) c.last_checkin_utc = tc;
+            c.ui_flags = static_cast<std::uint8_t>(c.ui_flags & ~kUiWiped);
             (void)d_.config.save();
           }
           if (st != Status::kOk) {
@@ -590,7 +602,10 @@ void App::handle(Btn b, std::uint32_t now_ms) noexcept {
       } else {
         lock_now();  // a wrong PIN here locks the Key
         arm_pin_wait(now_ms);
-        message(st == Status::kWrongPin ? "WRONG PIN" : "PIN ERROR", "LOCKED", View::kLocked);
+        message(st == Status::kWrongPin     ? "WRONG PIN"
+                : st == Status::kLowBattery ? "LOW BATT"  // not tried
+                                            : "PIN ERROR",
+                "LOCKED", View::kLocked);
       }
       return;
     }
@@ -943,7 +958,7 @@ void App::handle(Btn b, std::uint32_t now_ms) noexcept {
       if (b != Btn::kEnter) return;
       ir_rx(false);  // transfer is over
       if (restore_.state() == RestoreReceiver::State::kFailed) {
-        message("BAD FILE", "NO RESTORE", d_.session.unlocked() ? View::kHome : View::kLocked);
+        message("BAD FILE", "NO RESTORE", d_.session.unlocked() ? View::kHome : (d_.store.provisioned() ? View::kLocked : View::kSetupMenu));
         return;
       }
       words_.reset();  // all 24 words are typed here (security D4)
@@ -1090,6 +1105,7 @@ void App::wipe_typed() noexcept {
   crypto::wipe(pin_first_, sizeof(pin_first_));
   crypto::wipe(setup_key_, sizeof(setup_key_));
   crypto::wipe(setup_words_, sizeof(setup_words_));
+  picker_.start();  // the last name typed
   menu_.clear();
   crypto::wipe(menu_.text, sizeof(menu_.text));  // the quiz's choices
 }
@@ -1126,18 +1142,27 @@ void App::full_wipe() noexcept {
   // The secrets go first: the bonds take over a second, and a battery pulled
   // in that time must not leave a vault behind.
   (void)d_.session.wipe();
-  (void)d_.config.erase_all();
-  d_.config.load();
-  (void)d_.config.ensure_key_id(d_.trng);
   crypto::wipe(index_, sizeof(index_));
   n_index_ = 0;
   crypto::wipe(&cur_, sizeof(cur_));
+  wipe_typed();
   pin_after_words_ = false;
   words_session_ = false;
+  finish_wipe();
+}
+
+// The part of a full wipe after the vault. begin() runs it again if the power
+// went before the mark at the end was saved.
+void App::finish_wipe() noexcept {
+  (void)d_.config.erase_all();
+  d_.config.load();
   d_.comms.power_up(false);
   (void)d_.comms.wipe_bonds();  // waits until Comms has done it
   d_.comms.power_down();
   comms_timer_ = false;
+  DeviceConfigRecord& c = d_.config.data();
+  c.ui_flags = static_cast<std::uint8_t>(c.ui_flags | kUiWiped);
+  (void)d_.config.ensure_key_id(d_.trng);  // saves the mark with the new id
 }
 
 // ------------------------------------------------------------------ vault index
@@ -1377,6 +1402,7 @@ void App::on_dock(bool docked, std::uint32_t now_ms) noexcept {
     } else if (restoring) {
       message("LIFTED", "NO RESTORE", d_.session.unlocked() ? View::kHome : (d_.store.provisioned() ? View::kLocked : View::kSetupMenu));
     } else {
+      if (view_ == View::kMessage && msg_next_ == View::kDock) msg_next_ = View::kHome;
       draw();
     }
     return;
@@ -1487,6 +1513,7 @@ void App::after_restore(std::uint32_t now_ms) noexcept {
   // pair again. A Backup exists by definition, so the reminder restarts.
   DeviceConfigRecord& c = d_.config.data();
   c.dock_paired = 0U;
+  c.ui_flags = static_cast<std::uint8_t>(c.ui_flags & ~kUiWiped);
   std::uint64_t t = 0;
   if (now_utc(t)) {
     c.last_checkin_utc = t;

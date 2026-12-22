@@ -126,10 +126,8 @@ class App {
   // PIN wait of security D2 does not move, which is the safe side.
   // With no session open but a secret in RAM (kSecretIdleMs), `at_least_ms`
   // is returned instead: a nap of the Key must not throw away the words that
-  // someone is writing down, and the 10 min still run out, because a Key left
-  // alone is woken by its timer again and again. What this does not count is
-  // a sleep that something else ended before the timer (a press in a pocket
-  // that is not held, the Dock's magnet): each one adds up to 4.5 min.
+  // someone is writing down, and the 10 min still run out, because the timer
+  // counts every sleep, also one that something else ended (USB, a magnet).
   //
   // A stopped clock: an RTC that answers but does not count (a crystal that
   // isn't running on the PCF8563 adapter board, say) reads the same before
@@ -147,7 +145,7 @@ class App {
   // The next value closes that for an open session.
   //
   // `at_least_ms`: how long the sleep was at the very least by the STM32's own
-  // sleep timer (0 = no timer, or it had not run out). An RTC that counts
+  // sleep timer (0 = no timer). An RTC that counts
   // whole seconds can come out up to one second short: then this value is
   // returned. More than a second short means that the RTC did not count: "not
   // known", as above. It never stands in for an RTC that can't be read.
@@ -208,6 +206,7 @@ class App {
   bool secret_held() const noexcept;  // without a session: is a secret in RAM?
   void drop_secret() noexcept;
   void wipe_typed() noexcept;
+  void finish_wipe() noexcept;
   void start_reauth(Reauth r) noexcept;
   void reauth_action(std::uint32_t now_ms) noexcept;  // what the PIN was asked for
   static const char* reauth_name(Reauth r) noexcept;

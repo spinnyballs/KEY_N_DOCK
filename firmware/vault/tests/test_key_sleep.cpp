@@ -185,9 +185,12 @@ void a_dock_transfer_holds_the_lock_back() {
   // due then either (the display stays on, and the Key does not sleep).
   sim::KeyRig k(22);
   setup_vault(k);
+  std::uint8_t subkey[32], k_dock[32] = {7};
+  CHECK(k.session.derive_subkey("KND-KDOCK-v1", subkey) == knd::vault::Status::kOk);
+  CHECK(k.config.seal_k_dock(subkey, k_dock, k.trng) == knd::vault::Status::kOk);
   k.a().on_dock(true, k.now);
-  CHECK(k.view() == View::kDock || k.view() == View::kCheckin || k.view() == View::kMessage);
-  if (k.view() == View::kCheckin) CHECK_EQ(k.a().ms_until_lock(k.now), App::kNoLockDue);
+  CHECK(k.view() == View::kCheckin);  // the check-in on docking, waiting for an answer
+  CHECK_EQ(k.a().ms_until_lock(k.now), App::kNoLockDue);
   k.a().on_dock(false, k.now);
   CHECK_EQ(k.a().ms_until_lock(k.now), App::kAutoLockMs);
 }
@@ -265,13 +268,15 @@ struct SleepRig {
     if (timer_dead) return false;
     ticks = sleep_timer_ticks(ms);
     timer_on = true;
+    armed_us = true_us();
     fires_us = true_us() + static_cast<std::int64_t>(ticks) * 128 * 1000000 / lsi_hz;
     return true;
   }
   std::uint32_t timer_stop() {
     CHECK(timer_on);
     timer_on = false;
-    return true_us() >= fires_us ? sleep_timer_least_ms(ticks) : 0U;
+    if (true_us() >= fires_us) return sleep_timer_least_ms(ticks);
+    return sleep_timer_least_ms(static_cast<std::uint16_t>((true_us() - armed_us) * lsi_hz / 128000000));
   }
   std::uint32_t rtc_seconds() {
     CHECK(supply);  // an unpowered OLED can hold the shared bus down
@@ -354,6 +359,7 @@ struct SleepRig {
 
   std::int64_t ahead_us = 0;        // true time minus the millisecond clock
   std::int64_t stopped_us = 0;
+  std::int64_t armed_us = 0;
   std::int64_t fires_us = 0;
   std::uint16_t ticks = 0;
   bool timer_on = false;
@@ -468,6 +474,25 @@ void a_press_in_between_does_not_stop_the_lock(sim::KeyRig& k) {
   check_end_state(r);
   CHECK_EQ(r.timer_wakes, 0);
   CHECK(r.locked_after_ms() >= 70000 && r.locked_after_ms() <= 71000);
+}
+
+void wakes_by_something_else_do_not_hide_a_stopped_clock(sim::KeyRig& k) {
+  // The clock chip stops in the first sleep, and USB wakes the Key every few
+  // seconds, long before the timer runs out. The timer still knows how long
+  // each sleep was, so the first of them locks.
+  open_vault(k);
+  SleepRig r(k, SleepRig::Chip::kStopsInSleep);
+  r.event = WakeSource::kVbus;
+  r.left_us = r.true_us();
+  for (int i = 0; i < 400000 && r.locked_us == 0; ++i) {
+    if (r.event_us == 0) r.event_us = r.true_us() + 45LL * 1000000;
+    (void)r.loop_once();
+  }
+  CHECK_EQ(r.timer_wakes, 0);
+  CHECK(r.locked_after_ms() >= 30000 && r.locked_after_ms() <= 91000);
+  r.event_us = 0;
+  r.leave_alone();
+  check_end_state(r);
 }
 
 void a_press_together_with_the_timer_is_a_press(sim::KeyRig& k) {
@@ -655,6 +680,7 @@ void whole_sleeps() {
   without_a_timer_it_locks_before_it_sleeps(k);
   the_session_cap_wakes_it_too(k);
   a_press_in_between_does_not_stop_the_lock(k);
+  wakes_by_something_else_do_not_hide_a_stopped_clock(k);
   a_press_together_with_the_timer_is_a_press(k);
   a_wait_that_ends_while_going_to_sleep(k);
   a_lock_that_is_due_now_comes_before_the_sleep(k);

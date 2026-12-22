@@ -64,7 +64,7 @@ This is the biggest piece. Design points:
 - **Host simulator:** a small test tool that runs scripted button presses and saves each screen as a PNG, so Roshan can review the UX before boards arrive.
 - Screens: lock/PIN entry, recents + favourites Top 5, A–M / N–Z jump, entry view (Type password, Type user+Tab+pass, Show TOTP), new password (recipes 20 full / 16 alnum / passphrase / PIN, username preset, label, Inject / Inject again / Regenerate / Save), edit/delete, Settings (PIN change, keyboard layout, BLE host slots and pairing passkey, USB mode), Dock menu (Check-in / Backup / Restore / Pair), dead-man warning banner, Soft Lock screen, low battery.
 - Password generator: TRNG with rejection sampling (no modulo bias). Passphrase recipe can reuse the BIP-39 list.
-- Hard Wipe orchestration: wipe vault, strike log and config, then send `CMD_WIPE_BONDS` and keep Comms powered for 1 s so it can erase its pairings (order and wait changed 2026-12-22; before, the power was cut at once).
+- Hard Wipe orchestration: wipe vault, strike log and config, then send `CMD_WIPE_BONDS` and keep Comms powered for 1 s so it can erase its pairings (order and wait changed 2026-12-22; before, the power was cut at once). Last, the new config record is marked (`kUiWiped`). A Key that starts without a vault and without that mark does the config and Bluetooth part again, so a battery pulled halfway leaves no old pairing behind. A brand-new Key does it once too, at its first start (1 s).
 - `usage_count` batching (see decision D1).
 - Keyboard layouts: table-driven, US first.
 - Lock and sleep policy as testable timers (display off, auto-lock, Comms off).

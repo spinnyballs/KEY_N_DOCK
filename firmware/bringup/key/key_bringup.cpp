@@ -675,7 +675,7 @@ void c_stop2(const Args& a) {
   if (oled_start()) oled_lines("KEY_N_DOCK", "AWAKE");
   OUTF("woke: %s", stm32::wake_source_name(w));
   if (timer) {
-    OUTF("sleep timer: %s, at least %lu ms", least != 0U ? "ran out" : "not over", static_cast<unsigned long>(least));
+    OUTF("sleep timer: %s, at least %lu ms", w == stm32::WakeSource::kTimer ? "ran out" : "not over", static_cast<unsigned long>(least));
   }
   if (g_alarm_wake) {
     // One sleep per `rtc alarm`. Whatever woke it, switch the timer off so

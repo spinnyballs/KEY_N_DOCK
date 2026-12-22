@@ -171,6 +171,9 @@ Status VaultSession::change_pin(const std::uint8_t* new_pin, std::size_t new_pin
   if (s == Status::kOk) s = wrap(kek, kb, kPurposePin, kb.pin_wrap);
   crypto::wipe(kek, sizeof(kek));
   if (s == Status::kOk) s = store_.update_keys(kb);
+  // Tries of the old PIN don't count against the new one. They can still be
+  // there when the 24 words opened the vault.
+  if (s == Status::kOk && strikes_.outstanding() > 0U) (void)strikes_.record_success();
   return s;
 }
 
