@@ -132,7 +132,7 @@ class VaultSession {
     return s < chip_tries_ ? s : chip_tries_;
   }
   // Asks the element for that number again, for the lock screen. About 0.04 s,
-  // or 0.15 s for one that is silent (simulated chip, longest command times).
+  // or 0.13 s for one that is silent (simulated chip, longest command times).
   void refresh_tries() noexcept;
   // After a good unlock, provision or restore: does the secure element belong
   // to this vault and have its 10 tries again? If not, the vault is open all

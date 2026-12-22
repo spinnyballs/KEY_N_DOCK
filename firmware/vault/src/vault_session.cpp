@@ -409,10 +409,10 @@ Status VaultSession::change_pin(const std::uint8_t* new_pin, std::size_t new_pin
   }
   chip_tries_ = n;
   if (n == 0U || !owned) {
-    // It has no tries, or hasn't said yet that it is still this vault's.
-    // Another owner never gives it new ones for this PIN.
+    // It has no tries, or hasn't said yet that it is still this vault's. A PIN
+    // on another owner's chip would work ten times and no more.
     const hal::SeStatus c = own_chip(root);
-    if (c == hal::SeStatus::kRefused || (n == 0U && c != hal::SeStatus::kOk)) {
+    if (c != hal::SeStatus::kOk) {
       crypto::wipe(root, sizeof(root));
       if (c != hal::SeStatus::kRefused) return Status::kBinderError;
       chip_changed_ = true;
