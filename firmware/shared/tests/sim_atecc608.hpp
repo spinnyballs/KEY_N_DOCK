@@ -408,6 +408,8 @@ class SimAtecc608 {
     // test can't find out.
     bool c2_without_mac_parse = false;     // P8: 03 for an encrypted write that is too short
     bool derive_key_parse = false;         // P14: 03 for DeriveKey
+    bool tempkey_proof_other_hash = false; // P28: CheckMac with TempKey as the key hashes something else than CAL
+    bool verify_looks_at_signature = false;  // P28: Verify with a slot that has no public key says 01, not 0F
     bool no_mac_tempkey_no_hmac = false;   // P8b: a TempKey with a NoMac key in it can't be an HMAC key
     bool gendig_tempkey_no_hmac = false;   // P8b: ... no TempKey made by GenDig can
     int torn_write_hits_slot = -1;         // CUT: a data slot write that is cut also damages this slot
@@ -839,7 +841,7 @@ class SimAtecc608 {
           return kOk;
         }
         note("Verify is not modelled: refused");
-        return kExec;
+        return defects.verify_looks_at_signature ? kMiscompare : kExec;
       case kOpSign:
       case kOpSecureBoot:
         note("ECC command 0x%02X is not modelled: refused", op);
@@ -1428,6 +1430,7 @@ class SimAtecc608 {
     msg[84] = sn[0];
     msg[85] = sn[1];
     std::memcpy(msg + 86, other + 11, 2U);
+    if (b1_tk && defects.tempkey_proof_other_hash) msg[68] = 0x01U;
     std::uint8_t expect[32];
     knd::crypto::sha256(msg, sizeof(msg), expect);
     const bool ok = knd::crypto::ct_equal(expect, d + 32, 32U) || defects.checkmac_always_matches;

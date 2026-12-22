@@ -1519,6 +1519,13 @@ void test_ways_without_the_key() {
     CHECK_EQ(p.h.st(kOpNonce, 0x03U, 0x0000U, seq(0x00U, 32U)), kOk);
     CHECK_EQ(p.h.st(kOpVerify, 0x00U, 0x0004U, Bytes(64, 0x11U)), on ? kOk : kExec);
     CHECK_EQ(opens(p, 7U), on);
+    Provisioned q(72U);
+    q.chip.defects.verify_looks_at_signature = on;
+    q.chip.defects.tempkey_proof_other_hash = on;
+    q.chip.defects.auth_by_tempkey = true;
+    CHECK_EQ(q.h.st(kOpVerify, 0x00U, 0x0004U, Bytes(64, 0x11U)), on ? kMiscompare : kExec);
+    CHECK_EQ(fake(q, Way{0x02U, false}, 4U), on ? kMiscompare : kOk);
+    CHECK_EQ(opens(q, 7U), !on);
   }
   // ECDH with the private key 1 in TempKey: the x of the point goes back into TempKey.
   for (bool random : {false, true}) {

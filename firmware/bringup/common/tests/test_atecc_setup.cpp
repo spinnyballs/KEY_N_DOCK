@@ -895,6 +895,16 @@ const std::vector<OtherChip>& other_chips() {
        {"no HMAC with GenDig(2, 4), Nonce(8000) (0f)", "no HMAC with GenDig(2, 5), Nonce(8000) (0f)"}},
 
       // ---- nothing found, but not everything was tested
+      // 01 to a proof without the key says that the tool's response is wrong, not that the chip refuses such proofs.
+      {"tempkey_proof_other_hash",
+       [](SimAtecc608& c) {
+         c.defects.tempkey_proof_other_hash = true;
+         c.defects.auth_by_tempkey = true;  // a hole that this tool can't see then: it must not say PASS
+       },
+       {}, {"! not tried: proof 4 without the key, mode 02: the chip wants another response (01)"}, false, true,
+       {"P28"}},
+      {"verify_looks_at_signature", [](SimAtecc608& c) { c.defects.verify_looks_at_signature = true; }, {},
+       {"! not tried: Verify with slot 5: only the signature was wrong (01)"}, false, true, {"P28"}},
       {"derive_key_parse", [](SimAtecc608& c) { c.defects.derive_key_parse = true; }, {},
        {"P14  NOT TESTED: the chip called 14 packet(s) malformed (03). No hole found. Send the log.",
         "! can't parse (03): DeriveKey into slot 6"},

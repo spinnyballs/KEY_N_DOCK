@@ -226,12 +226,12 @@ bool read_count(Atecc608& se, std::uint32_t& count) noexcept {
 }
 
 // Whose key an owner slot has.
-enum class Owner : std::uint8_t { kFactory, kBench, kOther, kNoAnswer };
+enum class Owner : std::uint8_t { kFactoryKey, kTestOwner, kUnknown, kNoAnswer };
 const char* owner_text(Owner o, bool both_unknown) noexcept {
   switch (o) {
-    case Owner::kFactory: return "factory key";
-    case Owner::kBench: return "test owner";
-    case Owner::kOther: return both_unknown ? "unknown key" : "half written";
+    case Owner::kFactoryKey: return "factory key";
+    case Owner::kTestOwner: return "test owner";
+    case Owner::kUnknown: return both_unknown ? "unknown key" : "half written";
     case Owner::kNoAnswer: return "no answer";
   }
   return "?";
@@ -241,7 +241,7 @@ const char* owner_text(Owner o, bool both_unknown) noexcept {
 Owner owner_in(Atecc608& se, const std::uint8_t sn[kSnBytes], std::uint8_t slot) noexcept {
   std::uint8_t root[32], key[32], rand_out[32], response[32];
   bench_root(sn, root);
-  Owner found = Owner::kOther;
+  Owner found = Owner::kUnknown;
   for (const bool bench : {false, true}) {
     AteccLimit::owner_key(bench ? root : nullptr, sn, key);
     bool yes = false, no = false;
@@ -253,7 +253,7 @@ Owner owner_in(Atecc608& se, const std::uint8_t sn[kSnBytes], std::uint8_t slot)
       no = !yes && (status == Atecc608::kStatusMiscompare || status == Atecc608::kStatusExecution);
     }
     if (yes || !no) {
-      found = !yes ? Owner::kNoAnswer : bench ? Owner::kBench : Owner::kFactory;
+      found = !yes ? Owner::kNoAnswer : bench ? Owner::kTestOwner : Owner::kFactoryKey;
       break;
     }
   }
@@ -294,7 +294,7 @@ bool look_and_repair(const AteccBench& b, AteccLimit& limit, const std::uint8_t 
         b.se.last_status());
     return false;
   }
-  const bool unknown = four == Owner::kOther && five == Owner::kOther;
+  const bool unknown = four == Owner::kUnknown && five == Owner::kUnknown;
   say(b, "found: slot 4 %s, slot 5 %s, match %s", owner_text(four, unknown), owner_text(five, unknown),
       AteccLimit::decode_match(block, match) ? "good" : "half written");
   if (unknown) {
@@ -308,10 +308,11 @@ bool look_and_repair(const AteccBench& b, AteccLimit& limit, const std::uint8_t 
   SeStatus st = restore_factory(limit, sn);
   // A repair writes only what needs it. Once more, so that both slots have been
   // written: that shows that the two write keys are still good.
-  if (st == SeStatus::kOk && (four != Owner::kFactory || five != Owner::kFactory)) st = restore_factory(limit, sn);
+  const bool cut = four != Owner::kFactoryKey || five != Owner::kFactoryKey;
+  if (st == SeStatus::kOk && cut) st = restore_factory(limit, sn);
   const bool repaired = st == SeStatus::kOk && limit.tries_left(tries) && tries == hal::kSeTryWindow &&
-                        owner_in(b.se, sn, plan::kSlotOwner) == Owner::kFactory &&
-                        owner_in(b.se, sn, plan::kSlotOwner2) == Owner::kFactory;
+                        owner_in(b.se, sn, plan::kSlotOwner) == Owner::kFactoryKey &&
+                        owner_in(b.se, sn, plan::kSlotOwner2) == Owner::kFactoryKey;
   if (!repaired) {
     say(b, "ERR not back to the factory key and 10 tries (%s). Start it again. If it stays so:",
         st != SeStatus::kOk ? se_text(st) : "the check after it");
@@ -490,7 +491,8 @@ bool hand_over_and_back(AteccLimit& limit, const std::uint8_t sn[kSnBytes], cons
   bool ok = st == SeStatus::kOk;
   if (ok) {
     what = "10 tries after adopt";
-    ok = limit.tries_left(tries) && tries == hal::kSeTryWindow;
+    if (!limit.tries_left(tries)) st = SeStatus::kNoAnswer;
+    ok = st == SeStatus::kOk && tries == hal::kSeTryWindow;
   }
   if (ok) {
     what = "refill with the old key must be refused";
@@ -967,6 +969,16 @@ class SpareTest {
                            : sizeof(text_) - 1U;
   }
   Verdict fail_unless(bool ok) const noexcept { return ok ? Verdict::kPass : Verdict::kFail; }
+  // kNotRun with a reason for its line. Without one run() has the words, and
+  // whatever the test noted so far is not printed.
+  KND_PRINTF_LIKE(2, 3) Verdict cannot(const char* fmt, ...) noexcept {
+    va_list ap;
+    va_start(ap, fmt);
+    std::vsnprintf(text_, sizeof(text_), fmt, ap);
+    va_end(ap);
+    reason_ = true;
+    return Verdict::kNotRun;
+  }
   // Did the chip say yes or no? "Can't parse" is neither, and gets counted.
   bool answered(Got g) noexcept {
     if (g == Got::kMalformed) ++malformed_;
@@ -1186,6 +1198,7 @@ class SpareTest {
   // of the current test
   std::uint8_t refusals_ = 0;      // which of 0F, 01, 03 the chip has answered
   unsigned taken_ = 0, malformed_ = 0, untried_ = 0;  // what must_refuse() and its like have seen
+  bool reason_ = false;            // text_ says why the test could not be run
   char text_[kLine - 23U] = {};    // room for "P28b VALUE " and " [0f 01 03]"
   std::size_t used_ = 0;
 };
@@ -1446,8 +1459,7 @@ SpareTest::Verdict SpareTest::p5() noexcept {
   std::size_t size = 36U;
   while (!se_.command(Atecc608::kOpSha, kShaReadContext, 0U, nullptr, 0U, context, size, kWaitSha)) {
     if (size == sizeof(context)) {
-      note("the state of a plain SHA can't be read either (0x%02x)", se_.last_status());
-      return Verdict::kNotRun;
+      return cannot("the state of a plain SHA can't be read either (0x%02x)", se_.last_status());
     }
     size = sizeof(context);
   }
@@ -1897,8 +1909,9 @@ SpareTest::Verdict SpareTest::p25() noexcept {
   SeStatus st = SeStatus::kOk;
   if (!hand_over_and_back(limit_, sn_, what, st)) {
     (void)restore_factory(limit_, sn_);
-    note("hand-over, step \"%s\": %s", what, se_text(st));
-    return st == SeStatus::kNoAnswer ? Verdict::kNotRun : Verdict::kFail;
+    if (st == SeStatus::kNoAnswer) return cannot("hand-over, step \"%s\": %s", what, se_text(st));
+    note("hand-over, step \"%s\": %s", what, st == SeStatus::kOk ? "wrong" : se_text(st));
+    return Verdict::kFail;
   }
   note("4+7 can't write slot 4, 5+1 can't write slots 5 and 3; hand-over and back works");
   return Verdict::kPass;
@@ -1955,8 +1968,7 @@ SpareTest::Verdict SpareTest::p27() noexcept {
       if (slot != kSlotUnused) {
         if (!must_refuse(g, "MAC %02x with slot %u", mode, slot)) return Verdict::kNotRun;
       } else if (g != Got::kYes) {
-        note("MAC %02x does not work with slot %u either: a refusal proves nothing", mode, slot);
-        return Verdict::kNotRun;
+        return cannot("MAC %02x does not work with slot %u either: a refusal proves nothing", mode, slot);
       }
     }
   }
@@ -2389,8 +2401,9 @@ SpareTest::Verdict SpareTest::p20() noexcept {
   return fail_unless(enough(awake_ms));
 }
 
-// Runs one test, and once more when an answer was missing: one packet lost on
-// the bench wires must not decide anything. What the chip has accepted in either
+// Runs one test, and once more when an answer was missing or a step before the
+// real question failed: one packet lost on the bench wires must not decide
+// anything. What the chip has accepted in either
 // run counts. Prints the line of the test.
 SpareTest::Verdict SpareTest::judged(const Test& t) noexcept {
   taken_ = 0U;
@@ -2398,11 +2411,12 @@ SpareTest::Verdict SpareTest::judged(const Test& t) noexcept {
   for (unsigned run = 0; run < 2U; ++run) {
     used_ = 0;
     text_[0] = '\0';
+    reason_ = false;
     refusals_ = 0U;
     malformed_ = untried_ = 0U;
     v = (this->*t.run)();
     if (v != Verdict::kNotRun || taken_ != 0U || malformed_ != 0U) break;
-    if (run == 0U) say(b_, "     %s: an answer was missing (status 0x%02x), so once more", t.name, status_);
+    if (run == 0U) say(b_, "     %s: a step it needs did not work (status 0x%02x), so once more", t.name, status_);
   }
   if (taken_ != 0U) {
     v = Verdict::kFail;
@@ -2427,7 +2441,7 @@ SpareTest::Verdict SpareTest::judged(const Test& t) noexcept {
   } else if (untried_ != 0U) {
     say(b_, "%-4s NOT TESTED: %u thing(s) could not be tried, see above. No hole found. Send the log.", t.name,
         untried_);
-  } else if (used_ != 0U) {
+  } else if (reason_) {
     say(b_, "%-4s NOT TESTED: %s", t.name, text_);
   } else {
     say(b_, "%-4s NOT TESTED: a step it needs did not work, twice (last status 0x%02x)", t.name, status_);
