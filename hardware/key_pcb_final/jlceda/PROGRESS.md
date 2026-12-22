@@ -38,6 +38,19 @@ and `CE` on `VOUT` come along. It stops if a carrier part is neither used, dropp
 5. Battery wire pads are 3.0 x 3.5 mm (draft: 3.0 x 2.5). They use the library part `BTC-3531-BN01` only for its pad; it is marked not for the BOM. Its solder paste opening is still there and should be closed before ordering.
 6. Test pads are 0.5 mm.
 
+## Clock chip: RX8900CE:UB3 only (Roshan, 2026-12-22)
+
+Not drawn yet; it belongs to the Vault section. `C46042255`, 3.2 x 2.5 x 1.0 mm, I2C `0x32`, no second position for the RV-3028. Figures from Epson's application manual ETM45E-11.
+
+- **Sleep current:** 0.70 uA typical, 1.40 uA maximum at 3 V with temperature compensation every 2 s and `FOE` at GND. The RV-3028 was 0.045 uA.
+- **Battery change:** the clock runs down to 1.6 V, so `C_VB1..4` (4 x 22 uF) hold it for about 3 minutes at best and about 1 minute at worst (calculated from 3.0 V, not measured). The 65 minute target was for the RV-3028. After that the Key shows `NO CLOCK` / `DOCK FIRST` for 2FA codes until it is docked. Changing the battery with USB plugged in avoids it.
+- **Proposed, waits for Roshan:** one Seiko `CPH3225A` (11 mF, 3.3 V, 3.2 x 2.5 x 0.9 mm, polarised) instead of the four 22 uF caps. About 3 to 6 hours by the same sum, before its own leakage, which SII's page does not state. DigiKey 131,838 at $2.62 (2026-12-22); no match in JLC's parts search, so it would be supplied or soldered by hand.
+- **Wiring:** Epson's example 4. Schottky diode from `VAULT_3V3` to `VDD`, capacitor on `VBAT`, 100 nF on both pins, `VDETOFF = 1`, `SWOFF = 0`. Without the diode the backup can drain into the dead 3.3 V rail for up to 1 s. `FOE` to GND; `T1`, `T2`, `FOUT` open.
+- **Before drawing:** check the 3.3 V limit of the CPH3225A against the highest `VAULT_3V3`, and the first power-up slope (`VDD` 1 to 10 ms/V).
+- **`/INT`:** proposed to go to `PC13` with a pull-up, as the firmware's alarm wake expects (that switch is still off).
+
+Stock 2026-12-22: 2,353 at JLC, 2,316 at LCSC, $3.76. DigiKey 56 (the Dock thread's figure).
+
 ## Stock, 2026-12-22
 
 `bom_power_usb.csv`: 39 parts, 23 lines, about 3.35 USD per board, 7 Extended lines. Every line is in stock at JLC and LCSC; the lowest is `TS3USB221ERSER` (6,018).
