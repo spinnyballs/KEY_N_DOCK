@@ -67,10 +67,10 @@
    "dnp": false,
    "half": "dock",
    "nets": {
+    "4": "DOCK_VBUS_RAW",
     "5": "DOCK_VBUS_RAW",
-    "6": "DOCK_VBUS_RAW",
     "2": "DOCK_VBUS_RAW",
-    "4": "DOCK_GND",
+    "6": "DOCK_GND",
     "1": "DOCK_OVP_FB",
     "3": "DOCK_5V"
    }
@@ -547,9 +547,21 @@
    "note": "pin 1 = cathode. The clock chip charges its VBAT pin; a CR2032 must never be charged."
   },
   {
+   "des": "D104",
+   "lcsc": "C81598",
+   "value": "1N4148W",
+   "dnp": false,
+   "half": "dock",
+   "nets": {
+    "1": "DOCK_VBACKUP",
+    "2": "DOCK_3V3"
+   },
+   "note": "pin 1 = cathode. With D103 it makes the clock's own supply. RX8900 on the bare 3V3 rail would let the falling rail drain VBAT for up to 1 s and lose the time (Epson manual 8.8.9)."
+  },
+  {
    "des": "C_VBAT",
-   "lcsc": "C14663",
-   "value": "100nF",
+   "lcsc": "C1592",
+   "value": "1uF",
    "dnp": false,
    "half": "dock",
    "nets": {
@@ -565,7 +577,7 @@
    "half": "dock",
    "nets": {
     "1": "DOCK_GND",
-    "2": "DOCK_3V3",
+    "2": "DOCK_VBACKUP",
     "3": "DOCK_VBACKUP",
     "5": "D_I2C_SCL",
     "7": "D_I2C_SDA",
@@ -580,7 +592,7 @@
    "dnp": false,
    "half": "dock",
    "nets": {
-    "1": "DOCK_3V3",
+    "1": "DOCK_VBACKUP",
     "2": "DOCK_GND"
    }
   },
@@ -594,6 +606,35 @@
     "1": "DOCK_3V3",
     "2": "RTC_INT_N"
    }
+  },
+  {
+   "des": "U107",
+   "lcsc": "C3019759",
+   "value": "RV-3028-C7",
+   "dnp": true,
+   "half": "dock",
+   "nets": {
+    "2": "RTC_INT_N",
+    "3": "D_I2C_SCL",
+    "4": "D_I2C_SDA",
+    "5": "DOCK_GND",
+    "6": "DOCK_VBACKUP",
+    "7": "DOCK_3V3",
+    "8": "DOCK_GND"
+   },
+   "note": "alternative to U104, not fitted"
+  },
+  {
+   "des": "C_U107",
+   "lcsc": "C14663",
+   "value": "100nF",
+   "dnp": true,
+   "half": "dock",
+   "nets": {
+    "1": "DOCK_3V3",
+    "2": "DOCK_GND"
+   },
+   "note": "goes with U107"
   },
   {
    "des": "R_DI2C1",
