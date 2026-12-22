@@ -159,11 +159,14 @@ SeStatus AteccLimit::write_owned(std::uint8_t slot, const std::uint8_t plain[32]
   if (slot == plan::kSlotMatch) {
     // Anyone can work out the match value, and cipher XOR plain is the session
     // key: someone in the middle of the bus could swap this write for his own.
-    // So the 24 bytes the chip ignores get values he can't know in time.
+    // So the 24 bytes the chip ignores get values he can't know in time. A
+    // plain hash with the key in the middle, not an HMAC: the chip answers
+    // HMACs with this key to anybody, as often as he asks.
     std::uint8_t fill[32];
-    crypto::HmacSha256 h;
-    h.init(key, 32U);
+    crypto::Sha256 h;
+    h.init();
     h.update(label_bytes(kFillLabel), sizeof(kFillLabel) - 1U);
+    h.update(key, 32U);
     h.update(rand_out, sizeof(rand_out));
     h.final(fill);
     std::memcpy(block + 8, fill, 24U);

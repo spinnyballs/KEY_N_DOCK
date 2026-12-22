@@ -117,7 +117,9 @@ bool Atecc608::open() noexcept {
   if (!wake()) {
     // Awake already with another answer in its buffer, or a disturbed read:
     // start from sleep, where the next pulse always gives the wake answer.
-    (void)sleep();
+    // A chip that is still busy doesn't even hear that: after a reset of the
+    // STM32 alone it goes on with the last command. Wait for the longest one.
+    for (std::uint32_t t = 0; t < kWaitLockMs && !sleep(); ++t) bus_.delay_us(1000U);
     if (!wake()) return false;
   }
   // A wake pulse does not restart the watchdog of a chip that was awake, so it

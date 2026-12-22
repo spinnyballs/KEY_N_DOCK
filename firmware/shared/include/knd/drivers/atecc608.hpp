@@ -95,7 +95,9 @@ class Atecc608 {
 
   // Wakes the chip for a sequence of commands, with a full watchdog period
   // ahead (0.7 s at least). Also works when the chip is already awake (an OLED
-  // frame on the shared bus can wake it) or has an old answer in its buffer.
+  // frame on the shared bus can wake it), has an old answer in its buffer, or
+  // is still busy with a command from before a reset of the STM32. Takes about
+  // 90 ms to give up when there is no chip.
   [[nodiscard]] bool open() noexcept;
   // idle() + wake(): restarts the watchdog, keeps TempKey and the SHA context.
   [[nodiscard]] bool refresh() noexcept;
