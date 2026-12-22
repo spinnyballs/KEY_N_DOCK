@@ -84,6 +84,10 @@ void knd_flash_test(void) {
  * at UICR.APPROTECT, so write that too; it counts on both, from the next
  * reset. Once per chip, then this returns at once.
  *
+ * The register holds 0xFF on an erased chip, or 0x5A if a development image was
+ * flashed before (knd_flash.ps1). Writing flash can only turn ones into zeros,
+ * so the 0x00 written here works on both.
+ *
  * Not permanent: a full erase over SWD (knd_flash.ps1 comms recover) opens the
  * port again, but also erases the program and the bonds. */
 int knd_lock_debug(void) {

@@ -46,7 +46,7 @@ Sizes on 2026-12-11: Vault 62.0 KB of the 120 KB firmware area (pages 0..59), 22
 | Key bring-up | `key/knd_key_bringup.*` | RTT shell + boot self-test ([day_one_checklist.md](day_one_checklist.md) B3) |
 | Dock app / bring-up, Rev A | `dock-reva/knd_dock_fw.uf2` (production: no USB reset, no `IR` commands), `dock-reva/knd_dock_fw_dev.uf2` (bench / IR calibration), `dock-reva/knd_dock_bringup.uf2` | `KND_DOCK_BOARD=reva` (default) |
 | Dock app / bring-up, modular | `dock-pico/...` | `KND_DOCK_BOARD=pico`: stock Raspberry Pi Pico, 2 MB flash, data area `0x1EC000`, `LED_D` on GP17 |
-| Comms app / bring-up | `comms/knd_comms_fw.hex`, `comms/knd_comms_bringup.hex` | Bring-up = `-DEXTRA_CONF_FILE=bringup.conf` (RTT counters). Neither touches the debug port |
+| Comms app / bring-up | `comms/knd_comms_fw.hex`, `comms/knd_comms_bringup.hex` | Bring-up = `-DEXTRA_CONF_FILE=bringup.conf` (RTT counters). Neither closes the debug port; `knd_flash.ps1` also tells newer chips to leave it open (§3) |
 | Comms release | `comms/knd_comms_fw_release.hex` | For Keys that hold real passwords (`release.conf`, `KND_RELEASE`): the first boot closes the SWD port. The build stops if printk, RTT, logging or a bring-up option is on |
 
 Flashing is `firmware\tools\knd_flash.ps1 <key|comms|dock> <bringup|app|app-dev|app-release|recover> [-Probe cmsis-dap|stlink|jlink] [-Dock reva|pico] [-Rtt]`, and the RTT console is `firmware\tools\knd_rtt.ps1 <key|comms>`. The raw OpenOCD commands below are what these scripts run.
@@ -114,9 +114,11 @@ RTT console (bring-up V2): start OpenOCD without `exit`, then in its telnet port
 **Comms** on `J_SWD_C` (modular set: the U2 breakout's `J4`; needs `COMMS_EN = 1` from the Vault, or 3.3 V into `JP_COMMS`, bring-up §4.5):
 
 ```powershell
-openocd -f interface/cmsis-dap.cfg -f target/nordic/nrf52.cfg -c "program firmware/build-comms/zephyr/zephyr.hex verify reset exit"
+openocd -f interface/cmsis-dap.cfg -f target/nordic/nrf52.cfg -c "program firmware/build-comms/zephyr/zephyr.hex verify" -c "if {[mrw 0x10000130] == 8 && [mrw 0x10000134] >= 5 && [mrw 0x10001208] == 0xffffffff} {flash fillw 0x10001208 0xffffff5a 1}" -c "reset run" -c "shutdown"
 ```
 
-A new nRF52840 may have `APPROTECT` on; `nrfutil device recover` (J-Link) or OpenOCD `nrf52_recover` erases it once (bring-up C3).
+The second command keeps the debug port open. Newer nRF52840s (build code F on, revision 3) close it at every power-up unless `UICR.APPROTECT` (`0x10001208`) holds `0x5A` **and** the program opens it too, which the development images do. An erased chip holds `0xFF` there, so without this each power cycle would lock the debugger out until the next full erase. Older chips are left alone: they want `0xFF`. `knd_flash.ps1` does the same for `comms bringup` and `comms app`, never for `app-release`.
 
-**Release image** (`knd_flash.ps1 comms app-release`): its first boot writes `UICR.APPROTECT` and resets, and from then on SWD is closed. That is not permanent, unlike the Key's RDP 2: `knd_flash.ps1 comms recover` opens the port again, but it erases the program, the settings and the Bluetooth bonds first. So nobody can read or change a chip in place, but someone with a probe can still erase it and load other firmware.
+A new nRF52840 may already have the port closed. `knd_flash.ps1 comms recover` (OpenOCD `nrf52_recover`; with a J-Link also `nrfutil device recover`) erases the chip and opens it (bring-up C3). Flash an image right after, before the Comms power is cut: an empty newer chip has no program to open the port, so it is closed again at the next power-up, whatever the register holds.
+
+**Release image** (`knd_flash.ps1 comms app-release`): its first boot writes `0x00` to `UICR.APPROTECT` and resets, and from then on SWD is closed. That works from an erased chip (`0xFF`) and from one that had a development image (`0x5A`), since flash bits can always go from 1 to 0. The lock is not permanent, unlike the Key's RDP 2: `knd_flash.ps1 comms recover` opens the port again, but it erases the program, the settings and the Bluetooth bonds first. So nobody can read or change a chip in place, but someone with a probe can still erase it and load other firmware.

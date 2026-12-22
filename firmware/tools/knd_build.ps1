@@ -109,7 +109,7 @@ if ($Only -contains 'dock') {
 if ($Only -contains 'comms') {
   $app = "$fw/comms/zephyr"
   # The release image is for a Key that holds real passwords: its first boot
-  # closes the nRF52840's debug port. The other two never touch it.
+  # closes the nRF52840's debug port. The other two leave it as it is.
   foreach ($v in @(@{ name = 'app'; dir = 'build-comms'; extra = @(); file = 'knd_comms_fw.hex' },
                    @{ name = 'release app (real Keys)'; dir = 'build-comms-release'; extra = @('--', '-DEXTRA_CONF_FILE=release.conf'); file = 'knd_comms_fw_release.hex' },
                    @{ name = 'bring-up'; dir = 'build-comms-bringup'; extra = @('--', '-DEXTRA_CONF_FILE=bringup.conf'); file = 'knd_comms_bringup.hex' })) {
