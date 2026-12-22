@@ -334,6 +334,38 @@ class SimAtecc608 {
   // word i). The default leaves words 0, 2, 4, 6 new: the two copies of a match
   // value then differ, which is worse for the host than a clean half.
   std::uint8_t torn_word_mask = 0x55U;
+  // Bytes of an exported SHA context before the buffered message bytes. This
+  // model puts out LE64 length + 8 state words (40). Microchip's hardware test
+  // (atca_tests_sha.c, sha_context) shows LE32 length + 8 state words: 36.
+  // Set 36 to get that layout.
+  std::size_t sha_context_header = 40U;
+  // Last byte of the Info revision: 03 = 608B, 02 = 608A, 05 = 608C (fact sheet row 27).
+  std::uint8_t info_revision = 0x03U;
+
+  // Ways a real chip could break the design, one switch each. All off: then
+  // nothing in the model changes. For the tests of the spare-chip measurements
+  // (bring-up E4), which have to notice every one of them.
+  struct Defects {
+    bool limit_ignored = false;            // P2: limited uses count but are never refused
+    bool works_above_match = false;        // P23: refused at Counter 0 == match only, not above it
+    bool refusal_is_final = false;         // P13: once refused at the match, a higher match does not help
+    bool spare_match_bytes_matter = false; // P21: bytes 8-31 of the match block must be zero
+    std::uint32_t hmac_update_cost = 0U;   // P24: counts per SHA update of a limited HMAC
+    bool second_finalize_answers = false;  // P5: finalize keeps the HMAC context
+    bool hmac_context_open = false;        // P5: read / write context also work on an HMAC (its inner hash)
+    bool update_extra_lowers_counter = false;  // P7: UpdateExtra mode 2 takes one off Counter 0
+    bool write_mac_ignored = false;        // P8
+    bool clear_writes_taken = false;       // P8, P14: clear 32-byte writes to every slot
+    bool req_random_ignored = false;       // P8b: a pass-through nonce passes ReqRandom
+    bool nonce_calc_is_random = false;     // P8b: Nonce with param2 0x8000 sets SourceFlag = Rand
+    bool new_tempkey_keeps_gendig = false; // P8b: pass-through nonce, SHA, KDF leave the GenDig flags
+    bool any_write_key = false;            // P25: a GenDig over any slot authorises any encrypted write
+    bool kdf_into_any_slot = false;        // P14: KDF results may go into slots with PubInfo 0
+    bool kdf_output_allowed = false;       // P6: ChipOptions does not hold KDF results back
+    bool every_slot_lockable = false;      // P18: KeyConfig.Lockable is ignored
+    bool wrong_hmac = false;               // P15: the answer is not the standard HMAC
+  };
+  Defects defects;
 
   // Runs a command whose EEPROM write is cut half way (SimAteccBus Cut::kTorn):
   // a block write leaves the first half of the bytes new and the rest old; a
@@ -408,6 +440,7 @@ class SimAtecc608 {
   knd::crypto::HmacSha256 hmac_ = {};
   unsigned hmac_slot_ = 0;
   bool hmac_limited_ = false;
+  bool refused_for_good_ = false;  // Defects::refusal_is_final
 
   // ------------------------------------------------------------------ small helpers
   KND_SIM_PRINTF_LIKE(2, 3) void note(const char* fmt, ...) {
@@ -502,7 +535,12 @@ class SimAtecc608 {
   }
   void tk_invalidate() { knd::crypto::wipe(&tk_, sizeof(tk_)); }
   void tk_set(const std::uint8_t* v, std::size_t n, bool fixed) {
+    const TempKey old = tk_;
     tk_invalidate();
+    if (defects.new_tempkey_keeps_gendig) {
+      tk_.gen_dig_data = old.gen_dig_data;
+      tk_.key_id = old.key_id;
+    }
     std::memcpy(tk_.value, v, n);
     tk_.valid = true;
     tk_.source_fixed = fixed;
@@ -599,6 +637,11 @@ class SimAtecc608 {
     const std::uint8_t* m = nvm.data[cm >> 4];
     const std::uint32_t a = atecc_detail::le32(m);
     const std::uint32_t b = atecc_detail::le32(m + 4);
+    if (defects.spare_match_bytes_matter) {
+      for (std::size_t i = 8U; i < 32U; ++i) {
+        if (m[i] != 0U) return false;
+      }
+    }
     // GUESS: a multiple of 32 above the counter range is treated as damaged too.
     if (a == b && a % 32U == 0U && a <= atecc_detail::kMatchMax) {
       limit = a;
@@ -620,7 +663,15 @@ class SimAtecc608 {
       return atecc_detail::kExec;
     }
     const std::uint32_t c = nvm.counter[0];
-    if (c >= limit || cost > limit - c) return atecc_detail::kExec;
+    if (defects.limit_ignored || (defects.works_above_match && c > limit)) {
+      counter_add(0, cost);
+      return atecc_detail::kOk;
+    }
+    if (c >= limit || cost > limit - c) {
+      refused_for_good_ = defects.refusal_is_final;
+      return atecc_detail::kExec;
+    }
+    if (refused_for_good_) return atecc_detail::kExec;
     counter_add(0, cost);
     return atecc_detail::kOk;
   }
@@ -737,7 +788,7 @@ class SimAtecc608 {
       case 0x00U:  // revision: 00 00 60 03 is a 608B (fact sheet row 27)
         if (p2 != 0U) return kParse;
         r[2] = 0x60U;
-        r[3] = 0x03U;
+        r[3] = info_revision;
         break;
       case 0x01U:  // KeyValid: only meaningful for ECC keys, none here
         if (p2 > 15U) return kParse;
@@ -804,6 +855,8 @@ class SimAtecc608 {
         if (nonce_calc_keeps_flags) {
           std::memcpy(tk_.value, out, 32U);
           tk_.is_64 = false;
+        } else if (defects.nonce_calc_is_random) {
+          tk_set(out, 32U, false);
         } else {
           tk_set(out, 32U, tk_.source_fixed);
         }
@@ -916,7 +969,7 @@ class SimAtecc608 {
                              const std::uint8_t* mac, std::uint8_t plain[32]) {
     using namespace atecc_detail;
     const unsigned write_key = (slot_config(slot) >> 8) & 0x0FU;
-    if (!tk_.valid || tk_.no_mac || !tk_.gen_dig_data || tk_.key_id != write_key) {
+    if (!tk_.valid || tk_.no_mac || !tk_.gen_dig_data || (tk_.key_id != write_key && !defects.any_write_key)) {
       note("encrypted write to slot %u: TempKey is not a GenDig over WriteKey slot %u", slot, write_key);
       tk_invalidate();
       return kExec;
@@ -936,7 +989,7 @@ class SimAtecc608 {
     std::uint8_t expect[32];
     knd::crypto::sha256(msg, sizeof(msg), expect);
     tk_invalidate();
-    const bool ok = knd::crypto::ct_equal(expect, mac, 32U);
+    const bool ok = knd::crypto::ct_equal(expect, mac, 32U) || defects.write_mac_ignored;
     knd::crypto::wipe(msg, sizeof(msg));
     knd::crypto::wipe(expect, sizeof(expect));
     if (!ok) {
@@ -1026,6 +1079,10 @@ class SimAtecc608 {
       note("write to locked slot %u", slot);
       return kExec;
     }
+    if (defects.clear_writes_taken && big && !enc && !has_mac) {
+      eeprom_write(nvm.data[slot] + off, d, len);
+      return kOk;
+    }
     const std::uint16_t sc = slot_config(slot);
     const unsigned wc = sc >> 12;
     if (wc == 0U || wc == 1U) {  // Always (PubInvalid is treated alike: no public keys here)
@@ -1077,7 +1134,7 @@ class SimAtecc608 {
       note("slot %u has ReqAuth, which is not modelled: refused", slot);
       return kExec;
     }
-    if ((kc & 0x0040U) != 0U && !uses_random_tempkey) {
+    if ((kc & 0x0040U) != 0U && !uses_random_tempkey && !defects.req_random_ignored) {
       note("slot %u has ReqRandom but TempKey was not made with the RNG", slot);
       return kExec;
     }
@@ -1305,6 +1362,10 @@ class SimAtecc608 {
         if (ctx_ == Ctx::kSha) {
           sha_.update(d, n);
         } else {
+          if (hmac_limited_ && defects.hmac_update_cost > 0U) {
+            const std::uint8_t st = charge(hmac_slot_, defects.hmac_update_cost);
+            if (st != kOk) return st;
+          }
           hmac_.update(d, n);
         }
         return kOk;
@@ -1322,12 +1383,15 @@ class SimAtecc608 {
             const std::uint8_t st = charge(hmac_slot_, opt.hmac_final_cost);
             if (st != kOk) return st;
           }
+          const knd::crypto::HmacSha256 kept = hmac_;
           hmac_.update(d, n);
           hmac_.final(out);
           resp_limited_hmac_ = hmac_limited_;
+          if (defects.wrong_hmac) out[31] = static_cast<std::uint8_t>(out[31] ^ 0x80U);
+          if (defects.second_finalize_answers) hmac_ = kept;
         }
         // GUESS: the context is gone after finalize, so one start buys one result.
-        clear_context();
+        if (!(ctx_ == Ctx::kHmac && defects.second_finalize_answers)) clear_context();
         if (target == 0x00U) {
           tk_set(out, 32U, !sha_tempkey_random);
         } else if (target == 0x40U) {
@@ -1378,30 +1442,38 @@ class SimAtecc608 {
         // Read context: SHA256 mode only, never for HMAC (fact sheet row 14, P5).
         // Layout here: total length LE64, state words LE32, buffered bytes.
         if (p2 != 0U || n != 0U) return kParse;
-        if (ctx_ != Ctx::kSha) {
+        if (ctx_ != Ctx::kSha && !(ctx_ == Ctx::kHmac && defects.hmac_context_open)) {
           if (ctx_ == Ctx::kHmac) note("SHA read context during HMAC: refused");
           return kExec;
         }
+        const knd::crypto::Sha256& h = ctx_ == Ctx::kSha ? sha_ : hmac_.inner;
+        const std::size_t words = sha_context_header - 32U;  // where the state words start: 8 or 4
         std::uint8_t c[40 + 64];
-        put_le32(c, static_cast<std::uint32_t>(sha_.total));
-        put_le32(c + 4, static_cast<std::uint32_t>(sha_.total >> 32));
-        for (unsigned i = 0; i < 8U; ++i) put_le32(c + 8 + 4U * i, sha_.h[i]);
-        std::memcpy(c + 40, sha_.buf, sha_.buf_len);
-        set_resp(c, 40U + sha_.buf_len);
+        put_le32(c, static_cast<std::uint32_t>(h.total));
+        if (words == 8U) put_le32(c + 4, static_cast<std::uint32_t>(h.total >> 32));
+        for (unsigned i = 0; i < 8U; ++i) put_le32(c + words + 4U * i, h.h[i]);
+        std::memcpy(c + sha_context_header, h.buf, h.buf_len);
+        set_resp(c, sha_context_header + h.buf_len);
         return kOk;
       }
       case 7U: {
-        if (n < 40U || p2 != n || n != 40U + (d[0] & 0x3FU)) return kParse;
-        if (ctx_ == Ctx::kHmac) {
+        const std::size_t header = sha_context_header;
+        if (n < header || p2 != n || n != header + (d[0] & 0x3FU)) return kParse;
+        if (ctx_ == Ctx::kHmac && !defects.hmac_context_open) {
           note("SHA write context during HMAC: refused");
           return kExec;
         }
-        clear_context();
-        sha_.total = static_cast<std::uint64_t>(le32(d)) | (static_cast<std::uint64_t>(le32(d + 4)) << 32);
-        for (unsigned i = 0; i < 8U; ++i) sha_.h[i] = le32(d + 8 + 4U * i);
-        sha_.buf_len = n - 40U;
-        std::memcpy(sha_.buf, d + 40, sha_.buf_len);
-        ctx_ = Ctx::kSha;
+        if (ctx_ != Ctx::kHmac) {
+          clear_context();
+          ctx_ = Ctx::kSha;
+        }
+        knd::crypto::Sha256& h = ctx_ == Ctx::kSha ? sha_ : hmac_.inner;
+        const std::size_t words = header - 32U;
+        h.total = static_cast<std::uint64_t>(le32(d));
+        if (words == 8U) h.total |= static_cast<std::uint64_t>(le32(d + 4)) << 32;
+        for (unsigned i = 0; i < 8U; ++i) h.h[i] = le32(d + words + 4U * i);
+        h.buf_len = n - header;
+        std::memcpy(h.buf, d + header, h.buf_len);
         return kOk;
       }
       default:
@@ -1508,7 +1580,7 @@ class SimAtecc608 {
       const std::size_t iv_loc = nvm.config[72];
       const bool iv_rule = alg == 2U && tgt == 4U && msg_loc >= 2U && iv_loc != 0xF0U && mlen >= iv_loc + 2U &&
                            msg[iv_loc] == nvm.config[73] && msg[iv_loc + 1U] == nvm.config[74];
-      if (io_prot && !iv_rule && (prot >= 2U || (prot == 1U && tgt == 4U))) {
+      if (io_prot && !iv_rule && !defects.kdf_output_allowed && (prot >= 2U || (prot == 1U && tgt == 4U))) {
         note("KDF output on the bus forbidden by ChipOptions");
         knd::crypto::wipe(result, sizeof(result));
         return kExec;
@@ -1535,7 +1607,7 @@ class SimAtecc608 {
       case 2U: {
         const std::uint16_t kc = key_config(tgt_slot);
         // Only slots with PubInfo = 1 take KDF results.
-        if ((kc & 0x0002U) == 0U || (kc & 0x0001U) != 0U || slot_locked(tgt_slot)) {
+        if (((kc & 0x0002U) == 0U && !defects.kdf_into_any_slot) || (kc & 0x0001U) != 0U || slot_locked(tgt_slot)) {
           note("KDF into slot %u refused (PubInfo 0, private or locked)", tgt_slot);
           st = kExec;
           break;
@@ -1665,7 +1737,7 @@ class SimAtecc608 {
       case 2U: {
         const unsigned slot = (mode >> 2) & 0x0FU;
         if (!data_locked()) return kExec;
-        if ((key_config(slot) & 0x0020U) == 0U) {
+        if ((key_config(slot) & 0x0020U) == 0U && !defects.every_slot_lockable) {
           note("slot lock of slot %u, which is not Lockable", slot);
           return kExec;
         }
@@ -1685,6 +1757,11 @@ class SimAtecc608 {
     if (n != 0U) return kParse;
     if (mode == 2U) {
       // Counter 0 can never go down (DS608 4.4.5); the 508A "decrement" mode must not add uses (P7).
+      if (defects.update_extra_lowers_counter && nvm.counter[0] > 0U) {
+        --nvm.counter[0];
+        counter_encode(nvm.counter[0], nvm.config + 52U);
+        return kOk;
+      }
       note("UpdateExtra decrement mode: refused");
       return kExec;
     }

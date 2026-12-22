@@ -2,6 +2,9 @@
 # knd_build.ps1 put in firmware/out/ (run that first, or pass -Build).
 #
 #   knd_flash.ps1 key   bringup            # Key STM32 over SWD (J_SWD_V)
+#   knd_flash.ps1 key   bringup-atecclock  # bring-up E4 only: the image that can lock the ATECC608B
+#                                          # (atecc setup / sparetest). Build it with knd_build.ps1 -AteccLock.
+#                                          # A lock is PERMANENT. Flash bringup or app again afterwards.
 #   knd_flash.ps1 key   app                # product Vault image (ATECC608B binder)
 #   knd_flash.ps1 key   app-dev            # board A only: software binder (unlocked ATECC)
 #   knd_flash.ps1 key   app-release        # real Keys: release image (security D3)
@@ -21,7 +24,7 @@
 
 param(
   [Parameter(Mandatory = $true, Position = 0)][ValidateSet('key', 'comms', 'dock')][string]$Board,
-  [Parameter(Position = 1)][ValidateSet('bringup', 'app', 'app-dev', 'app-release', 'lock', 'recover')][string]$Image = 'bringup',
+  [Parameter(Position = 1)][ValidateSet('bringup', 'bringup-atecclock', 'app', 'app-dev', 'app-release', 'lock', 'recover')][string]$Image = 'bringup',
   [switch]$IUnderstandPermanent,
   [ValidateSet('cmsis-dap', 'stlink', 'jlink')][string]$Probe = 'cmsis-dap',
   [ValidateSet('reva', 'pico')][string]$Dock = 'reva',
@@ -34,7 +37,7 @@ $fw = Split-Path -Parent $PSScriptRoot
 $out = Join-Path $fw 'out'
 
 if ($Build) {
-  & (Join-Path $PSScriptRoot 'knd_build.ps1') -Only $Board -SkipTests
+  & (Join-Path $PSScriptRoot 'knd_build.ps1') -Only $Board -SkipTests -AteccLock:($Image -eq 'bringup-atecclock')
   if ($LASTEXITCODE -ne 0) { throw 'build failed' }
 }
 
@@ -65,6 +68,12 @@ switch ($Board) {
     }
     $file = switch ($Image) {
       'bringup' { Need "$out/key/knd_key_bringup.elf" }
+      'bringup-atecclock' {
+        Write-Warning 'This image can lock the ATECC608B FOR GOOD. Spare chip first (bringup_plan.md 4.4, E4).'
+        $answer = Read-Host 'Type ATECCLOCK to flash the image that can lock the ATECC608B forever'
+        if ($answer -ne 'ATECCLOCK') { throw 'Not flashed.' }
+        Need "$out/key/knd_key_bringup_atecclock.elf"
+      }
       'app' { Need "$out/key/knd_vault_fw.elf" }
       'app-dev' {
         Write-Warning 'DEV BINDER image: board A only, never a real vault (no offline PIN-guessing protection).'
@@ -74,7 +83,7 @@ switch ($Board) {
         Write-Host 'Release image: shows NOT LOCKED until "knd_flash.ps1 key lock" sets RDP 2.' -ForegroundColor Yellow
         Need "$out/key/knd_vault_fw_release.elf"
       }
-      default { throw 'key: use bringup, app, app-dev, app-release or lock' }
+      default { throw 'key: use bringup, bringup-atecclock, app, app-dev, app-release or lock' }
     }
     Write-Host "Flashing Key (STM32L431) with $file via $Probe ..." -ForegroundColor Cyan
     # connect-under-reset: works even if the running firmware sleeps in STOP2.
