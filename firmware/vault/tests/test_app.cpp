@@ -930,7 +930,7 @@ void app_new_pin_after_words_with_a_bad_chip() {
   open_with_words();
   k.presses(kPin);
   k.binder.fault = SimBinder::Fault::kSilent;
-  k.binder.steps_until_fault = 3;  // serial number, tries_left, bind, then the refill
+  k.binder.steps_until_fault = 4;  // serial number, tries_left, bind, serial number again, then the refill
   k.presses(kPin);
   CHECK(k.shows("PIN SAVED") && k.shows("CHIP ERROR"));
   k.press(Btn::kEnter);

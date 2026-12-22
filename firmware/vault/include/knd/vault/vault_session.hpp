@@ -30,7 +30,9 @@
 // only. For any other one, and for a damaged link, there is no root: the chip
 // is not refilled, not taken over, and no new PIN is bound to it. Somebody may
 // have swapped it for one whose secret he knows. Only the owner can say that
-// he changed it himself, after his 24 words: accept_chip().
+// he changed it himself, after his 24 words: accept_chip(). That ends the old
+// PIN, which was made with the old chip: pin_wrap is all zero until the next
+// change_pin() (has_pin()).
 
 #include <cstddef>
 #include <cstdint>
@@ -81,7 +83,8 @@ class VaultSession {
   // attempt is refused (kLowBattery / kFlashError) and the PIN is not tried.
   // It is taken back if the secure element then gives no answer.
   // A secure element that is silent (kBinderError) or has no tries left
-  // (kChipLimit) is noticed before the strike: that costs nothing.
+  // (kChipLimit) is noticed before the strike: that costs nothing. A vault
+  // without a PIN (kNoPin, see has_pin()) doesn't even ask it.
   // A right PIN gives the element its 10 tries again, see limit_refilled().
   [[nodiscard]] Status unlock(const std::uint8_t* pin, std::size_t pin_len) noexcept;
 
@@ -90,20 +93,26 @@ class VaultSession {
   // If not, see chip_changed().
   [[nodiscard]] Status unlock_with_backup_key(const std::uint8_t backup_key[kBackupKeyBytes]) noexcept;
 
-  // A secure element answered, but it isn't the one this vault belongs to (or
-  // the link in the header is damaged). Nothing was done to it. False again
-  // after lock().
+  // The 24 words or change_pin() met a secure element that isn't this vault's:
+  // another one, the right one after another vault took it over, or the link in
+  // the header is damaged. Nothing was done to it, unless accept_chip() was
+  // called and failed. A silent element says nothing and changes nothing here.
+  // False again after a good accept_chip() or change_pin(), and after lock().
   bool chip_changed() const noexcept { return chip_changed_; }
   // The owner says that he changed the secure element himself: takes it over
-  // and links the vault to it. Only while the 24 words have the vault open
-  // (else kLocked). The PIN needs change_pin() next, it was bound to the old
-  // element. kChipBound: another vault's, see release_chip(). After any error
-  // or a power loss the words and accept_chip() work again.
+  // and links the vault to it. Only while the 24 words have the vault open and
+  // no new PIN was saved since (else kLocked). The old PIN ends here, so
+  // change_pin() comes next. kChipBound: another vault's, see release_chip().
+  // After any error or a power loss the words and accept_chip() work again.
   [[nodiscard]] Status accept_chip() noexcept;
 
+  // False between accept_chip() and the next change_pin(): only the 24 words
+  // open this vault.
+  bool has_pin() const noexcept;
+
   // Re-wraps the MVK under a new PIN (vault must be unlocked). Uses one try of
-  // the secure element and gives it back. kChipChanged: it isn't this vault's;
-  // the PIN did not get near it.
+  // the secure element and gives it back. kChipChanged: it isn't this vault's,
+  // or not any more when the PIN was worked out; nothing was saved.
   [[nodiscard]] Status change_pin(const std::uint8_t* new_pin, std::size_t new_pin_len) noexcept;
 
   // Wipes the MVK from RAM.
@@ -116,12 +125,15 @@ class VaultSession {
   }
 
   // PIN tries left for the screen: the strike log or the secure element,
-  // whichever stops first. The element's number is the one last heard from it
-  // (boot, unlock); if it said nothing at boot, only the strikes count.
+  // whichever stops first. The element's number is the one last heard from it;
+  // if it said nothing since the boot, only the strikes count.
   std::uint32_t tries_left() const noexcept {
     const std::uint32_t s = attempts_left();
     return s < chip_tries_ ? s : chip_tries_;
   }
+  // Asks the element for that number again, for the lock screen. About 0.04 s,
+  // or 0.15 s for one that is silent (simulated chip, longest command times).
+  void refresh_tries() noexcept;
   // After a good unlock, provision or restore: does the secure element belong
   // to this vault and have its 10 tries again? If not, the vault is open all
   // the same and the next good unlock tries again.
@@ -157,6 +169,9 @@ class VaultSession {
   // The full Hard Wipe also calls DeviceConfig::erase_all() and sends
   // CMD_WIPE_BONDS to Comms; that orchestration belongs to the app layer.
   [[nodiscard]] Status wipe() noexcept;
+  // After a wipe() of an open vault: the secure element refused that vault's
+  // own root, so it belongs to another one and needs that one's words.
+  bool wiped_with_foreign_chip() const noexcept { return foreign_after_wipe_; }
 
   // Derives a 32 B sub-key from the MVK for other at-rest secrets (e.g. the
   // sealed K_DOCK in the device config). Requires unlocked().
@@ -210,6 +225,7 @@ class VaultSession {
   hal::SeStatus own_chip(const std::uint8_t root[32]) noexcept;
 
   void close() noexcept;  // lock(), but a Restore can go on
+  void forget_words_root() noexcept;
   void forget_old_root() noexcept;
 
   VaultStore& store_;
@@ -223,9 +239,11 @@ class VaultSession {
   std::uint8_t old_root_[32] = {};
   bool have_old_root_ = false;
   // The owner root while the 24 words have the vault open, for accept_chip().
+  // A new PIN that was saved ends the need for it.
   std::uint8_t words_root_[32] = {};
   bool have_words_root_ = false;
   bool chip_changed_ = false;
+  bool foreign_after_wipe_ = false;
   std::uint32_t chip_tries_ = hal::kSeTryWindow;  // see tries_left()
 };
 

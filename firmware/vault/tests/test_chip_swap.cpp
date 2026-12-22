@@ -31,6 +31,13 @@ bool thief_can_check(const Key& k, const Pin& pin) {
 
 Status words(Key& k) { return k.session.unlock_with_backup_key(kWords.data()); }
 
+// Is the owner root anywhere in the session's RAM?
+bool root_in_ram(const knd::vault::VaultSession& s) {
+  const Key32 root = owner_root(kWords);
+  const auto* p = reinterpret_cast<const std::uint8_t*>(&s);
+  return std::search(p, p + sizeof(s), root.begin(), root.begin() + 24) != p + sizeof(s);
+}
+
 // The question behind all of this. It needs no secret and costs no try.
 void serial_number() {
   Key k(vault_state(3));
@@ -246,7 +253,10 @@ void damaged_link() {
       CHECK(slot_is(d.chip, 4, factory_key(sn)) && slot_is(d.chip, 5, factory_key(sn)));
       CHECK(d.session.accept_chip() == Status::kOk);
       check_own_chip(d);
-      CHECK(d.unlock(kPin) == Status::kOk);
+      // The Key can't tell that this is still the chip of his PIN.
+      CHECK(d.unlock(kPin) == Status::kNoPin);
+      CHECK(words(d) == Status::kOk && d.change_pin(kNewPin) == Status::kOk);
+      CHECK(d.unlock(kNewPin) == Status::kOk);
       check_own_chip(d);
     }
   }
@@ -290,6 +300,222 @@ void chips_that_cannot_be_taken() {
   CHECK(k.session.release_chip(kWords.data()) == Status::kOk);
   CHECK(chip_is_good(k.chip, kWords));
 }
+
+// The vault's own chip was in another Key for a while, and that Key's vault has
+// it now. The link fits, but no refill ever works again.
+void own_chip_with_another_owner() {
+  State s = vault_state();
+  {
+    Key other(s);
+    CHECK(other.limit.release(owner_root(kWords).data()) == SeStatus::kOk);
+    CHECK(other.limit.adopt(owner_root(kOtherWords).data()) == SeStatus::kOk);
+    s = other.save();
+  }
+  Key k(s);
+  CHECK(k.boot() == Status::kOk);
+  CHECK(k.unlock(kPin) == Status::kOk);  // the secret in slot 2 is the same
+  CHECK(!k.session.limit_refilled());
+  k.bus.hmac_starts = 0;
+  CHECK(k.change_pin(kNewPin) == Status::kChipChanged);  // it would work ten times and no more
+  CHECK(words(k) == Status::kOk);
+  CHECK(k.session.chip_changed() && !k.session.limit_refilled());
+  for (int i = 0; i < 3; ++i) CHECK(k.change_pin(kNewPin) == Status::kChipChanged);
+  CHECK(k.session.chip_changed() && k.session.unlocked());
+  CHECK_EQ(k.bus.hmac_starts, 0);
+  CHECK(slot_is(k.chip, 4, owner_key(kOtherWords, serial_of(k.chip))));
+  // The way out is the same as for any other chip.
+  CHECK(k.session.accept_chip() == Status::kChipBound);
+  CHECK(k.session.release_chip(kOtherWords.data()) == Status::kOk);
+  CHECK(k.session.accept_chip() == Status::kOk);
+  check_own_chip(k);
+  CHECK(k.change_pin(kNewPin) == Status::kOk);
+  CHECK(k.unlock(kNewPin) == Status::kOk);
+  check_own_chip(k);
+  // Silent while the words are typed: found out when the new PIN comes.
+  Key late(s);
+  CHECK(late.boot() == Status::kOk);
+  late.bus.loose_to_us = ~0ULL;
+  CHECK(words(late) == Status::kOk && !late.session.chip_changed());
+  late.bus.loose_to_us = 0;
+  late.bus.hmac_starts = 0;
+  CHECK(late.change_pin(kNewPin) == Status::kChipChanged);
+  CHECK(late.session.chip_changed());
+  CHECK_EQ(late.bus.hmac_starts, 0);
+}
+
+// YES ends the old PIN: it was made with the old chip. Until there is a new one
+// no PIN is tried, so nobody wipes his vault with a PIN that was right before.
+void no_pin_after_yes() {
+  Key k(with_other_chip(vault_state(3)));
+  CHECK(k.boot() == Status::kOk && k.session.has_pin());
+  const Bytes old_wrap = headers_in(k.flash.mem).at(0).pin_wrap();
+  CHECK(words(k) == Status::kOk);
+  CHECK(k.session.has_pin());  // not before he has said so
+  CHECK(k.session.accept_chip() == Status::kOk);
+  CHECK(!k.session.has_pin());
+  // A flash dump doesn't have it either.
+  CHECK(std::search(k.flash.mem.begin(), k.flash.mem.end(), old_wrap.begin(), old_wrap.end()) == k.flash.mem.end());
+  CHECK(k.boot() == Status::kOk && !k.session.has_pin());
+  const Bytes flash = k.flash.mem;
+  const std::uint32_t count = k.count();
+  const long writes = k.bus.writes;
+  for (int i = 0; i < 25; ++i) CHECK(k.unlock(i % 2 == 0 ? kPin : kWrongPin) == Status::kNoPin);
+  CHECK(!k.session.unlocked());
+  CHECK_EQ(k.bus.writes, writes);  // the chip wasn't even asked
+  CHECK(k.count() == count && k.flash.mem == flash);
+  CHECK_EQ(k.strikes.outstanding(), 0U);
+  CHECK(words(k) == Status::kOk && entry_is(k, 0, "old-vault"));
+  CHECK(!k.session.chip_changed());
+  CHECK(k.change_pin(kNewPin) == Status::kOk);
+  CHECK(k.session.has_pin());
+  CHECK(k.unlock(kPin) == Status::kWrongPin);
+  CHECK(k.unlock(kNewPin) == Status::kOk);
+  check_own_chip(k);
+  // A Restore and a new vault bring a PIN of their own.
+  CHECK(words(k) == Status::kOk);
+  const Image im = image_of(k, kWords, "old-vault");
+  Key r(with_other_chip(vault_state()));
+  CHECK(r.boot() == Status::kOk && words(r) == Status::kOk);
+  CHECK(r.session.accept_chip() == Status::kOk && !r.session.has_pin());
+  stage(r, im);
+  CHECK(finish_restore(r, im, kPin) == Status::kOk && r.session.has_pin());
+  CHECK(r.unlock(kPin) == Status::kOk);
+}
+
+// Somebody who can switch the bus between two chips puts his own there while
+// the PIN is worked out.
+class Switch final : public knd::hal::IHardwareBinder {
+ public:
+  Switch(knd::vault::AteccLimit& own, knd::vault::AteccLimit& other) : own_(own), other_(other) {}
+  long at = -1;   // the other chip from this call on
+  long calls = 0;
+  bool gone = false;  // nothing at all instead of the other chip
+  bool bind(const std::uint8_t in[32], std::uint8_t out[32]) noexcept override { return ok() && now().bind(in, out); }
+  bool tries_left(std::uint32_t& n) noexcept override { return ok() && now().tries_left(n); }
+  SeStatus settle() noexcept override { return ok() ? now().settle() : SeStatus::kNoAnswer; }
+  SeStatus check_setup() noexcept override { return ok() ? now().check_setup() : SeStatus::kNoAnswer; }
+  bool serial_number(std::uint8_t sn[9]) noexcept override { return ok() && now().serial_number(sn); }
+  SeStatus refill(const std::uint8_t* r) noexcept override { return ok() ? now().refill(r) : SeStatus::kNoAnswer; }
+  SeStatus adopt(const std::uint8_t r[32]) noexcept override { return ok() ? now().adopt(r) : SeStatus::kNoAnswer; }
+  SeStatus release(const std::uint8_t r[32]) noexcept override { return ok() ? now().release(r) : SeStatus::kNoAnswer; }
+
+ private:
+  bool switched() const { return at >= 0 && calls > at; }
+  bool ok() { ++calls; return !(gone && switched()); }
+  knd::vault::AteccLimit& now() { return switched() ? other_ : own_; }
+  knd::vault::AteccLimit &own_, &other_;
+};
+
+void swapped_inside_change_pin() {
+  const State vault = vault_state(), foreign = with_other_chip(vault);
+  int refused = 0, late = 0;
+  for (const bool gone : {false, true}) {
+    for (long at = 0; at < 20; ++at) {
+      Key k(vault), thief(foreign);
+      CHECK(k.boot() == Status::kOk);
+      Switch sw(k.limit, thief.limit);
+      knd::vault::VaultSession s{k.store, k.strikes, k.trng, sw};
+      CHECK(s.unlock_with_backup_key(kWords.data()) == Status::kOk);
+      const sim::SimAtecc608 chip = thief.chip;
+      const Bytes flash = k.flash.mem;
+      sw.calls = 0;
+      sw.at = at;
+      sw.gone = gone;
+      const Status st = s.change_pin(kNewPin.data(), kNewPin.size());
+      if (sw.calls <= at) break;
+      CHECK(s.unlocked());
+      CHECK(!thief_can_check(k, kNewPin));
+      if (st == Status::kOk) {
+        // Only the refill at the end met the other chip. That one gets no PIN.
+        CHECK(!s.chip_changed());
+        ++late;
+      } else {
+        CHECK(st == (gone ? Status::kBinderError : Status::kChipChanged));
+        CHECK_EQ(s.chip_changed(), !gone);
+        CHECK(k.flash.mem == flash);  // the old PIN stays
+        CHECK(slot_is(thief.chip, 4, factory_key(serial_of(chip))));  // and nobody took the other chip over
+        ++refused;
+      }
+      sw.at = -1;
+      sw.gone = false;
+      CHECK(s.unlock_with_backup_key(kWords.data()) == Status::kOk);
+      CHECK(s.change_pin(kNewPin.data(), kNewPin.size()) == Status::kOk);
+      CHECK(s.unlock(kNewPin.data(), kNewPin.size()) == Status::kOk && s.limit_refilled());
+    }
+  }
+  CHECK(refused >= 8 && late >= 2);
+}
+
+// The owner root is worth as much as the chip's try limit.
+void root_leaves_the_ram() {
+  Key k(with_other_chip(vault_state()));
+  CHECK(k.boot() == Status::kOk);
+  CHECK(!root_in_ram(k.session));
+  CHECK(words(k) == Status::kOk);
+  CHECK(root_in_ram(k.session));  // for accept_chip()
+  k.session.lock();
+  CHECK(!root_in_ram(k.session));
+  CHECK(words(k) == Status::kOk && k.session.accept_chip() == Status::kOk);
+  CHECK(root_in_ram(k.session));
+  k.batt.mv = 1000;
+  CHECK(k.change_pin(kNewPin) == Status::kLowBattery);
+  CHECK(root_in_ram(k.session));  // the next try may need it
+  k.batt.mv = 1300;
+  CHECK(k.change_pin(kNewPin) == Status::kOk);
+  CHECK(k.session.unlocked() && !root_in_ram(k.session));  // nothing left to use it for
+  CHECK(k.session.accept_chip() == Status::kLocked);
+  CHECK(words(k) == Status::kOk && root_in_ram(k.session));
+  CHECK(k.session.wipe() == Status::kWiped);
+  CHECK(!root_in_ram(k.session));
+}
+
+// Whose words does the chip want after WIPE ALL? KEEP WORDS must be about the
+// words of the vault that is gone.
+void wipe_with_another_chip() {
+  // It belongs to another vault.
+  Key k(with_other_chip(vault_state(), &kOtherWords));
+  CHECK(k.boot() == Status::kOk && words(k) == Status::kOk);
+  CHECK(k.session.wipe() == Status::kWiped);
+  CHECK(k.session.wiped_with_foreign_chip());
+  CHECK(chip_is_good(k.chip, kOtherWords));
+  // The right one, but another vault took it over.
+  State s = vault_state();
+  {
+    Key other(s);
+    CHECK(other.limit.release(owner_root(kWords).data()) == SeStatus::kOk);
+    CHECK(other.limit.adopt(owner_root(kOtherWords).data()) == SeStatus::kOk);
+    s = other.save();
+  }
+  for (const bool by_pin : {true, false}) {
+    Key o(s);
+    CHECK(o.boot() == Status::kOk && (by_pin ? o.unlock(kPin) : words(o)) == Status::kOk);
+    CHECK(o.session.wipe() == Status::kWiped && o.session.wiped_with_foreign_chip());
+  }
+  // The right one with a damaged link: his words free it, and they are here.
+  Key d(vault_state());
+  CHECK(d.boot() == Status::kOk);
+  KeyBlock kb = d.store.header().keys;
+  kb.cm_link[9] = static_cast<std::uint8_t>(kb.cm_link[9] ^ 1U);
+  CHECK(d.store.update_keys(kb) == Status::kOk);
+  const State damaged = d.save();
+  CHECK(words(d) == Status::kOk && d.session.chip_changed());
+  CHECK(d.session.wipe() == Status::kWiped && !d.session.wiped_with_foreign_chip());
+  CHECK(d.session.chip_free_for(nullptr) == Status::kOk);
+  // Silent, or opened with the PIN: nobody knows, so his words may be needed.
+  for (const bool by_pin : {true, false}) {
+    Key q(damaged);
+    CHECK(q.boot() == Status::kOk && (by_pin ? q.unlock(kPin) : words(q)) == Status::kOk);
+    if (!by_pin) q.bus.loose_to_us = ~0ULL;
+    CHECK(q.session.wipe() == Status::kWiped && !q.session.wiped_with_foreign_chip());
+    q.bus.loose_to_us = 0;
+    CHECK(q.session.chip_free_for(nullptr) == Status::kChipBound);
+    CHECK(q.session.release_chip(kWords.data()) == Status::kOk);
+  }
+  // The answer is about the last wipe only.
+  CHECK(k.session.release_chip(kOtherWords.data()) == Status::kOk);
+  CHECK(k.provision(kPin, kWords) == Status::kOk);
+  CHECK(k.session.wipe() == Status::kWiped && !k.session.wiped_with_foreign_chip());
+}
 }  // namespace
 
 int main() {
@@ -300,5 +526,10 @@ int main() {
   own_chip_never_asks();
   damaged_link();
   chips_that_cannot_be_taken();
+  own_chip_with_another_owner();
+  no_pin_after_yes();
+  swapped_inside_change_pin();
+  root_leaves_the_ram();
+  wipe_with_another_chip();
   return check::finish("vault_test_chip_swap");
 }

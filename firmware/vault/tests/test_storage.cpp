@@ -678,7 +678,7 @@ void no_strike_when_the_chip_is_silent() {
   CHECK(b.session.unlocked() && !b.session.limit_refilled());
   CHECK(entry_ok(b));
   CHECK_EQ(b.strikes.outstanding(), 0U);
-  CHECK_EQ(b.session.tries_left(), 0U);  // no PIN try is possible right now
+  CHECK_EQ(b.session.tries_left(), 10U);  // nobody knows better: the chip has said nothing since the boot
   CHECK(b.session.change_pin(kNewPin, sizeof(kNewPin)) == Status::kBinderError);
   CHECK(b.session.unlocked());
   CHECK(b.session.chip_free_for(nullptr) == Status::kBinderError);
@@ -700,6 +700,20 @@ void no_strike_when_the_chip_is_silent() {
   b.binder.fail = false;
   CHECK(b.session.unlock(kPin, sizeof(kPin)) == Status::kOk);
   check_all_good(b, backup_key);
+
+  // The number on the screen is the last one that the chip gave. A silent chip
+  // doesn't change it, and refresh_tries() asks again.
+  b.binder.count += 4U;
+  b.session.refresh_tries();
+  CHECK_EQ(b.session.tries_left(), 6U);
+  b.binder.no_answer = true;
+  b.session.refresh_tries();
+  CHECK(b.session.unlock_with_backup_key(backup_key) == Status::kOk);
+  CHECK_EQ(b.session.tries_left(), 6U);
+  b.binder.no_answer = false;
+  b.binder.count += 1U;
+  b.session.refresh_tries();
+  CHECK_EQ(b.session.tries_left(), 5U);
 }
 
 void provision_needs_a_free_chip() {
@@ -793,7 +807,7 @@ void change_pin_costs_no_try() {
   // Another vault's chip without tries.
   r.binder.owner = SimBinder::Root{1, 2, 3};
   r.binder.count = r.binder.match;
-  CHECK(r.session.change_pin(kNewPin, sizeof(kNewPin)) == Status::kChipLimit);
+  CHECK(r.session.change_pin(kNewPin, sizeof(kNewPin)) == Status::kChipChanged);
   CHECK(r.session.unlocked());
   CHECK(entry_ok(r));
 }
@@ -819,6 +833,9 @@ void vault_without_a_link() {
   CHECK_EQ(r.session.tries_left(), 0U);
   CHECK(r.session.accept_chip() == Status::kOk);
   check_all_good(r, backup_key);
+  CHECK(r.session.unlock(kPin, sizeof(kPin)) == Status::kNoPin);
+  CHECK(r.session.unlock_with_backup_key(backup_key) == Status::kOk);
+  CHECK(r.session.change_pin(kPin, sizeof(kPin)) == Status::kOk);
   // From here on the PIN refills by itself, and the header is written once only.
   const std::uint32_t gen = r.store.header().generation;
   CHECK(r.session.unlock_with_backup_key(backup_key) == Status::kOk);
