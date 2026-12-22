@@ -5,7 +5,7 @@ copper.json: copper_dump.js output. Reads spec/<name>.json and spec/dnp.json.
 Rules (mm): 0.18 chip to chip, 0.2 chip to SOT, 0.5 chip to QFP (JLC "Minimum spacing for SMD components", 2026-09); JLC asks 1.0 around
 QFN/DFN, which a booster or a USB switch with its capacitor next to it cannot keep, so those are listed as notes.
 HAND: a part that is soldered by hand (dnp.json, all of the IR boards and of the RTC adapter) wants 0.8 to its neighbours, and 0.5 between bodies that only stand side by side.
-On the RTC adapter J1 and TP_CLK are bare holes for wires (no header is fitted), so they are measured from their pads.
+On the RTC adapter J1 and TP_INT are bare holes for wires (no header is fitted), so they are measured from their pads.
 Exit code 1 if a rule is broken.
 """
 import json, math, sys
