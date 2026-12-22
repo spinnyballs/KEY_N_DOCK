@@ -23,7 +23,8 @@ STOCK = {
     "C41378174": ("RP2354A", 4137, 1.2536, "4,416 (SC1511-A4, GBP 0.91)", ""),
     "C42411119": ("AOTA-B201610S3R3-101-T 3.3uH", 3630, 0.3546, "43,381 (GBP 0.16)", "polarity mark matters, copy the Raspberry Pi layout"),
     "C20625731": ("ABM8-272-T3 12 MHz", 5575, 0.3979, "27,483 (NZ$1.30, October copy of the page)", ""),
-    "C46042255": ("RX8900CE:UB3", 2316, 3.8234, "56 (NZ$11.41)", "FLAG: DigiKey low, dearest chip on the board; replaces RV-3028-C7 (0 at both shops)"),
+    "C46042255": ("RX8900CE:UB3", 2316, 3.8234, "56 (NZ$11.41)", "FLAG: DigiKey low, dearest chip on the board; fit this OR U107"),
+    "C3019759": ("RV-3028-C7", 0, 3.6338, "0 (1,000 due 7 May 2027)", "FLAG: out of stock at both shops; second clock position, not fitted"),
     "C81598": ("1N4148W", 1483350, 0.0123, "14,808 (Vishay 1N4148W-E3-08, GBP 0.30); 1N4148W-7-F is at 0", "any 1N4148 in SOD-123"),
     "C130037": ("TLV3201AIDCKR", 21888, 1.2339, "40,210 (NZ$3.76)", ""),
     "C3202699": ("VSMY2940GX01", 1142, 0.787, "86,754 (HK$8.40)", ""),
@@ -129,6 +130,11 @@ two(MAIN, "C_VBAT", "C14663", "100nF", "DOCK_VBACKUP", G)
 add(MAIN, "U104", "C46042255", "RX8900CE", {1: G, 2: V3, 3: "DOCK_VBACKUP", 5: "D_I2C_SCL", 7: "D_I2C_SDA", 9: G, 10: "RTC_INT_N"})
 two(MAIN, "C_U104", "C14663", "100nF", V3, G)
 two(MAIN, "R_INT", "C25804", "10k", V3, "RTC_INT_N")
+# Second clock position (Roshan, 2026-12-22): fit U104 OR U107, never needed together. Same bus (0x32 / 0x52), same INT line
+# (both open drain), same battery path: D103 keeps either chip from charging the CR2032.
+add(MAIN, "U107", "C3019759", "RV-3028-C7", {2: "RTC_INT_N", 3: "D_I2C_SCL", 4: "D_I2C_SDA", 5: G, 6: "DOCK_VBACKUP", 7: V3, 8: G}, dnp=True,
+    note="alternative to U104, not fitted")
+two(MAIN, "C_U107", "C14663", "100nF", V3, G, dnp=True, note="goes with U107")
 two(MAIN, "R_DI2C1", "C23162", "4.7k", V3, "D_I2C_SCL")
 two(MAIN, "R_DI2C2", "C23162", "4.7k", V3, "D_I2C_SDA")
 

@@ -596,6 +596,35 @@
    }
   },
   {
+   "des": "U107",
+   "lcsc": "C3019759",
+   "value": "RV-3028-C7",
+   "dnp": true,
+   "half": "dock",
+   "nets": {
+    "2": "RTC_INT_N",
+    "3": "D_I2C_SCL",
+    "4": "D_I2C_SDA",
+    "5": "DOCK_GND",
+    "6": "DOCK_VBACKUP",
+    "7": "DOCK_3V3",
+    "8": "DOCK_GND"
+   },
+   "note": "alternative to U104, not fitted"
+  },
+  {
+   "des": "C_U107",
+   "lcsc": "C14663",
+   "value": "100nF",
+   "dnp": true,
+   "half": "dock",
+   "nets": {
+    "1": "DOCK_3V3",
+    "2": "DOCK_GND"
+   },
+   "note": "goes with U107"
+  },
+  {
    "des": "R_DI2C1",
    "lcsc": "C23162",
    "value": "4.7k",

@@ -1,5 +1,6 @@
 // Build a schematic page from a spec: places each part by LCSC code and gives every pin a short
 // labelled wire stub (net by name). Args: the spec JSON ({schematic, page, parts:[{des,lcsc,value,nets,dnp}]}).
+// A part may name a system-library device by uuid instead ({dev: uuid}).
 const spec = __CLI__.args;
 const projectId = (await eda.dmt_Project.getCurrentProjectInfo()).uuid;
 const id = { projectId, schematicName: spec.schematic, pageName: spec.page };
@@ -17,19 +18,21 @@ for (const p of spec.parts) {
 }
 // 2. resolve devices + geometry
 const devs = {};
+const SYS = await eda.lib_LibrariesList.getSystemLibraryUuid(), key = p => p.dev || p.lcsc;
 for (const p of spec.parts) {
-  if (!devs[p.lcsc]) {
-    const r = await eda.lib_Device.getByLcscIds(p.lcsc); const d = Array.isArray(r) ? r[0] : r;
-    if (!d) throw new Error('LCSC not found ' + p.lcsc);
-    const g = await eda.lib_Symbol.getGeometry(d.symbol.uuid, d.symbol.libraryUuid);
-    devs[p.lcsc] = { d, g };
+  if (!devs[key(p)]) {
+    const r = p.dev ? await eda.lib_Device.get(p.dev, SYS) : await eda.lib_Device.getByLcscIds(p.lcsc); const d = Array.isArray(r) ? r[0] : r;
+    if (!d) throw new Error('part not found ' + key(p));
+    const sym = d.symbol || d.association.symbol;
+    const g = await eda.lib_Symbol.getGeometry(sym.uuid, sym.libraryUuid);
+    devs[key(p)] = { d, g };
   }
 }
 // 3. shelf layout (largest first keeps rows tidy)
-const order = [...spec.parts].sort((a, b) => { const A = devs[a.lcsc].g.bodyBBox, B = devs[b.lcsc].g.bodyBBox; return (B.maxY - B.minY) - (A.maxY - A.minY); });
+const order = [...spec.parts].sort((a, b) => { const A = devs[key(a)].g.bodyBBox, B = devs[key(b)].g.bodyBBox; return (B.maxY - B.minY) - (A.maxY - A.minY); });
 const X0 = spec.originX ?? 40, Y0 = spec.originY ?? 800; let cx = 0, cy = 0, rowH = 0; const pos = {};
 for (const p of order) {
-  const bb = devs[p.lcsc].g.fullBBox || devs[p.lcsc].g.bodyBBox;
+  const bb = devs[key(p)].g.fullBBox || devs[key(p)].g.bodyBBox;
   const w = (bb.maxX - bb.minX) + 2 * (STUB + PADX), h = (bb.maxY - bb.minY) + 2 * (STUB + PADY);
   if (cx > 0 && cx + w > ROWW) { cx = 0; cy -= rowH; rowH = 0; }
   const x = X0 + Math.round((cx + STUB + PADX - bb.minX) / 10) * 10, y = Y0 + Math.round((cy - STUB - PADY - bb.maxY) / 10) * 10;
@@ -38,7 +41,7 @@ for (const p of order) {
 // 4. place + stubs
 const placed = {};
 for (const p of spec.parts) {
-  const { d } = devs[p.lcsc]; const [x, y] = pos[p.des];
+  const { d } = devs[key(p)]; const [x, y] = pos[p.des];
   const props = {}; if (p.value) props['Value'] = p.value;
   let r = await eda.sch_SourcePrimitiveComponent.add({ ...id, libraryUuid: d.libraryUuid, name: d.name, x, y, designator: p.des, properties: props });
   if (!r.ok) { r = await eda.sch_SourcePrimitiveComponent.add({ ...id, libraryUuid: d.libraryUuid, name: d.name, x, y, designator: p.des }); log.push(`${p.des}: props rejected`); }

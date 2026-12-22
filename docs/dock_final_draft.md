@@ -16,7 +16,7 @@ Status: **draft for review, 2026-12-22.** Nothing ordered, boards not drawn yet.
 1. **Flat D-pad over five tiny buttons** instead of a joystick: a printed cross over four `TS-1187A` and a separate middle button over a fifth. The parts never run out (350,180 in stock, $0.02 each); the feel depends on the print.
 2. **Chip: `RP2354A`** (RP2350 with 2 MB flash inside) instead of the RP2040. It can refuse firmware that isn't signed, which closes the reflash hole in [security](security/). The dev carrier keeps its RP2040 Pico. Still to do: port the Dock firmware (new board header and `PICO_PLATFORM`; a Pico 2 fits the carrier's Pico socket for testing) and set up signing.
 
-Proposed here and **not** decided by him yet: the `RX8900CE` clock (section 3).
+3. **Clock: room for two chips, one is fitted.** `RX8900CE` (`U104`) and `RV-3028-C7` (`U107`) each get their own position, so the choice can wait until one is bought.
 
 ## 2. Two boards
 
@@ -36,7 +36,7 @@ Same blocks as the Dock half of the dev board, with these differences:
 | Block | Final Dock | Why |
 | :--- | :--- | :--- |
 | Chip | `RP2354A`, its own switching regulator with the Raspberry Pi inductor and layout, 12 MHz crystal, BOOTSEL button inside the case, SWD holes | See section 1 |
-| Clock | `RX8900CE:UB3` (I2C, ±5 ppm) with a `1N4148W` and 1 kΩ to the CR2032 | The RV-3028 is out of stock at both shops. The Dock's clock sets the Key's clock for 2FA codes: ±20 ppm (PCF8563) can drift about 52 s a month, ±5 ppm about 13 s. This chip charges its battery pin, so the diode must stay: a CR2032 must not be charged. Needs a new driver in `firmware/shared` (today: RV-3028 and PCF8563) |
+| Clock | Fit one of `U104` `RX8900CE:UB3` (±5 ppm, in the parts list) or `U107` `RV-3028-C7` (±1 ppm). Each has its own 100 nF; both share the I2C bus (`0x32` / `0x52`), the interrupt line and the battery path from the CR2032 through 1 kΩ and a `1N4148W` | The RV-3028 is out of stock at both shops, so the choice waits until one is bought. The Dock's clock sets the Key's clock for 2FA codes: ±20 ppm (PCF8563) can drift about 52 s a month, ±5 ppm about 13 s, ±1 ppm about 3 s. The RX8900 charges its battery pin, so the diode must stay: a CR2032 must not be charged. The RV-3028 works behind the same diode (it runs down to 1.1 V, and its charger is off by default). The RX8900 needs a new driver in `firmware/shared` (today: RV-3028 and PCF8563) |
 | Buttons | D-pad on GP18 to GP22 (up, down, left, right, press), each with 1 kΩ and 100 nF; `RESTORE` and `USB_MSC` buttons are gone | Roshan's decision; menus do both jobs. All five pins are free on the dev carrier's Pico header |
 | IR driver | 10 kΩ from the gate of `Q102` to ground | LED stays off while the chip is in reset |
 | IR values | `R_DIR`, `R_DLD`, `R_DTH1/2` as on the dev board | Final values come from the IR bench tests |
