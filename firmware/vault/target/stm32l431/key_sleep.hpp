@@ -4,6 +4,9 @@
 // STOP2, so an open session never sleeps without the STM32's sleep timer set
 // for the next lock. The Key then wakes by itself, locks, and sleeps on
 // without a timer. If the timer can't be started, it locks first.
+// The same goes for a secret in RAM without a session (an unfinished setup,
+// typed words, a half-typed PIN: App::kSecretIdleMs). If the timer can't be
+// started then, the Key stays awake until the app has dropped it.
 //
 // Kept apart from main() so that the host tests (tests/test_key_sleep.cpp)
 // run these very steps. `Hw` is the chip there or here:
@@ -20,7 +23,7 @@
 namespace knd::stm32 {
 
 struct SleepReport {
-  bool slept = false;
+  bool slept = false;  // false: a lock is due first, or no timer (see above)
   WakeSource woke_by = WakeSource::kNone;
   std::uint32_t rtc_before = 0;  // clock chip readings around the sleep
   std::uint32_t rtc_after = 0;
@@ -33,8 +36,13 @@ SleepReport sleep_once(vault::App& app, Hw& hw) noexcept {
   const std::uint32_t due = app.ms_until_lock(armed_at);
   if (due == 0U) return r;  // the next tick() locks; sleep after that
   const bool timer = due != vault::App::kNoLockDue && hw.timer_start(due);
-  // Before the display goes off: locking may write to flash and read the RTC.
-  if (!timer) app.lock();  // nothing to do when no session is open
+  if (due != vault::App::kNoLockDue && !timer) {
+    // Awake, the millisecond clock runs and tick() keeps the 10 min. Dropping
+    // a setup at the first nap, 30 s after a press, would be the other way.
+    if (!app.unlocked()) return r;
+    // Before the display goes off: locking may write to flash and read the RTC.
+    app.lock();
+  }
 
   // RTC first, while the OLED still has its supply: on the shared bus an
   // unpowered module can pull I2C1 down.

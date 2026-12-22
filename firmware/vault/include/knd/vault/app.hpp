@@ -22,7 +22,10 @@
 //      unlocked session never lasts more than 10 min
 //   F8 (security_report.md): the PIN is also asked before PAIR DOCK and
 //      before a Restore over an existing vault, from the lock menu too. A
-//      forgotten PIN is replaced right after the 24 words opened the vault
+//      forgotten PIN is replaced right after the 24 words opened the vault;
+//      without a new PIN the Key locks again
+//   Secrets typed or shown while no vault is open (a first setup, the 24
+//      words, a half-typed PIN) are dropped after 10 min without a press
 
 #include <cstddef>
 #include <cstdint>
@@ -60,6 +63,9 @@ class App {
   static constexpr std::uint32_t kCommsOffMs = 60000U;     // D11
   static constexpr std::uint32_t kLockAfterTypeMs = 30000U;   // security D1 (Roshan)
   static constexpr std::uint32_t kSessionCapMs = 600000U;     // security D1
+  // Secrets in RAM without an open vault (see secret_held()). Longer than the
+  // auto-lock: people write 24 words on paper during the setup.
+  static constexpr std::uint32_t kSecretIdleMs = 600000U;
   // Security D2: wait before the next PIN try, by strikes already used
   // (index 0..9). Applied at boot too, so a power cut does not skip it.
   static constexpr std::uint32_t kPinWaitMs[10] = {0U, 0U, 0U, 30000U, 60000U, 120000U,
@@ -91,16 +97,19 @@ class App {
   void tick(std::uint32_t now_ms) noexcept;
 
   // How long until tick() locks the open session by itself: 2 min without a
-  // press, 30 s after typing, or the 10 min cap, whichever comes first. tick()
-  // locks exactly when this reads 0. main() sets the sleep timer with it.
-  // kNoLockDue: no session is open, or a transfer with the Dock holds the
-  // lock back (the Key does not sleep then).
+  // press, 30 s after typing, or the 10 min cap, whichever comes first. With
+  // no session open but a secret in RAM (a setup in progress, typed words, a
+  // half-typed PIN): until tick() drops that, 10 min after the last press.
+  // tick() does it exactly when this reads 0. main() sets the sleep timer
+  // with it. kNoLockDue: nothing secret is in RAM, or a transfer with the
+  // Dock holds the lock back (the Key does not sleep then).
   static constexpr std::uint32_t kNoLockDue = 0xFFFFFFFFU;
   [[nodiscard]] std::uint32_t ms_until_lock(std::uint32_t now_ms) const noexcept;
   // Locks an open session now, like the auto-lock (display off). main() calls
   // it when the Key goes to sleep and the sleep timer can't be used. Does
   // nothing when no session is open.
   void lock() noexcept;
+  bool unlocked() const noexcept { return d_.session.unlocked(); }
 
   // After a sleep in STOP2, where the millisecond clock stood still.
   // `rtc_before_s` and `rtc_after_s` are the RTC's seconds counter, read just
@@ -115,6 +124,12 @@ class App {
   // session is locked at once and 0 is returned (Roshan, 2026-12-18). It is an
   // ordinary lock: the PIN opens it, no try is used and nothing is wiped. The
   // PIN wait of security D2 does not move, which is the safe side.
+  // With no session open but a secret in RAM (kSecretIdleMs), `at_least_ms`
+  // is returned instead: a nap of the Key must not throw away the words that
+  // someone is writing down, and the 10 min still run out, because a Key left
+  // alone is woken by its timer again and again. What this does not count is
+  // a sleep that something else ended before the timer (a press in a pocket
+  // that is not held, the Dock's magnet): each one adds up to 4.5 min.
   //
   // A stopped clock: an RTC that answers but does not count (a crystal that
   // isn't running on the PCF8563 adapter board, say) reads the same before
@@ -190,7 +205,11 @@ class App {
   void open_session(std::uint32_t now_ms) noexcept;  // timers, recents and index of a just opened vault
   void after_unlock(std::uint32_t now_ms) noexcept;  // the first screen of an open vault
   void lock_now() noexcept;
+  bool secret_held() const noexcept;  // without a session: is a secret in RAM?
+  void drop_secret() noexcept;
+  void wipe_typed() noexcept;
   void start_reauth(Reauth r) noexcept;
+  void reauth_action(std::uint32_t now_ms) noexcept;  // what the PIN was asked for
   static const char* reauth_name(Reauth r) noexcept;
   bool need_dock() noexcept;  // false: not docked, and the screen says so
   void rng_error_in_setup() noexcept;
@@ -268,7 +287,8 @@ class App {
   std::uint8_t pin_first_[ui::kPinMaxLen] = {};
   std::size_t new_pin_len_ = 8U;
   bool new_pin_long_ = true;
-  bool pin_after_words_ = false;  // NEW PIN came from the 24 words, not from Settings
+  bool pin_after_words_ = false;  // NEW PIN step after the 24 words: done, or locked again
+  bool words_session_ = false;    // opened with the words, new PIN not saved: don't ask for a PIN
 
   // setup
   std::uint8_t setup_key_[32] = {};

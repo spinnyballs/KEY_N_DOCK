@@ -138,6 +138,30 @@ void type_words_on_key(sim::KeyRig& k, const std::vector<std::string>& words) {
   }
 }
 
+// Receives the Dock's newest backup on Key `k`, which waits in kRestoreRx,
+// and answers "same code as the Dock?" with yes.
+void receive_newest(sim::KeyRig& k, dsim::Rig& dock, Link& l) {
+  CHECK(k.view() == View::kRestoreRx);
+  dock.app->on_ui(kd::UiEvent::kNext, dock.now);
+  dock.app->on_ui(kd::UiEvent::kConfirm, dock.now);
+  CHECK(dock.app->mode() == kd::DockApp::Mode::kRestoring);
+  CHECK(l.run(600000, [&] { return k.view() == View::kRestoreCode; }));
+  CHECK(l.run(3000, [&] { return dock.app->restore().state() == kd::RestoreSender::State::kDone; }));
+  k.press(Btn::kEnter);
+  CHECK(k.view() == View::kRestoreWords);
+}
+
+// Nothing pressed for 10 min with a secret in RAM and no vault open.
+void idle_until_dropped(sim::KeyRig& k) {
+  CHECK(!k.session.unlocked());
+  CHECK_EQ(k.a().ms_until_lock(k.now), kv::App::kSecretIdleMs);
+  k.advance(kv::App::kSecretIdleMs - 1000U, 1000);
+  CHECK_EQ(k.a().ms_until_lock(k.now), 1000U);
+  k.advance(1000U, 1000);
+  CHECK_EQ(k.a().ms_until_lock(k.now), kv::App::kNoLockDue);
+  k.press(Btn::kUp);  // wakes the display only
+}
+
 // Restores Key `b` from the Dock's newest backup. The Dock only sends the
 // image; all 24 words are typed on the Key (security D4, 2026-12-14).
 void restore_to_blank(dsim::Rig& dock, const std::vector<std::string>& words, std::uint64_t seed) {
@@ -174,6 +198,17 @@ void restore_to_blank(dsim::Rig& dock, const std::vector<std::string>& words, st
   CHECK(b.view() == View::kRestoreWords);
   CHECK(b.shows("WORD 1/24"));
   if (snapped) b.snap("restore_words");
+  if (seed == 21U) {
+    // Left alone with the new PIN half typed: over, and back to the setup menu.
+    type_words_on_key(b, words);
+    CHECK(b.view() == View::kRestorePin);
+    b.presses("EEE");
+    idle_until_dropped(b);
+    CHECK(b.view() == View::kSetupMenu);
+    CHECK(!b.store.provisioned());
+    CHECK(b.pick("RESTORE"));
+    receive_newest(b, dock, lb);
+  }
   type_words_on_key(b, words);
   CHECK(b.view() == View::kRestorePin);
   b.presses("EEEEUUUUEU");
@@ -191,19 +226,6 @@ void restore_to_blank(dsim::Rig& dock, const std::vector<std::string>& words, st
   b.boot();
   b.presses("EEEEUUUUEU");
   CHECK(b.view() == View::kHome);
-}
-
-// Receives the Dock's newest backup on Key `k`, which waits in kRestoreRx,
-// and answers "same code as the Dock?" with yes.
-void receive_newest(sim::KeyRig& k, dsim::Rig& dock, Link& l) {
-  CHECK(k.view() == View::kRestoreRx);
-  dock.app->on_ui(kd::UiEvent::kNext, dock.now);
-  dock.app->on_ui(kd::UiEvent::kConfirm, dock.now);
-  CHECK(dock.app->mode() == kd::DockApp::Mode::kRestoring);
-  CHECK(l.run(600000, [&] { return k.view() == View::kRestoreCode; }));
-  CHECK(l.run(3000, [&] { return dock.app->restore().state() == kd::RestoreSender::State::kDone; }));
-  k.press(Btn::kEnter);
-  CHECK(k.view() == View::kRestoreWords);
 }
 
 // Restore over a Key that already has a vault: its PIN comes first, from the
@@ -248,6 +270,22 @@ void restore_over_a_vault(dsim::Rig& dock, const std::vector<std::string>& words
   CHECK(k.view() == View::kRestoreWords);
   k.press(Btn::kUp);  // wakes the display only
   type_words_on_key(k, words);
+  CHECK(k.view() == View::kRestoreReplace);
+  // Left alone at this question or in the middle of the words, the Restore
+  // ends after 10 min: the words and the key they open leave the RAM.
+  idle_until_dropped(k);
+  CHECK(k.view() == View::kLocked);
+  for (const std::size_t n : {3U, 24U}) {
+    k.press(Btn::kBack);
+    CHECK(k.pick("RESTORE"));
+    k.presses(kPin);
+    receive_newest(k, dock, l);
+    CHECK_EQ(k.a().ms_until_lock(k.now), kv::App::kNoLockDue);  // nothing typed yet
+    type_words_on_key(k, {words.begin(), words.begin() + static_cast<long>(n)});
+    if (n == 24U) break;
+    idle_until_dropped(k);
+    CHECK(k.view() == View::kLocked);
+  }
   CHECK(k.view() == View::kRestoreReplace);
   CHECK(k.pick("YES"));
   k.presses("EEEEUUUUEU");

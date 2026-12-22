@@ -1,6 +1,8 @@
 // Host tests for the auto-lock while the Key sleeps (bring-up 3.6b).
 //   The millisecond clock stands still in STOP2, so an open session needs
-//   the sleep timer (LPTIM1) to wake the Key when the next lock is due.
+//   the sleep timer (LPTIM1) to wake the Key when the next lock is due. The
+//   same goes for a secret in RAM without a session: a setup nobody finished,
+//   half-typed words or a half-typed PIN are dropped after 10 min.
 // Three parts: the timer's arithmetic, App::ms_until_lock() against the locks
 // tick() really does, and whole sleeps with stm32::sleep_once(), the code
 // main() runs, on a simulated Key with its own idea of the true time. The
@@ -195,6 +197,14 @@ void lock_only_touches_an_open_session() {
   const View before = k.view();
   k.a().lock();  // no vault yet: the setup menu stays
   CHECK(k.view() == before);
+  (void)k.pick("NEW VAULT");
+  k.presses("UuDd");
+  k.a().lock();  // a setup in progress has its own limit (10 min)
+  CHECK(k.view() == View::kSetupPin);
+  CHECK_EQ(k.a().ms_until_lock(k.now), App::kSecretIdleMs);
+  k.press(Btn::kBack);
+  CHECK_EQ(k.a().ms_until_lock(k.now), App::kNoLockDue);
+  k.press(Btn::kBack);
   setup_vault(k);
   k.a().lock();
   CHECK(!k.session.unlocked());
@@ -283,7 +293,8 @@ struct SleepRig {
   }
   WakeSource stop2() {
     CHECK(!supply);
-    CHECK_EQ(timer_on, k.session.unlocked());  // never asleep with the vault open and no timer
+    // Never asleep with the vault open, or with a secret in RAM, and no timer.
+    CHECK_EQ(timer_on, k.a().ms_until_lock(k.now) != App::kNoLockDue);
     if (sleeps == 0) stopped_us = true_us();
     ++sleeps;
     note_lock();
@@ -315,6 +326,7 @@ struct SleepRig {
   }
   void note_lock() {
     if (locked_us == 0 && !k.session.unlocked()) locked_us = true_us();
+    if (dropped_us == 0 && k.a().ms_until_lock(k.now) == App::kNoLockDue) dropped_us = true_us();
   }
   // Leaves the Key alone until it sleeps with nothing left to wake it.
   void leave_alone() {
@@ -324,6 +336,8 @@ struct SleepRig {
   }
   // From the last press to the lock, in ms of true time.
   std::int64_t locked_after_ms() const { return (locked_us - left_us) / 1000; }
+  // ... and until nothing secret was left in RAM.
+  std::int64_t dropped_after_ms() const { return (dropped_us - left_us) / 1000; }
 
   std::int64_t true_us() const { return static_cast<std::int64_t>(k.now) * 1000 + ahead_us; }
   void awake(std::uint32_t ms) { k.now += ms; }
@@ -350,6 +364,7 @@ struct SleepRig {
   int timer_wakes = 0;
   std::int64_t left_us = 0;
   std::int64_t locked_us = 0;
+  std::int64_t dropped_us = 0;
 };
 
 void check_end_state(SleepRig& r) {
@@ -520,6 +535,116 @@ void a_locked_key_sleeps_without_a_timer(sim::KeyRig& k) {
   CHECK_EQ(r.sleeps, 1);
 }
 
+// ------------------------------------------------------------------ sleeps with a secret and no session
+
+// A blank Key in the middle of its setup: page 1 of the 24 words.
+std::string start_setup_to_the_words(sim::KeyRig& k) {
+  if (!k.a().display_on()) k.press(Btn::kUp);
+  if (k.view() == View::kMessage) k.press(Btn::kEnter);
+  CHECK(k.view() == View::kSetupMenu);
+  CHECK(k.pick("NEW VAULT"));
+  k.presses(kPin);
+  k.presses(kPin);
+  CHECK(k.view() == View::kSetupWords);
+  return k.scr().lines[0];
+}
+
+void check_dropped(SleepRig& r) {
+  CHECK(r.for_good);  // back in STOP2 with no timer running and nothing to wake for
+  CHECK(!r.timer_on);
+  CHECK(!r.k.a().display_on());
+  CHECK_EQ(r.k.a().ms_until_lock(r.k.now), App::kNoLockDue);
+  CHECK(r.dropped_after_ms() >= static_cast<std::int64_t>(App::kSecretIdleMs) - 1100);
+}
+
+void an_unfinished_setup_is_dropped_while_asleep(sim::KeyRig& k) {
+  for (const SleepRig::Chip c : {SleepRig::Chip::kCounting, SleepRig::Chip::kMissing, SleepRig::Chip::kStopped,
+                                 SleepRig::Chip::kStopsInSleep, SleepRig::Chip::kDiesInSleep}) {
+    for (const std::uint32_t lsi : {32000U, 29500U, 34000U}) {
+      (void)start_setup_to_the_words(k);
+      SleepRig r(k, c, lsi, 499999U);
+      r.leave_alone();
+      check_dropped(r);
+      CHECK(k.shows("SETUP") && k.shows("STOPPED"));
+      CHECK(!k.store.provisioned());
+      // 10 min; without a clock chip the timer's lower bound counts, which
+      // makes them up to 1.5 min longer. The timer reaches 262 s at most, so
+      // it is armed again a few times.
+      CHECK(r.dropped_after_ms() <= (c == SleepRig::Chip::kCounting ? 610000 : 690000));
+      CHECK(r.timer_wakes >= 3 && r.timer_wakes <= 10);
+      CHECK_EQ(r.timer_starts, r.timer_wakes);
+    }
+  }
+}
+
+void a_nap_during_setup_loses_nothing(sim::KeyRig& k) {
+  // The display goes off after 30 s while someone writes down the words, and
+  // the Key sleeps. The next press shows the same page, clock chip or not.
+  for (const SleepRig::Chip c : {SleepRig::Chip::kMissing, SleepRig::Chip::kCounting, SleepRig::Chip::kStopped}) {
+    const std::string first = start_setup_to_the_words(k);
+    SleepRig r(k, c);
+    for (int nap = 0; nap < 5; ++nap) {
+      r.event_us = r.true_us() + 100LL * 1000000;
+      SleepReport rep;
+      while (!rep.slept) rep = r.loop_once();
+      CHECK(rep.woke_by == WakeSource::kButtonUp);
+      CHECK(!r.timer_on);
+      k.a().on_button(Btn::kUp, k.now);  // main(), after the 800 ms hold
+      CHECK(k.view() == View::kSetupWords);
+      CHECK(first == k.scr().lines[0]);
+      CHECK_EQ(k.a().ms_until_lock(k.now), App::kSecretIdleMs);
+    }
+    r.leave_alone();
+    check_dropped(r);
+  }
+}
+
+void without_a_timer_a_setup_keeps_the_key_awake(sim::KeyRig& k) {
+  // No sleep timer: rather than losing the words at 30 s, or sleeping on them
+  // for good, the Key stays awake for the 10 min.
+  for (const SleepRig::Chip c : {SleepRig::Chip::kCounting, SleepRig::Chip::kMissing}) {
+    (void)start_setup_to_the_words(k);
+    SleepRig r(k, c);
+    r.timer_dead = true;
+    r.leave_alone();
+    check_dropped(r);
+    CHECK(r.dropped_after_ms() <= 601000);
+    CHECK_EQ(r.sleeps, 1);  // only once it was dropped
+  }
+}
+
+void words_and_pins_on_a_locked_key_are_dropped_while_asleep(sim::KeyRig& k) {
+  for (const bool words : {false, true}) {
+    if (!k.a().display_on()) k.press(Btn::kUp);
+    CHECK(k.view() == View::kLocked);
+    if (words) {
+      k.press(Btn::kBack);
+      CHECK(k.pick("24 WORDS"));
+      k.press(Btn::kEnter);  // the first letter
+      CHECK(k.view() == View::kOverrideWords);
+    } else {
+      k.presses("UuDdEUDEU");
+    }
+    SleepRig r(k, SleepRig::Chip::kMissing);
+    r.leave_alone();
+    check_dropped(r);
+    check_end_state(r);
+    CHECK(k.shows("__________"));
+  }
+}
+
+void sleeps_with_a_secret() {
+  sim::KeyRig k(26);
+  an_unfinished_setup_is_dropped_while_asleep(k);
+  a_nap_during_setup_loses_nothing(k);
+  without_a_timer_a_setup_keeps_the_key_awake(k);
+  k.press(Btn::kUp);
+  k.press(Btn::kEnter);
+  setup_vault(k);
+  k.a().lock();
+  words_and_pins_on_a_locked_key_are_dropped_while_asleep(k);
+}
+
 void whole_sleeps() {
   sim::KeyRig k(25);
   setup_vault(k);
@@ -546,5 +671,6 @@ int main() {
   lock_only_touches_an_open_session();
   the_timer_is_a_lower_bound_for_the_time_asleep();
   whole_sleeps();
+  sleeps_with_a_secret();
   return check::finish("vault_test_key_sleep");
 }

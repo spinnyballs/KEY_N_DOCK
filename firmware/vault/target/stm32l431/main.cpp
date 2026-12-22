@@ -17,7 +17,9 @@
 // (LPTIM1) runs then and wakes the Key when the lock is due; it locks with
 // the display off and goes back to STOP2, now without a timer. If the timer
 // does not start, the Key locks before it sleeps. The steps are in
-// key_sleep.hpp.
+// key_sleep.hpp. The timer also runs when no vault is open but an unfinished
+// setup, typed words or a half-typed PIN are in RAM: those are dropped 10 min
+// after the last press.
 // Time spent in STOP2 is measured with the clock chip and added to the
 // millisecond clock. If the chip can't be read before or after the sleep, or
 // has stopped counting, the Key locks at that wake (App::on_wake), so without
@@ -87,8 +89,7 @@ struct SleepHw {
   void advance(std::uint32_t ms) noexcept { SysTickClock::advance(ms); }
   bool timer_start(std::uint32_t ms) noexcept {
     const bool ok = stm32::SleepTimer::start(ms);
-    KND_LOG("vault open, lock due in %lu ms: sleep timer %s\r\n", static_cast<unsigned long>(ms),
-            ok ? "set" : "FAILED, locking now");
+    KND_LOG("lock due in %lu ms: sleep timer %s\r\n", static_cast<unsigned long>(ms), ok ? "set" : "FAILED");
     return ok;
   }
   std::uint32_t timer_stop() noexcept { return stm32::SleepTimer::stop(); }
@@ -283,7 +284,7 @@ int main() {
       g_gpio.write(board::kVaultLedN, true);
       SleepHw sleep_hw{rtc, display};
       const stm32::SleepReport slept = stm32::sleep_once(app, sleep_hw);
-      if (!slept.slept) continue;  // a lock is due first
+      if (!slept.slept) continue;  // a lock is due first, or the timer failed with a setup in RAM
       const stm32::WakeSource w = slept.woke_by;
       if (slept.rtc_before == 0U || slept.rtc_after == 0U || slept.rtc_after < slept.rtc_before) {
         KND_LOG("RTC not readable around STOP2 (%lu, %lu): session locked\r\n",
