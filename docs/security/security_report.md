@@ -21,7 +21,9 @@ Attack ids in the last column of each table point back to the source: **D** = Do
 | F11 | Random numbers mix the STM32 TRNG, the ATECC608B and the chip ID, with a self-test at start-up. |
 | New | The full wipe cut the Comms power before the Bluetooth bonds were erased; it now waits 1 s. |
 
-Still open: F2 (try limit in the ATECC608B, its own pull request), F9, showing where the Key is about to type and "forget host" (F8, F12), re-keying (F6), F13. None of the fixes has run on hardware yet; the checks are in [bringup_plan.md](../bringup_plan.md).
+F2 (try limit in the ATECC608B) is coded, but it has run on a simulated chip only. It stays open until a real spare chip has passed bring-up E4.
+
+Still open: F9, showing where the Key is about to type and "forget host" (F8, F12), re-keying (F6), F13. None of the fixes has run on hardware yet; the checks are in [bringup_plan.md](../bringup_plan.md).
 
 ---
 
@@ -201,7 +203,7 @@ These become impossible or much more expensive after a fixed point.
 
 | Fix | Closes | Deadline | Why it is fixed in time |
 | :--- | :--- | :--- | :--- |
-| **ATECC608B try limit in the chip:** limited-use bind key on Counter 0 with a counter-match value moved forward only after a good unlock; `CheckMac` authorisation; IO protection key (encrypted I2C); several SE HMAC rounds per try. Reopen D5. Test on the spare chip. | F2, F3, F9 (bus tap) | **Before bring-up E4 locks the first ATECC608B config zone** | The config zone is permanent per chip |
+| **ATECC608B try limit in the chip:** limited-use bind key on Counter 0 with a counter-match value moved forward only after a good unlock; `CheckMac` authorisation; IO protection key (encrypted I2C); several SE HMAC rounds per try. Reopen D5. Test on the spare chip. *Status 2026-12-22: the limit on Counter 0 is coded, on a simulated chip only. Not built: `CheckMac`, encrypted I2C (IO protection does not cover the HMAC answer) and several rounds per try.* | F2, F3, F9 (bus tap) | **Before bring-up E4 locks the first ATECC608B config zone** | The config zone is permanent per chip |
 | **RDP level and release image:** `KND_RELEASE` build (RTT off, dev binder refused at compile time), boot check of RDP, `nSWBOOT0`/`nBOOT0`, write protection on pages 0–59 and BOR; `NOT LOCKED` / `DEV` on screen; `knd_flash.ps1 key lock` and `comms lock` with read-back; `CONFIG_NRF_APPROTECT_LOCK=y` | F4, F10 | **Before any Key holds real passwords** | After RDP 2 there are no firmware updates, so the image must be right first |
 | **Final Key PCB (#12):** potting dam standard; buttons, `VAULT_TX` and I2C on inner layers; SWD and `BOOT0` pads covered; ferrite + capacitor on the nRF52840 supply | F9, side channels | **Before the final Key PCB is ordered** (draft in progress now) | Copper cannot change after fab |
 | **Final Dock chip (#13):** RP2350 (signed boot, OTP keys) instead of RP2040; no SWD pads; BOOTSEL inside the case; tamper seal | F5 | **Before the final Dock PCB** | Only hardware closes the RP2040 reflash |
@@ -234,11 +236,11 @@ These become impossible or much more expensive after a fixed point.
 
 ## 5. Open decisions for Roshan
 
-Each has a recommendation. None has been decided yet.
+Each has a recommendation. None had been decided on 2026-12-12.
 
 | # | Decision | Options | Recommendation | Deadline |
 | :-: | :--- | :--- | :--- | :--- |
-| 1 | **Reopen D5: secure element enforces the PIN try limit** | Keep STM32 strike log as the only limit / ATECC608B counter-limited, authorised, encrypted bind | Reopen it. It is the only fix that changes attack 8 from "a day" to "not practical" | Before bring-up E4 |
+| 1 | **Reopen D5: secure element enforces the PIN try limit** | Keep STM32 strike log as the only limit / ATECC608B counter-limited, authorised, encrypted bind | Reopen it. It is the only fix that changes attack 8 from "a day" to "not practical". *Decided 2026-12-13: reopened* | Before bring-up E4 |
 | 2 | **RDP Level 2 on real Keys** | Level 1 (can regress, RAM readable) / Level 2 (permanent, no firmware updates ever) | Level 2, with the boot check, on any Key that holds real passwords. Accept that a bug fix means a new Key plus a Restore | Before first real use |
 | 3 | **Where the 24 words are typed in a Restore** | Dock by default (today) / Key by default, Dock opt-in / Key only | Key by default, Dock as opt-in after `picotool verify` | Before Restore UI is final |
 | 4 | **PIN retry delay and PIN length** | No delay (today) / growing delay after the 3rd wrong try; keep 3-symbol option / require 6 symbols or 10 presses | Add the delay; make 6 symbols × 10 presses the default and drop 3-symbol PINs | Any time (changes D2) |
