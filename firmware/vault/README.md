@@ -24,7 +24,7 @@ ctest --test-dir firmware/build --output-on-failure
 | `vault_store` | 496 × 128 B AEAD slots, banks A/B (pages 64..127), per-page copy-on-write, header commit |
 | `vault_session` | Provision, PIN unlock (strike first, ATECC608B binding), Backup-Key unlock, PIN change, wipe |
 | `totp` | RFC 6238 TOTP / RFC 4226 HOTP |
-| `comms_link` | 1-way UART frames to the nRF52840, 250 ms / 15 ms pacing, PA9 sequencing, US HID keymap, passkeys |
+| `comms_link` | 1-way UART frames to the nRF52840, 250 ms / 15 ms pacing, 1 s for Comms to erase its pairings, PA9 sequencing, US HID keymap, passkeys |
 | `ir_link` | 940 nm frame codec + parser, backup fingerprint, Backup Export stream, check-in verify |
 | `backup_image` | `vault.enc` image (header + live pages + file MAC) and Restore-side verification |
 | `device_config` | The device config record (pages 62..63, sealed `K_DOCK`, `key_id`, last check-in and Backup time). The dead-man switch was removed 2026-12-13 (security D6) |
@@ -33,7 +33,7 @@ ctest --test-dir firmware/build --output-on-failure
 | `restore_receiver` | Key side of Restore: receives `vault.enc` into the non-live page copies, ACK/NACK, then the user types the 24 words on the Key (nothing about them comes over IR), verifies the file MAC from flash, then one commit with the new PIN |
 | `ui/screen` | What the 64×128 portrait OLED shows (title + 12 lines of 10 characters), 5×7 font, SSD1306 page layout |
 | `ui/input` | Button decoder (short, long 600 ms, Up+Down = Back), press-sequence PIN entry, binary-split text picker, password generator (rejection sampling), weekly recents counter |
-| `app` | The Key's screens and flows: setup, lock, home, entries, new password, settings (PIN asked again), Dock menu, Restore, timers (30 s lock after typing, 10 min cap; `on_wake()` counts the time asleep and locks when the RTC can't give it), Backup reminder |
+| `app` | The Key's screens and flows: setup, lock, home, entries, new password, settings, Dock menu, Restore (the PIN is asked again before settings, Backup, PAIR DOCK and a Restore over an existing vault), a new PIN after the 24 words opened the vault, timers (30 s lock after typing, 10 min cap; `on_wake()` counts the time asleep and locks when the RTC can't give it), Backup reminder |
 | `board_rev_a` | U1 pin map from `docs/pin_connections_netlist.md` §A3, the safe power-on pin state, and the OLED supply and I2C2 pin steps for the modular carrier (`PB0`, `PB13`/`PB14`) |
 | `oled_port` | The OLED's supply switch and bus selector on the modular carrier: `Q_OLED` on `PB0`, and the module found on the shared I2C1 bus or on its own bus I2C2 (`JP_OI2C`) each time the supply comes on. `PB13`/`PB14` go to Analog before the supply is cut |
 | `hal.hpp` | Interfaces the core uses: GPIO, flash, TRNG, clock, UART TX, battery ADC, secure element, I2C port (start/stop) |

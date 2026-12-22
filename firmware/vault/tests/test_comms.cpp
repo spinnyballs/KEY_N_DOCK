@@ -111,7 +111,12 @@ void session_sequencing_and_pacing() {
   // 300 keystrokes -> 3 HID frames (119 + 119 + 62).
   std::vector<HidKeystroke> keys(300, HidKeystroke{0, 0x04});
   CHECK(r.link.type_keys(keys.data(), keys.size()) == Status::kOk);
+  // WIPE_BONDS gives Comms time to erase its flash before the caller may cut
+  // its power; there is no reply to wait for.
+  const std::uint32_t t_wipe = r.clock.now;
   CHECK(r.link.wipe_bonds() == Status::kOk);
+  CHECK(r.clock.now - t_wipe >= knd::hw::kCommsWipeBondsMs);
+  CHECK(r.gpio.state(knd::board::kCommsEn).level);
   char pk[6];
   CHECK(make_passkey(r.trng, pk));
   CHECK(r.link.pair(1, pk) == Status::kOk);

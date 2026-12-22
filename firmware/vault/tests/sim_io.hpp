@@ -5,6 +5,7 @@
 // own I2C2 pins (PB13/PB14) are Analog whenever its supply is off (PB0 not
 // driven LOW).
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <vector>
 
@@ -81,6 +82,7 @@ class SimUart final : public knd::hal::IUartTx {
   void write(const std::uint8_t* d, std::size_t n) noexcept override {
     const auto& tx = gpio.state(knd::board::kVaultTx);
     if (tx.mode != knd::hal::PinMode::kAltFunction) ++bytes_without_af;
+    if (on_write) on_write(d, n);
     for (std::size_t i = 0; i < n; ++i) {
       bytes.push_back(d[i]);
       times.push_back(clock.now);
@@ -93,6 +95,7 @@ class SimUart final : public knd::hal::IUartTx {
   std::vector<std::uint8_t> bytes;
   std::vector<std::uint32_t> times;
   int bytes_without_af = 0;
+  std::function<void(const std::uint8_t*, std::size_t)> on_write;  // called before the bytes go out
 };
 
 }  // namespace sim

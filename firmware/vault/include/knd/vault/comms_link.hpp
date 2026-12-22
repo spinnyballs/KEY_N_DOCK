@@ -61,6 +61,8 @@ class CommsLink {
   [[nodiscard]] Status mode_ble(std::uint8_t host_slot) noexcept;
   [[nodiscard]] Status mode_usb() noexcept;
   [[nodiscard]] Status pair(std::uint8_t host_slot, const char passkey[6]) noexcept;
+  // Blocks for hw::kCommsWipeBondsMs after the frame, so that the caller may
+  // cut the power right after: Comms has erased its bonds by then.
   [[nodiscard]] Status wipe_bonds() noexcept;
 
   // Types `count` keystrokes, split into <= 119-pair frames. Buffers are wiped.

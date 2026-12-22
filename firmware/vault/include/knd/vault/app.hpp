@@ -20,6 +20,9 @@
 //      before Settings (new PIN, output, host pairing, wipe) and before a
 //      Backup; the Key locks 30 s after a password or code is typed; an
 //      unlocked session never lasts more than 10 min
+//   F8 (security_report.md): the PIN is also asked before PAIR DOCK and
+//      before a Restore over an existing vault, from the lock menu too. A
+//      forgotten PIN is replaced right after the 24 words opened the vault
 
 #include <cstddef>
 #include <cstdint>
@@ -151,7 +154,7 @@ class App {
     std::uint16_t sel() const noexcept { return value[cursor]; }
   };
   enum class Act : std::uint8_t { kNone, kDeleteEntry, kInjectAgain, kWipeAll, kReplaceVault };
-  enum class Reauth : std::uint8_t { kSettings, kBackup };
+  enum class Reauth : std::uint8_t { kSettings, kBackup, kPair, kRestore };
 
   // views
   void go(View v) noexcept;
@@ -164,9 +167,13 @@ class App {
   // flows
   void start_setup() noexcept;
   void start_pin_entry(View v, std::size_t len, bool long_press) noexcept;
-  void after_unlock(std::uint32_t now_ms) noexcept;
+  void open_session(std::uint32_t now_ms) noexcept;  // timers, recents and index of a just opened vault
+  void after_unlock(std::uint32_t now_ms) noexcept;  // the first screen of an open vault
   void lock_now() noexcept;
   void start_reauth(Reauth r) noexcept;
+  static const char* reauth_name(Reauth r) noexcept;
+  bool need_dock() noexcept;  // false: not docked, and the screen says so
+  void rng_error_in_setup() noexcept;
   void build_settings() noexcept;
   void note_typed(std::uint32_t now_ms) noexcept;
   void arm_pin_wait(std::uint32_t now_ms) noexcept;
@@ -240,6 +247,7 @@ class App {
   std::uint8_t pin_first_[ui::kPinMaxLen] = {};
   std::size_t new_pin_len_ = 8U;
   bool new_pin_long_ = true;
+  bool pin_after_words_ = false;  // NEW PIN came from the 24 words, not from Settings
 
   // setup
   std::uint8_t setup_key_[32] = {};

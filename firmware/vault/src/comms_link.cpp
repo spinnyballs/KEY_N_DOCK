@@ -153,7 +153,9 @@ Status CommsLink::wipe_bonds() noexcept {
   std::uint8_t p[4];
   const std::uint32_t magic = knd::proto::kWipeBondsMagic;
   std::memcpy(p, &magic, 4);
-  return send(CommsCmd::kWipeBonds, p, sizeof(p));
+  const Status s = send(CommsCmd::kWipeBonds, p, sizeof(p));
+  if (s == Status::kOk) clock_.delay_ms(knd::hw::kCommsWipeBondsMs);
+  return s;
 }
 
 Status CommsLink::type_keys(const HidKeystroke* keys, std::size_t count) noexcept {
