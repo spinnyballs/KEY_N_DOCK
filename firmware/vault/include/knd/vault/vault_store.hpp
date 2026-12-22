@@ -49,9 +49,9 @@ struct KeyBlock {
   std::uint8_t salt[16];
   WrappedKey pin_wrap;     // MVK wrapped by KEK_pin (PIN + ATECC608B binding)
   WrappedKey backup_wrap;  // MVK wrapped by KEK_backup (24-word Backup Key)
-  // The secure element's owner root, masked with the MVK (VaultSession), so a
-  // PIN unlock can give the element its full set of tries again. All zero =
-  // none stored (exported images, vaults from before the try limit).
+  // The secure element's owner root, sealed with the MVK for one serial number
+  // (VaultSession), so a PIN unlock can give that element, and no other, its
+  // full set of tries again. All zero = none stored (exported images).
   std::uint8_t cm_link[32];
 };
 

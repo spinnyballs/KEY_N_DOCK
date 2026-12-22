@@ -78,7 +78,11 @@ inline Bytes serial_of(const sim::SimAtecc608& chip) {
   return sn;
 }
 inline Key32 factory_key(const Bytes& sn) { return sha(cat({ascii("KND-ATECC-FACTORY-v1"), sn})); }
-inline Key32 owner_root(const Key32& words) { return hmac(words, ascii("KND-ATECC-CM-v1")); }
+inline Key32 owner_root(const Key32& words) {
+  Key32 r = hmac(words, ascii("KND-ATECC-CM-v1"));
+  std::fill(r.begin() + 24, r.end(), std::uint8_t{0});  // 192 bits of it
+  return r;
+}
 inline Key32 owner_key(const Key32& words, const Bytes& sn) {
   return hmac(owner_root(words), cat({ascii("KND-ATECC-OWNER-v1"), sn}));
 }
@@ -388,6 +392,19 @@ inline State fresh_state(std::uint32_t seed = 1U, sim::AteccSimOptions opt = {})
   sim::SimAtecc608 chip(seed, opt);
   sim::sim_provision(chip, chip_secret().data());
   return State{Bytes(sim::SimFlash::kSize, 0xFFU), chip, 0x9E3779B97F4A7C15ULL ^ (seed * 0x1234567ULL)};
+}
+
+// The owner root in a header, for the chip with this serial number. Empty: the
+// link is not for that chip, or damaged.
+inline std::optional<Key32> root_in_link(const Header& h, const Key32& mvk, const Bytes& sn) {
+  const Bytes link = h.cm_link();
+  const Bytes tag(link.begin(), link.begin() + 8);
+  const Key32 pad = hmac(mvk, cat({ascii("KND-CM-PAD-v2"), h.salt(), sn, tag}));
+  Key32 root{};
+  for (std::size_t i = 0; i < 24U; ++i) root[i] = static_cast<std::uint8_t>(link[8U + i] ^ pad[i]);
+  const Key32 want = hmac(mvk, cat({ascii("KND-CM-LINK-v2"), h.salt(), sn, Bytes(root.begin(), root.begin() + 24)}));
+  if (!std::equal(tag.begin(), tag.end(), want.begin())) return std::nullopt;
+  return root;
 }
 
 inline bool slot_is(const sim::SimAtecc608& chip, unsigned slot, const Key32& key) {

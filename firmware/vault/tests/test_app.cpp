@@ -930,7 +930,7 @@ void app_new_pin_after_words_with_a_bad_chip() {
   open_with_words();
   k.presses(kPin);
   k.binder.fault = SimBinder::Fault::kSilent;
-  k.binder.steps_until_fault = 2;  // tries_left, bind, then the refill
+  k.binder.steps_until_fault = 3;  // serial number, tries_left, bind, then the refill
   k.presses(kPin);
   CHECK(k.shows("PIN SAVED") && k.shows("CHIP ERROR"));
   k.press(Btn::kEnter);
@@ -993,7 +993,7 @@ void app_warns_when_the_chip_is_not_refilled() {
   (void)setup_key(k);
   auto chip_misses_the_refill = [&] {
     k.binder.fault = SimBinder::Fault::kSilent;
-    k.binder.steps_until_fault = 2;  // tries_left, bind, then the refill
+    k.binder.steps_until_fault = 2;  // tries_left, bind, then the way to the refill
   };
   auto chip_is_back = [&] {
     k.binder.no_answer = false;
@@ -1182,8 +1182,8 @@ void app_setup_fails_on_the_chip() {
     if (q == 2) {
       k.binder.fault = SimBinder::Fault::kSilent;
       k.binder.fault_after = true;
-      // check_setup, refill (2), bind, refill refused, then the new owner
-      k.binder.steps_until_fault = 5;
+      // check_setup, refill (2), serial number, bind, refill refused, then the new owner
+      k.binder.steps_until_fault = 6;
     }
     CHECK(k.pick(up.c_str()));
   }
@@ -1370,8 +1370,8 @@ void app_restore_with_a_failing_chip() {
   // The chip goes silent right after the commit: restored, with a warning.
   k.presses(kPin2);
   k.binder.fault = SimBinder::Fault::kSilent;
-  // check_setup, refill refused, refill (2), bind, then the refill for this vault
-  k.binder.steps_until_fault = 5;
+  // check_setup, refill refused, refill (2), serial number, bind, then the refill for this vault
+  k.binder.steps_until_fault = 6;
   k.presses(kPin2);
   CHECK(k.shows("RESTORED") && k.shows("CHIP ERROR"));
   k.binder.no_answer = false;
@@ -2106,6 +2106,14 @@ void app_interrupted_wipe_is_finished_at_boot() {
         CHECK_EQ(k.config.data().dock_paired, 1U);
         continue;
       }
+      if (k.view() == View::kMessage) {  // the message that the cut swallowed
+        CHECK(cut_happened && k.shows("WIPED"));
+        CHECK(k.shows("TOO MANY") != by_menu);
+        CHECK_EQ(k.shows("KEEP WORDS"), k.binder.owner.has_value());
+        k.press(Btn::kEnter);
+      } else {
+        CHECK(!k.binder.owner.has_value());
+      }
       CHECK(k.view() == View::kSetupMenu);
       CHECK_EQ(wipes, cut_happened ? 1 : 0);
       if (cut_happened) ++blank_after_cut;
@@ -2185,6 +2193,357 @@ void app_setup_quiz_needs_the_trng() {
     CHECK(!k.store.provisioned());
   }
   (void)setup_key(k);  // and works again once the TRNG does
+}
+
+// ------------------------------------------------------------------ a swapped PIN chip
+
+// Another ATECC608B on the board: set up and free, with a secret that somebody
+// may know.
+void swap_chip(sim::KeyRig& k) {
+  k.binder = SimBinder{};
+  k.binder.serial[3] = 0x99;
+  k.binder.secret[0] = 0xBA;
+}
+void words_from_lock(sim::KeyRig& k, const std::vector<std::string>& words) {
+  if (!k.a().display_on()) k.press(Btn::kUp);
+  if (k.view() != View::kLocked) k.press(Btn::kEnterLong);
+  CHECK(k.view() == View::kLocked);
+  k.press(Btn::kBack);
+  CHECK(k.pick("24 WORDS"));
+  type_words_on_key(k, words);
+}
+void type_twice(sim::KeyRig& k, const char* pin) {
+  CHECK(k.view() == View::kNewPin);
+  k.presses(pin);
+  k.presses(pin);
+}
+// The flash and everything the chip keeps, byte for byte, and the bind() calls.
+struct Frozen {
+  std::vector<std::uint8_t> flash;
+  SimBinder chip;
+  explicit Frozen(const sim::KeyRig& k) : flash(k.flash.mem), chip(k.binder) {}
+  bool holds(const sim::KeyRig& k) const {
+    return k.flash.mem == flash && k.binder.count == chip.count && k.binder.match == chip.match &&
+           k.binder.owner == chip.owner && k.binder.calls == chip.calls;
+  }
+};
+void check_question(sim::KeyRig& k) {
+  CHECK(k.view() == View::kNewChip);
+  CHECK(k.shows("NEW CHIP?"));
+  CHECK(std::strcmp(k.scr().lines[0], "NO") == 0 && std::strcmp(k.scr().lines[1], "YES") == 0);
+  CHECK_EQ(k.scr().cursor, 0);  // NO is one press away, YES is not
+}
+void check_locked(sim::KeyRig& k) {
+  CHECK(k.view() == View::kLocked);
+  CHECK(!k.session.unlocked());
+  CHECK_EQ(k.a().index_size(), 0U);
+}
+
+constexpr const char* kPinB = "UDEUDEUDEu";
+
+void app_new_chip_is_the_owners_decision() {
+  sim::KeyRig k(40);
+  const auto words = setup_key(k);
+  add_entry(k, "6 DIGITS", "(NONE)", "MAIL");
+  k.press(Btn::kEnterLong);
+  swap_chip(k);
+  k.boot();
+  const Frozen f(k);
+  // NO, in every way there is: the Key locks, and nothing has changed.
+  for (int way = 0; way < 4; ++way) {
+    words_from_lock(k, words);
+    check_question(k);
+    if (way == 0) k.snap("new_chip");
+    CHECK(f.holds(k));
+    // The Dock is no way around the question.
+    k.a().on_dock(true, k.now);
+    check_question(k);
+    k.a().on_dock(false, k.now);
+    check_question(k);
+    if (way == 0) k.press(Btn::kEnter);
+    if (way == 1) k.presses("DB");
+    if (way == 2) k.press(Btn::kEnterLong);
+    if (way == 3) k.advance(App::kAutoLockMs + 1000U, 1000);
+    check_locked(k);
+    CHECK(f.holds(k));
+  }
+  // YES: the chip changes hands, but no PIN is bound to it before the new one.
+  words_from_lock(k, words);
+  k.press(Btn::kDown);
+  k.press(Btn::kUp);
+  CHECK(k.view() == View::kNewChip);
+  CHECK(k.pick("YES"));
+  CHECK(k.view() == View::kNewPin && k.shows("U+D: LOCK"));
+  CHECK(chip_owned_by(k, words));
+  CHECK_EQ(k.binder.calls, 0);
+  k.press(Btn::kBack);  // not now
+  check_locked(k);
+  words_from_lock(k, words);  // asked once is enough
+  type_twice(k, kPinB);
+  CHECK(k.shows("PIN SAVED") && !k.shows("CHIP ERROR"));
+  k.press(Btn::kEnter);
+  CHECK(k.view() == View::kHome && k.shows("MAIL"));
+  k.press(Btn::kEnterLong);
+  k.presses(kPin);
+  CHECK(k.shows("WRONG PIN"));
+  k.press(Btn::kEnter);
+  k.presses(kPinB);
+  CHECK(k.view() == View::kHome);
+  CHECK_EQ(k.binder.tries(), 10U);
+}
+
+// The chip is silent while the words are typed and answers at the new PIN.
+void app_new_chip_that_answers_late() {
+  sim::KeyRig k(41);
+  const auto words = setup_key(k);
+  swap_chip(k);
+  k.binder.no_answer = true;
+  words_from_lock(k, words);
+  CHECK(k.view() == View::kNewPin);  // no chip, so nothing to ask
+  const Frozen f(k);
+  k.presses(kPinB);
+  k.binder.no_answer = false;
+  k.presses(kPinB);
+  check_question(k);
+  CHECK(f.holds(k));
+  k.press(Btn::kEnter);
+  check_locked(k);
+  CHECK(f.holds(k));
+
+  k.binder.no_answer = true;
+  words_from_lock(k, words);
+  k.binder.no_answer = false;
+  type_twice(k, kPinB);
+  check_question(k);
+  CHECK(k.pick("YES"));
+  CHECK_EQ(k.binder.calls, 0);
+  type_twice(k, kPinB);
+  CHECK(k.shows("PIN SAVED") && !k.shows("CHIP ERROR"));
+  k.press(Btn::kEnter);
+  CHECK(k.view() == View::kHome);
+
+  // Silent for so long that the vault went on without a new PIN: the question
+  // comes with the next try in Settings.
+  sim::KeyRig s(42);
+  const auto s_words = setup_key(s);
+  swap_chip(s);
+  s.binder.no_answer = true;
+  words_from_lock(s, s_words);
+  type_twice(s, kPinB);
+  CHECK(s.shows("NOT SAVED") && s.shows("CHIP ERROR"));
+  s.press(Btn::kEnter);
+  CHECK(s.view() == View::kHome);
+  s.binder.no_answer = false;
+  CHECK(s.pick("SETTINGS"));
+  CHECK(s.pick("NEW PIN"));
+  type_twice(s, kPinB);
+  check_question(s);
+  CHECK_EQ(s.binder.calls, 0);
+  CHECK(s.pick("YES"));
+  type_twice(s, kPinB);
+  CHECK(s.shows("PIN SAVED"));
+  s.press(Btn::kEnter);
+  CHECK(s.view() == View::kHome);
+  CHECK(s.pick("SETTINGS"));
+  CHECK(s.view() == View::kReauth);  // there is a PIN again
+}
+
+// YES, but the chip can't be used. The owner still gets at his passwords.
+void app_new_chip_that_does_not_work() {
+  sim::KeyRig k(43);
+  const auto words = setup_key(k);
+  add_entry(k, "6 DIGITS", "(NONE)", "MAIL");
+  swap_chip(k);
+  const auto yes = [&] {
+    words_from_lock(k, words);
+    check_question(k);
+    k.press(Btn::kDown);
+  };
+  const auto goes_on = [&] {
+    k.press(Btn::kEnter);
+    CHECK(k.view() == View::kHome && k.shows("MAIL"));
+    CHECK(k.session.unlocked());
+  };
+  k.binder.set_up = false;
+  yes();
+  k.press(Btn::kEnter);
+  CHECK(k.shows("CHIP") && k.shows("NOT SET UP"));
+  goes_on();
+  k.binder.set_up = true;
+  yes();
+  k.binder.no_answer = true;
+  k.press(Btn::kEnter);
+  CHECK(k.shows("CHIP ERROR"));
+  goes_on();
+  k.binder.no_answer = false;
+  yes();
+  k.batt.mv = 1000;
+  k.press(Btn::kEnter);
+  CHECK(k.shows("NOT SAVED") && k.shows("LOW BATT"));
+  goes_on();
+  k.batt.mv = 1300;
+  CHECK(k.binder.owned_by(nullptr));
+  CHECK_EQ(k.binder.calls, 0);
+
+  // It belongs to another vault: that one's words free it, and then it is taken.
+  std::uint8_t key[32], root[32];
+  words_key(kOtherWords, key);
+  VaultSession::derive_owner_root(key, root);
+  CHECK(k.binder.adopt(root) == SimBinder::SeStatus::kOk);
+  yes();
+  k.press(Btn::kEnter);
+  CHECK(k.shows("OLD VAULT") && k.shows("24 WORDS"));
+  k.press(Btn::kEnter);
+  CHECK(k.view() == View::kReleaseWords);
+  k.a().on_dock(true, k.now);
+  CHECK(k.view() == View::kReleaseWords);
+  k.a().on_dock(false, k.now);
+  k.press(Btn::kBack);  // he hasn't got them
+  check_locked(k);
+  CHECK(chip_owned_by(k, kOtherWords));
+  yes();
+  k.press(Btn::kEnter);
+  k.press(Btn::kEnter);
+  type_words_on_key(k, words);
+  CHECK(k.shows("WRONG") && k.shows("WORDS"));
+  k.press(Btn::kEnter);
+  type_words_on_key(k, kOtherWords);
+  CHECK(chip_owned_by(k, words));
+  CHECK(k.store.provisioned() && k.session.unlocked());
+  type_twice(k, kPinB);
+  CHECK(k.shows("PIN SAVED") && !k.shows("CHIP ERROR"));
+  goes_on();
+}
+
+// The PIN opened the vault and the chip is another one when the new PIN comes.
+void app_chip_changed_in_settings() {
+  sim::KeyRig k(44);
+  (void)setup_key(k);
+  CHECK(k.pick("SETTINGS"));
+  k.presses(kPin);
+  CHECK(k.pick("NEW PIN"));
+  k.presses(kPinB);
+  swap_chip(k);
+  const Frozen f(k);
+  k.presses(kPinB);
+  CHECK(k.shows("CHIP ERROR"));
+  CHECK(!k.session.unlocked());
+  CHECK(f.holds(k));
+  k.press(Btn::kEnter);
+  check_locked(k);
+}
+
+// ------------------------------------------------------------------ what the next vault will ask for
+
+void app_says_keep_words_after_a_wipe() {
+  const auto strikes = [](sim::KeyRig& k, int n) {
+    for (int i = 0; i < n; ++i) CHECK(k.strikes.record_strike() == Status::kOk);
+  };
+  enum { kLockScreen, kEnterPin, kBoot };
+  for (const int where : {kLockScreen, kEnterPin, kBoot}) {
+    for (const bool free_chip : {false, true}) {
+      sim::KeyRig k(45);
+      const auto words = setup_key(k);
+      if (free_chip) k.binder.owner.reset();
+      strikes(k, where == kBoot ? 10 : 9);
+      if (where == kLockScreen) k.press(Btn::kEnterLong);
+      if (where == kEnterPin) CHECK(k.pick("SETTINGS"));
+      if (where == kBoot) k.boot();
+      else k.presses(kWrongPin);
+      CHECK(k.view() == View::kMessage);
+      CHECK(!k.store.provisioned());
+      CHECK(std::strcmp(k.scr().title, "WIPED") == 0 && std::strcmp(k.scr().lines[0], "TOO MANY") == 0);
+      CHECK_EQ(k.shows("KEEP WORDS"), !free_chip);
+      CHECK(k.shows("ENT: OK"));
+      if (!free_chip) k.snap("wiped_keep_words");
+      k.a().on_dock(true, k.now);  // main() says where the Key is right after begin()
+      CHECK(k.shows("TOO MANY"));
+      k.press(Btn::kEnter);
+      CHECK(k.view() == View::kSetupMenu && k.shows("RESTORE"));
+      k.boot();
+      CHECK(k.view() == View::kSetupMenu);  // said once
+      if (free_chip) continue;
+      CHECK(k.pick("NEW VAULT"));
+      CHECK(k.shows("OLD VAULT"));
+      k.press(Btn::kEnter);
+      type_words_on_key(k, words);
+      CHECK(k.view() == View::kSetupPin);
+    }
+  }
+  // The battery came out in the middle of WIPE ALL, before it could say so.
+  sim::KeyRig k(46);
+  (void)setup_key(k);
+  CHECK(k.pick("SETTINGS"));
+  k.presses(kPin);
+  CHECK(k.pick("WIPE ALL"));
+  k.flash.ops_until_cut = 5;
+  k.binder.power = &k.flash;
+  CHECK(k.pick("YES"));
+  CHECK(k.flash.dead);
+  k.boot();
+  CHECK(!k.store.provisioned());
+  CHECK(k.shows("WIPED") && k.shows("KEEP WORDS"));
+  k.press(Btn::kEnter);
+  CHECK(k.view() == View::kSetupMenu);
+}
+
+// No tries left in the chip, and a wait for the wrong PINs before that: the
+// words need no wait, so the way to them is on the screen.
+void app_no_tries_left_while_waiting() {
+  sim::KeyRig k(47);
+  const auto words = setup_key(k);
+  for (int i = 0; i < 4; ++i) CHECK(k.strikes.record_strike() == Status::kOk);
+  k.boot();
+  CHECK(k.shows("WAIT") && !k.shows("TRIES") && !k.shows("U+D: MENU"));
+  use_up_the_chip(k);
+  k.boot();
+  CHECK(k.shows("WAIT") && k.shows("0 TRIES") && k.shows("U+D: MENU"));
+  k.snap("wait_no_tries");
+  words_from_lock(k, words);
+  CHECK(k.view() == View::kNewPin);
+}
+
+// The words of the vault that a Restore replaces stay in RAM until the commit.
+// Leaving the words screen gives that up.
+void app_back_forgets_the_old_words() {
+  sim::KeyRig src(48);
+  const auto words = setup_key(src);
+  const auto file = backup_of(src);
+  sim::KeyRig k(49);
+  const auto old_words = setup_key(k);
+  std::uint8_t key[32], root[32];
+  words_key(old_words, key);
+  VaultSession::derive_owner_root(key, root);
+  const auto root_in_ram = [&] {
+    const auto* p = reinterpret_cast<const std::uint8_t*>(&k.session);
+    for (std::size_t i = 0; i + sizeof(root) <= sizeof(k.session); ++i) {
+      if (std::memcmp(p + i, root, sizeof(root)) == 0) return true;
+    }
+    return false;
+  };
+  k.press(Btn::kEnterLong);
+  CHECK(!root_in_ram());
+  receive_backup(k, file);
+  type_words_on_key(k, words);
+  CHECK(k.pick("YES"));
+  k.press(Btn::kEnter);
+  type_words_on_key(k, old_words);
+  CHECK(k.view() == View::kRestorePin);
+  CHECK(root_in_ram());
+  // The chip gives another answer now, so the old words are asked for again.
+  const auto mine = k.binder.owner;
+  k.binder.owner = SimBinder::Root{1, 2, 3};
+  new_pin_twice(k, kPinB);
+  CHECK(k.shows("OLD VAULT"));
+  k.press(Btn::kEnter);
+  CHECK(k.view() == View::kReleaseWords);
+  CHECK(root_in_ram());
+  k.press(Btn::kBack);
+  CHECK(k.view() == View::kLocked);
+  CHECK(!root_in_ram());
+  k.binder.owner = mine;
+  unlock(k);
+  CHECK(k.session.unlocked());
 }
 
 void screens_sample() {
@@ -2269,6 +2628,13 @@ int main() {
   app_wipe_clears_what_was_typed();
   app_lifted_during_a_dock_message();
   app_setup_quiz_needs_the_trng();
+  app_new_chip_is_the_owners_decision();
+  app_new_chip_that_answers_late();
+  app_new_chip_that_does_not_work();
+  app_chip_changed_in_settings();
+  app_says_keep_words_after_a_wipe();
+  app_no_tries_left_while_waiting();
+  app_back_forgets_the_old_words();
   screens_sample();
   return check::finish("test_app");
 }

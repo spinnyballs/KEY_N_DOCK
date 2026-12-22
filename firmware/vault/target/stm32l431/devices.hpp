@@ -55,6 +55,11 @@ class InsecureDevBinder final : public hal::IHardwareBinder {
   }
   hal::SeStatus settle() noexcept override { return hal::SeStatus::kOk; }
   hal::SeStatus check_setup() noexcept override { return hal::SeStatus::kOk; }
+  // No real chip has this number: one that is fitted later is a new chip.
+  bool serial_number(std::uint8_t sn[9]) noexcept override {
+    for (std::size_t i = 0; i < 9U; ++i) sn[i] = 0U;
+    return true;
+  }
   hal::SeStatus refill(const std::uint8_t*) noexcept override { return hal::SeStatus::kOk; }
   hal::SeStatus adopt(const std::uint8_t[32]) noexcept override { return hal::SeStatus::kOk; }
   hal::SeStatus release(const std::uint8_t[32]) noexcept override { return hal::SeStatus::kOk; }

@@ -9,7 +9,13 @@ constexpr std::uint8_t kPurposeBackup = 0x02U;
 constexpr char kLabelPin[] = "KND-KEK-PIN-v1";
 constexpr char kLabelBackup[] = "KND-KEK-BACKUP-v1";
 constexpr char kLabelRoot[] = "KND-ATECC-CM-v1";
-constexpr char kLabelLink[] = "KND-CM-LINK-v1";
+constexpr char kLabelLink[] = "KND-CM-LINK-v2";
+constexpr char kLabelPad[] = "KND-CM-PAD-v2";
+// cm_link = kLinkTagBytes || kRootBytes. The rest of the 32-byte root is zero.
+constexpr std::size_t kRootBytes = 24U;
+constexpr std::size_t kLinkTagBytes = 8U;
+static_assert(kLinkTagBytes + kRootBytes == sizeof(KeyBlock::cm_link), "cm_link layout");
+constexpr std::size_t kSnBytes = 9U;
 
 // aad = magic(4) || format_version(2) || kdf_iterations(4) || salt(16) || purpose(1)
 constexpr std::size_t kWrapAadBytes = 27U;
@@ -59,32 +65,54 @@ void VaultSession::derive_owner_root(const std::uint8_t backup_key[kBackupKeyByt
                                      std::uint8_t root[32]) noexcept {
   crypto::hmac_sha256(backup_key, kBackupKeyBytes, reinterpret_cast<const std::uint8_t*>(kLabelRoot),
                       sizeof(kLabelRoot) - 1U, root);
+  crypto::wipe(root + kRootBytes, 32U - kRootBytes);  // cm_link has room for 192 bits of it
 }
 
-void VaultSession::mask_root(const std::uint8_t salt[16], const std::uint8_t in[32],
-                             std::uint8_t out[32]) const noexcept {
-  std::uint8_t pad[32];
+void VaultSession::link_hmac(const char* label, const std::uint8_t salt[16], const std::uint8_t sn[9],
+                             const std::uint8_t* data, std::size_t len, std::uint8_t out[32]) const noexcept {
   crypto::HmacSha256 m;
   m.init(mvk_, sizeof(mvk_));
-  m.update(reinterpret_cast<const std::uint8_t*>(kLabelLink), sizeof(kLabelLink) - 1U);
+  m.update(reinterpret_cast<const std::uint8_t*>(label), std::strlen(label));
   m.update(salt, 16U);
-  m.final(pad);
-  for (std::size_t i = 0; i < sizeof(pad); ++i) out[i] = static_cast<std::uint8_t>(in[i] ^ pad[i]);
-  crypto::wipe(pad, sizeof(pad));
+  m.update(sn, kSnBytes);
+  m.update(data, len);
+  m.final(out);
 }
 
-bool VaultSession::root_from_link(std::uint8_t root[32]) const noexcept {
-  const KeyBlock& kb = store_.header().keys;
-  std::uint8_t any = 0;
-  for (const std::uint8_t b : kb.cm_link) any = static_cast<std::uint8_t>(any | b);
-  if (any == 0U) {
-    // No link. Unmasking the zeros would give a root that no 24 words lead
-    // to, and a free chip that took it could never be freed again.
-    std::memset(root, 0, 32);
-    return false;
+void VaultSession::make_link(const std::uint8_t sn[9], const std::uint8_t root[32], KeyBlock& kb) const noexcept {
+  std::uint8_t h[32];
+  link_hmac(kLabelLink, kb.salt, sn, root, kRootBytes, h);
+  std::memcpy(kb.cm_link, h, kLinkTagBytes);
+  link_hmac(kLabelPad, kb.salt, sn, kb.cm_link, kLinkTagBytes, h);
+  for (std::size_t i = 0; i < kRootBytes; ++i) {
+    kb.cm_link[kLinkTagBytes + i] = static_cast<std::uint8_t>(root[i] ^ h[i]);
   }
-  mask_root(kb.salt, kb.cm_link, root);
-  return true;
+  crypto::wipe(h, sizeof(h));
+}
+
+bool VaultSession::open_link(const std::uint8_t sn[9], const KeyBlock& kb, std::uint8_t root[32]) const noexcept {
+  std::uint8_t h[32];
+  std::memset(root, 0, 32U);
+  link_hmac(kLabelPad, kb.salt, sn, kb.cm_link, kLinkTagBytes, h);
+  for (std::size_t i = 0; i < kRootBytes; ++i) {
+    root[i] = static_cast<std::uint8_t>(kb.cm_link[kLinkTagBytes + i] ^ h[i]);
+  }
+  link_hmac(kLabelLink, kb.salt, sn, root, kRootBytes, h);
+  const bool ok = crypto::ct_equal(h, kb.cm_link, kLinkTagBytes);
+  crypto::wipe(h, sizeof(h));
+  // Without the check a free chip could be given to a root that no 24 words
+  // lead to, and nobody could ever free it again.
+  if (!ok) crypto::wipe(root, 32U);
+  return ok;
+}
+
+Status VaultSession::root_from_link(std::uint8_t root[32]) noexcept {
+  std::uint8_t sn[kSnBytes];
+  if (!binder_.serial_number(sn)) {
+    std::memset(root, 0, 32U);
+    return Status::kBinderError;
+  }
+  return open_link(sn, store_.header().keys, root) ? Status::kOk : Status::kChipChanged;
 }
 
 hal::SeStatus VaultSession::own_chip(const std::uint8_t root[32]) noexcept {
@@ -116,7 +144,9 @@ Status VaultSession::release_chip(const std::uint8_t backup_key[kBackupKeyBytes]
   std::uint8_t root[32];
   derive_owner_root(backup_key, root);
   hal::SeStatus s;
-  if (!store_.provisioned()) {
+  // The chip of another vault, on a Key that never had its try limit from it.
+  const bool foreign = chip_changed_ && have_words_root_ && !crypto::ct_equal(root, words_root_, sizeof(root));
+  if (!store_.provisioned() || foreign) {
     s = binder_.release(root);
   } else {
     // The old vault is still there. A free chip answers any number of PINs, so
@@ -201,6 +231,8 @@ Status VaultSession::provision(const std::uint8_t* pin, std::size_t pin_len,
   limit_refilled_ = false;
   Status s = chip_free_for(nullptr);
   if (s != Status::kOk) return s;
+  std::uint8_t sn[kSnBytes];
+  if (!binder_.serial_number(sn)) return Status::kBinderError;
   KeyBlock kb{};
   kb.kdf_iterations = kdf_iterations;
   if (!trng_.fill(kb.salt, sizeof(kb.salt)) || !trng_.fill(mvk_, sizeof(mvk_))) {
@@ -217,7 +249,7 @@ Status VaultSession::provision(const std::uint8_t* pin, std::size_t pin_len,
   crypto::wipe(kek, sizeof(kek));
   std::uint8_t root[32];
   derive_owner_root(backup_key, root);
-  mask_root(kb.salt, root, kb.cm_link);
+  make_link(sn, root, kb);
   if (s == Status::kOk) s = store_.format(kb);
   if (s == Status::kOk) {
     // The vault goes to flash before the chip is taken over: after a power
@@ -286,9 +318,9 @@ Status VaultSession::unlock(const std::uint8_t* pin, std::size_t pin_len) noexce
   //    stale strike is cleared on the next successful unlock.
   (void)strikes_.record_success();
   unlocked_ = true;
-  // 4. Ten new tries from the secure element.
+  // 4. Ten new tries from the secure element, if it is this vault's.
   std::uint8_t root[32];
-  if (root_from_link(root)) (void)own_chip(root);
+  if (root_from_link(root) == Status::kOk) (void)own_chip(root);
   crypto::wipe(root, sizeof(root));
   return Status::kOk;
 }
@@ -304,19 +336,38 @@ Status VaultSession::unlock_with_backup_key(const std::uint8_t backup_key[kBacku
   unlocked_ = true;
   // The words are worth at least a right PIN: both try counters start again.
   if (strikes_.outstanding() > 0U) (void)strikes_.record_success();
+  derive_owner_root(backup_key, words_root_);
+  have_words_root_ = true;
   std::uint8_t root[32];
-  derive_owner_root(backup_key, root);
-  chip_tries_ = 0U;  // for a chip that says nothing: the PIN won't work
-  (void)own_chip(root);
-  // A header without the right link (a vault from before the try limit) would
-  // leave the PIN unable to refill for good: store it now. Best effort.
-  KeyBlock kb = store_.header().keys;
-  mask_root(kb.salt, root, kb.cm_link);
+  const Status chip = root_from_link(root);
   crypto::wipe(root, sizeof(root));
-  if (!crypto::ct_equal(kb.cm_link, store_.header().keys.cm_link, sizeof(kb.cm_link))) {
-    (void)store_.update_keys(kb);
+  if (chip == Status::kOk) {
+    (void)own_chip(words_root_);
+    return Status::kOk;
   }
+  // No chip, or one that this vault doesn't know. Leave it alone: the owner has
+  // to say whether he put it there (accept_chip).
+  chip_changed_ = chip == Status::kChipChanged;
+  std::uint32_t n = 0;
+  chip_tries_ = binder_.tries_left(n) ? n : 0U;  // a chip that says nothing: the PIN won't work
   return Status::kOk;
+}
+
+Status VaultSession::accept_chip() noexcept {
+  if (!unlocked_ || !have_words_root_) return Status::kLocked;
+  if (!store_.battery_ok()) return Status::kLowBattery;  // or the link below fails
+  std::uint8_t sn[kSnBytes];
+  if (!binder_.serial_number(sn)) return Status::kBinderError;
+  Status s = chip_status(binder_.check_setup());
+  if (s == Status::kOk) s = chip_status(own_chip(words_root_));
+  if (s != Status::kOk) return s;
+  // The chip first, then the link. After a power loss in between the words
+  // find a chip without a link again, and taking it over twice does no harm.
+  KeyBlock kb = store_.header().keys;
+  make_link(sn, words_root_, kb);
+  s = store_.update_keys(kb);
+  if (s == Status::kOk) chip_changed_ = false;
+  return s;
 }
 
 Status VaultSession::change_pin(const std::uint8_t* new_pin, std::size_t new_pin_len) noexcept {
@@ -324,14 +375,23 @@ Status VaultSession::change_pin(const std::uint8_t* new_pin, std::size_t new_pin
   if (new_pin == nullptr || new_pin_len == 0U || new_pin_len > kMaxPinBytes) {
     return Status::kInvalidArgument;
   }
-  // The new wrap needs one answer from the secure element.
-  std::uint32_t n = 0;
-  if (!binder_.tries_left(n)) return Status::kBinderError;
-  chip_tries_ = n;
+  limit_refilled_ = false;
+  // The new wrap needs one answer from the secure element. First of all: is it
+  // the one this vault belongs to? It may have been swapped or silent before.
   std::uint8_t root[32];
-  const bool linked = root_from_link(root);
+  const Status chip = root_from_link(root);
+  if (chip != Status::kOk) {
+    chip_changed_ = chip == Status::kChipChanged;
+    return chip;
+  }
+  std::uint32_t n = 0;
+  if (!binder_.tries_left(n)) {
+    crypto::wipe(root, sizeof(root));
+    return Status::kBinderError;
+  }
+  chip_tries_ = n;
   if (n == 0U) {
-    const hal::SeStatus c = linked ? own_chip(root) : hal::SeStatus::kRefused;
+    const hal::SeStatus c = own_chip(root);
     if (c != hal::SeStatus::kOk) {
       crypto::wipe(root, sizeof(root));
       return c == hal::SeStatus::kRefused ? Status::kChipLimit : Status::kBinderError;
@@ -346,7 +406,7 @@ Status VaultSession::change_pin(const std::uint8_t* new_pin, std::size_t new_pin
   // Tries of the old PIN don't count against the new one. They can still be
   // there when the 24 words opened the vault.
   if (s == Status::kOk && strikes_.outstanding() > 0U) (void)strikes_.record_success();
-  if (linked) (void)own_chip(root);  // also after a failure: the try may be gone
+  (void)own_chip(root);  // also after a failure: the try may be gone
   crypto::wipe(root, sizeof(root));
   return s;
 }
@@ -362,6 +422,8 @@ Status VaultSession::finish_restore(const KeyBlock& image_keys, const std::uint8
   if (!store_.battery_ok()) return Status::kLowBattery;  // or the commit below fails
   Status s = chip_free_for(root);
   if (s != Status::kOk) return s;
+  std::uint8_t sn[kSnBytes];
+  if (!binder_.serial_number(sn)) return Status::kBinderError;
   KeyBlock kb = image_keys;  // salt, iterations and backup_wrap as exported
   std::uint8_t kek[32];
   s = derive_kek_pin(pin, pin_len, kb, kek);
@@ -371,7 +433,7 @@ Status VaultSession::finish_restore(const KeyBlock& image_keys, const std::uint8
   if (s == Status::kOk && have_old_root_) s = chip_status(binder_.release(old_root_));
   if (s == Status::kOk) {
     std::memcpy(mvk_, mvk, sizeof(mvk_));
-    mask_root(kb.salt, root, kb.cm_link);
+    make_link(sn, root, kb);
     s = wrap(kek, kb, kPurposePin, kb.pin_wrap);
   }
   crypto::wipe(kek, sizeof(kek));
@@ -401,6 +463,9 @@ void VaultSession::lock() noexcept {
 
 void VaultSession::close() noexcept {
   crypto::wipe(mvk_, sizeof(mvk_));
+  crypto::wipe(words_root_, sizeof(words_root_));
+  have_words_root_ = false;
+  chip_changed_ = false;
   unlocked_ = false;
 }
 
@@ -430,7 +495,7 @@ Status VaultSession::wipe() noexcept {
   // number of PINs while the vault is still there. If power fails in between,
   // the next new vault needs the old 24 words once.
   std::uint8_t root[32];
-  const bool linked = unlocked_ && root_from_link(root);
+  const bool linked = unlocked_ && root_from_link(root) == Status::kOk;
   lock();
   const bool a = store_.wipe();
   if (a && linked) (void)binder_.release(root);

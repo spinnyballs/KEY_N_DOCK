@@ -128,6 +128,18 @@ void noise_on_the_bus() {
                          return k.unlock(kNewPin) == Status::kOk && entry_is(k, 0, "old-vault") &&
                                 chip_is_good(k.chip, kWords);
                        });
+  one_fault_everywhere("accept a new chip", with_other_chip(vault),
+                       [](Key& k) {
+                         boot(k);
+                         CHECK(k.session.unlock_with_backup_key(kWords.data()) == Status::kOk);
+                       },
+                       [](Key& k) { return k.session.accept_chip(); }, 0,
+                       [](Key& k, Status st) {
+                         if (st != Status::kOk && st != Status::kBinderError) return false;
+                         if (k.session.chip_changed() != (st != Status::kOk)) return false;
+                         return takes_new_chip(k, Owner{}) && k.unlock(kNewPin) == Status::kOk &&
+                                entry_is(k, 0, "old-vault") && chip_is_good(k.chip, kWords);
+                       });
   one_fault_everywhere("provision", fresh_state(), boot, [](Key& k) { return k.provision(kPin, kWords); }, 1,
                        [](Key& k, Status st) {
                          if (st == Status::kOk) return chip_is_good(k.chip, kWords) && k.unlock(kPin) == Status::kOk;

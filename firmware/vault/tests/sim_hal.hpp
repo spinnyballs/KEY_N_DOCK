@@ -155,6 +155,11 @@ class SimBinder final : public knd::hal::IHardwareBinder {
     if (!alive() || !step([] {})) return SeStatus::kNoAnswer;
     return set_up ? SeStatus::kOk : SeStatus::kNotConfigured;
   }
+  bool serial_number(std::uint8_t sn[9]) noexcept override {
+    if (!alive() || !step([] {})) return false;
+    std::memcpy(sn, serial.data(), serial.size());
+    return true;
+  }
   SeStatus refill(const std::uint8_t* root) noexcept override {
     if (!alive()) return SeStatus::kNoAnswer;
     if (!set_up) return SeStatus::kNotConfigured;
@@ -182,6 +187,7 @@ class SimBinder final : public knd::hal::IHardwareBinder {
   }
 
   std::uint8_t secret[32] = {0x5E, 0xC2, 0xE7};  // stands in for the ATECC608B slot key
+  std::array<std::uint8_t, 9> serial = {0x01, 0x23, 0x10, 0x20, 0x30, 0x40, 0x50, 0x60, 0xEE};
   bool fail = false;       // bind() fails without using a try; the rest of the chip works
   int calls = 0;           // bind() calls
   std::uint32_t answers = 0;  // bind() answers: what an attacker is after

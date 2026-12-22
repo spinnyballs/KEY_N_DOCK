@@ -24,6 +24,8 @@
 //      before a Restore over an existing vault, from the lock menu too. A
 //      forgotten PIN is replaced right after the 24 words opened the vault;
 //      without a new PIN the Key locks again
+//   Swapped PIN chip: if the chip isn't the vault's own, "NEW CHIP?" comes
+//      before that new PIN, and NO locks the Key
 //   Secrets typed or shown while no vault is open (a first setup, the 24
 //      words, a half-typed PIN) are dropped after 10 min without a press
 
@@ -90,6 +92,7 @@ class App {
     kConfirm, kMessage,
     kReauth,  // PIN asked again before a sensitive action (security D1)
     kReleaseWords,  // the 24 words of the vault the PIN chip still belongs to
+    kNewChip,       // "NEW CHIP?": the words opened the vault, but the PIN chip isn't its own
     // Adding and editing entries (app_entry.cpp). kNewLabel is the name of a
     // new or edited entry; kText is every other text typed on the Key.
     kText, kCheck, kKeepOld, kOwnEntry, kEdit, kUsers, kUserCard, kUsedBy,
@@ -100,7 +103,8 @@ class App {
   App(const App&) = delete;
   App& operator=(const App&) = delete;
 
-  void begin(std::uint32_t now_ms) noexcept;
+  // `booted`: what VaultSession::begin() returned.
+  void begin(std::uint32_t now_ms, Status booted) noexcept;
   void on_button(ui::Btn b, std::uint32_t now_ms) noexcept;
   void on_dock(bool docked, std::uint32_t now_ms) noexcept;
   void on_ir_frame(const IrFrame& f, std::uint32_t now_ms) noexcept;
@@ -205,7 +209,7 @@ class App {
   void go(View v) noexcept;
   void draw() noexcept;
   void draw_menu(const char* title, const Menu& m) noexcept;
-  void message(const char* l1, const char* l2, View next) noexcept;
+  void message(const char* l1, const char* l2, View next, const char* l3 = "") noexcept;
   void confirm(const char* q, Act a, View back, const char* name = nullptr) noexcept;
   void back_hint() noexcept;  // "U+D: BACK" at the bottom, when there is room
   void lock_hint() noexcept;  // what was typed, and how long until D1 locks
@@ -325,6 +329,12 @@ class App {
   // kReleaseWords, everything else back to `back`.
   bool chip_trouble(Status st, View back) noexcept;
   void after_release(Status st) noexcept;  // the old vault's words were typed
+  // "KEEP WORDS" for the screen after a wipe, or "" when the chip is free: else
+  // the next new vault asks for the old 24 words once.
+  const char* keep_words() noexcept;
+  void ask_new_chip() noexcept;      // after the 24 words: did the owner change the chip himself?
+  void take_new_chip() noexcept;     // he did
+  void new_pin_after_words() noexcept;
   void chip_note() noexcept;     // after a good unlock: warns when the chip has not its 10 tries again
 
   AppDeps d_;
@@ -333,7 +343,7 @@ class App {
   View msg_next_ = View::kHome;
   View confirm_back_ = View::kHome;
   Act act_ = Act::kNone;
-  char msg_[2][ui::kCols + 1U] = {};
+  char msg_[3][ui::kCols + 1U] = {};
   char confirm_q_[ui::kCols + 1U] = {};
   char confirm_name_[16] = {};
   Menu menu_;

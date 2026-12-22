@@ -78,11 +78,10 @@ void check_header(const Key& k, const Pin& pin, const Key32& words) {
   CHECK(h[0].opens_with(hmac(chip_secret(), bind_message(stretched)), stretched, by_pin));
   CHECK(h[0].opens_with_words(words, by_words));
   CHECK(by_pin == by_words);
-  const Key32 pad = hmac(by_words, cat({ascii("KND-CM-LINK-v1"), h[0].salt()}));
-  const Bytes link = h[0].cm_link();
-  Key32 root;
-  for (std::size_t i = 0; i < 32U; ++i) root[i] = static_cast<std::uint8_t>(link[i] ^ pad[i]);
-  CHECK(root == owner_root(words));
+  Bytes sn = serial_of(k.chip);
+  CHECK(root_in_link(h[0], by_words, sn) == owner_root(words));
+  sn[4] = static_cast<std::uint8_t>(sn[4] ^ 1U);
+  CHECK(!root_in_link(h[0], by_words, sn));  // for this chip only
 }
 
 // The Dock's side of a Restore, without the light in between.
@@ -317,6 +316,7 @@ void words_save_the_day() {
   CHECK(r.boot() == Status::kOk);
   CHECK(r.unlock(kPin) == Status::kWrongPin);  // no PIN fits a chip that never saw it
   CHECK(r.session.unlock_with_backup_key(kWords.data()) == Status::kOk);
+  CHECK(r.session.accept_chip() == Status::kOk);  // more about this in test_chip_swap.cpp
   check_after_good_unlock(r, kWords);
   CHECK(r.change_pin(kNewPin) == Status::kOk);
   CHECK(r.boot() == Status::kOk);

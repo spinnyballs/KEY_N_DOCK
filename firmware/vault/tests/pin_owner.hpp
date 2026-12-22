@@ -19,6 +19,16 @@ inline State vault_state(int wrong = 0) {
   for (int i = 0; i < wrong; ++i) CHECK(k.unlock(kWrongPin) == Status::kWrongPin);
   return k.save();
 }
+// The same Key with another chip on its board. `words`: whose vault it had.
+inline Key32 other_secret() { return pattern(0xEE, 1); }
+inline State with_other_chip(State s, const Key32* words = nullptr, bool set_up = true) {
+  s.chip = sim::SimAtecc608(77U);
+  if (set_up) sim::sim_provision(s.chip, other_secret().data());
+  if (words == nullptr) return s;
+  Key k(s);
+  CHECK(k.limit.adopt(owner_root(*words).data()) == knd::hal::SeStatus::kOk);
+  return k.save();
+}
 // The image that gets restored: a vault of another Key, with its own words.
 inline Image other_image() {
   Key k(fresh_state(2U));
@@ -40,7 +50,23 @@ struct Owner {
   std::vector<Pin> pins;     // the PIN he means, then the one it may still be
   std::vector<Key32> words;  // every set of 24 words he has on paper
   const Image* image = nullptr;  // the Restore he was doing
+  bool new_chip = false;  // he put another chip in (with_other_chip), so his PIN may be wrong now
+  Key32 secret() const { return new_chip ? other_secret() : chip_secret(); }
 };
+
+// "NEW CHIP?" YES, with the words of the chip's old vault if it has one, and
+// the new PIN that the Key asks for after that.
+inline bool takes_new_chip(Key& k, const Owner& o) {
+  Status st = Status::kOk;
+  if (k.session.chip_changed()) st = k.session.accept_chip();
+  if (st == Status::kChipBound) {
+    for (const Key32& w : o.words) {
+      if (k.session.release_chip(w.data()) == Status::kOk) break;
+    }
+    st = k.session.accept_chip();
+  }
+  return st == Status::kOk && !k.session.chip_changed() && k.change_pin(kNewPin) == Status::kOk;
+}
 
 // Follows the screens after power is back. Says what he needed:
 //   'p' his PIN, 'w' the words of the vault he has, 'n' nothing (no vault left,
@@ -60,14 +86,14 @@ inline char get_going(const State& s, const Owner& o, bool knows_pin) {
         if (st != Status::kWrongPin) break;
       }
       if (st == Status::kOk) needed = 'p';
-      if (st == Status::kWrongPin) return 0;  // neither PIN: that vault isn't his
+      if (st == Status::kWrongPin && !o.new_chip) return 0;  // neither PIN: that vault isn't his
     }
     if (needed == 0) {
       for (const Key32& w : o.words) {
         if (k.session.unlock_with_backup_key(w.data()) == Status::kOk) needed = 'w';
         if (needed != 0) break;
       }
-      if (needed == 0) return 0;
+      if (needed == 0 || (o.new_chip && !takes_new_chip(k, o))) return 0;
     }
     if (!k.session.unlocked() || !k.session.limit_refilled()) return 0;
     if (has_entries(k.flash.mem) && !entry_is(k, 0, "old-vault") && !entry_is(k, 0, "restored")) return 0;
@@ -79,7 +105,7 @@ inline char get_going(const State& s, const Owner& o, bool knows_pin) {
     if (own == o.words.end()) return 0;
     words = *own;
     for (const Pin& p : o.pins) {
-      if (h.opens_with(hmac(chip_secret(), bind_message(h.stretch(p))), h.stretch(p), mvk)) pin = p;
+      if (h.opens_with(hmac(o.secret(), bind_message(h.stretch(p))), h.stretch(p), mvk)) pin = p;
     }
   } else {
     // NEW VAULT, and "OLD VAULT: 24 WORDS" if the chip isn't free.

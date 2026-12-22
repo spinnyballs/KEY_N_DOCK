@@ -232,7 +232,7 @@ int main() {
   static vault::DeviceConfig config{flash, battery};
   static vault::CommsLink comms{g_gpio, comms_uart, clock,
                                 {board::kVaultTx, board::kCommsEn, board::kUsbEn, board::kAfUsart1}};
-  (void)session.begin();
+  const vault::Status booted = session.begin();
   config.load();
   static vault::App app(vault::AppDeps{session, store, config, flash, trng, rtc, ir, comms});
 
@@ -243,7 +243,7 @@ int main() {
   bool swallow = false;  // ignore the button that woke us until it is released
 
   std::uint32_t now = clock.now_ms();
-  app.begin(now);
+  app.begin(now, booted);
   app.rtc_reading(rtc.seconds(), now);  // start of the stopped-clock check (App::on_wake)
   app.on_dock(docked, now);
 

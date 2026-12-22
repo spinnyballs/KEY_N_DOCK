@@ -52,6 +52,7 @@ class AteccLimit final : public hal::IHardwareBinder {
   bool tries_left(std::uint32_t& n) noexcept override;
   hal::SeStatus settle() noexcept override;
   hal::SeStatus check_setup() noexcept override;
+  bool serial_number(std::uint8_t sn[9]) noexcept override;
   hal::SeStatus refill(const std::uint8_t* root) noexcept override;
   hal::SeStatus adopt(const std::uint8_t root[32]) noexcept override;
   hal::SeStatus release(const std::uint8_t root[32]) noexcept override;

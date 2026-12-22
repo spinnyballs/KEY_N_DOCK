@@ -581,29 +581,40 @@ bool entry_ok(Rig& r) {
 }
 
 void owner_root_and_link() {
-  // root = HMAC(backup_key, "KND-ATECC-CM-v1"), written out again here.
+  // root = HMAC(backup_key, "KND-ATECC-CM-v1")[0..24) and 8 zeros, written out
+  // again here.
   std::uint8_t want[32];
   knd::crypto::hmac_sha256(backup_key, 32, reinterpret_cast<const std::uint8_t*>("KND-ATECC-CM-v1"), 15, want);
+  std::memset(want + 24, 0, 8);
   CHECK_MEM(Root(backup_key).b, want, 32);
 
   Rig r;
   make_vault(r);
   check_all_good(r, backup_key);
-  // cm_link = root XOR HMAC(MVK, "KND-CM-LINK-v1" || salt).
+  // cm_link = tag || (root XOR pad):
+  //   tag = HMAC(MVK, "KND-CM-LINK-v2" || salt || SN || root[0..24))[0..8)
+  //   pad = HMAC(MVK, "KND-CM-PAD-v2" || salt || SN || tag)
   const KeyBlock& kb = r.store.header().keys;
   std::uint8_t mvk[32];
   CHECK(VaultSession::unwrap_backup(kb, backup_key, mvk));
-  std::uint8_t msg[14 + 16];
-  std::memcpy(msg, "KND-CM-LINK-v1", 14);
+  std::uint8_t msg[14 + 16 + 9 + 24], mac[32];
+  std::memcpy(msg, "KND-CM-LINK-v2", 14);
   std::memcpy(msg + 14, kb.salt, 16);
-  std::uint8_t pad[32];
-  knd::crypto::hmac_sha256(mvk, 32, msg, sizeof(msg), pad);
-  for (int i = 0; i < 32; ++i) pad[i] = static_cast<std::uint8_t>(pad[i] ^ kb.cm_link[i]);
-  CHECK_MEM(pad, want, 32);
+  std::memcpy(msg + 30, r.binder.serial.data(), 9);
+  std::memcpy(msg + 39, want, 24);
+  knd::crypto::hmac_sha256(mvk, 32, msg, 63, mac);
+  CHECK_MEM(kb.cm_link, mac, 8);
+  std::memcpy(msg, "KND-CM-PAD-v2", 13);
+  std::memcpy(msg + 13, kb.salt, 16);
+  std::memcpy(msg + 29, r.binder.serial.data(), 9);
+  std::memcpy(msg + 38, kb.cm_link, 8);
+  knd::crypto::hmac_sha256(mvk, 32, msg, 46, mac);
+  for (int i = 0; i < 24; ++i) mac[i] = static_cast<std::uint8_t>(mac[i] ^ kb.cm_link[8 + i]);
+  CHECK_MEM(mac, want, 24);
   // The root itself is nowhere in flash.
   bool leaked = false;
-  for (std::size_t i = 0; i + 32 <= r.flash.mem.size(); ++i) {
-    if (std::memcmp(r.flash.mem.data() + i, want, 32) == 0) leaked = true;
+  for (std::size_t i = 0; i + 24 <= r.flash.mem.size(); ++i) {
+    if (std::memcmp(r.flash.mem.data() + i, want, 24) == 0) leaked = true;
   }
   CHECK(!leaked);
 }
@@ -788,7 +799,7 @@ void change_pin_costs_no_try() {
 }
 
 // A vault without a link (made before the try limit): the PIN must not hand
-// the chip to a root nobody can derive. The words repair it.
+// the chip to a root nobody can derive. The words and the owner's yes repair it.
 void vault_without_a_link() {
   Rig r;
   make_vault(r);
@@ -804,6 +815,9 @@ void vault_without_a_link() {
   }
   CHECK(r.session.unlock(kPin, sizeof(kPin)) == Status::kChipLimit);
   CHECK(r.session.unlock_with_backup_key(backup_key) == Status::kOk);
+  CHECK(r.session.chip_changed() && r.binder.owned_by(nullptr));
+  CHECK_EQ(r.session.tries_left(), 0U);
+  CHECK(r.session.accept_chip() == Status::kOk);
   check_all_good(r, backup_key);
   // From here on the PIN refills by itself, and the header is written once only.
   const std::uint32_t gen = r.store.header().generation;
@@ -1003,6 +1017,40 @@ void faults_in_change_pin() {
   CHECK(old_pin > 5 && new_pin > 5);
 }
 
+// The owner put another chip in and says so. Whatever goes wrong, the words and
+// a second yes work, and the vault is never linked to a chip that isn't its own.
+void faults_in_accept_chip() {
+  Rig base;
+  make_vault(base);
+  base.binder.owner.reset();
+  base.binder.serial[4] = static_cast<std::uint8_t>(base.binder.serial[4] ^ 0x40U);
+  int linked = 0, not_yet = 0;
+  with_faults("accept_chip", base,
+              [](Rig& r) {
+                CHECK(r.session.begin() == Status::kOk);
+                CHECK(r.session.unlock_with_backup_key(backup_key) == Status::kOk);
+                CHECK(r.session.chip_changed());
+              },
+              [](Rig& r) {
+                const Status s = r.session.accept_chip();
+                CHECK(r.session.unlocked());
+                CHECK_EQ(r.session.chip_changed(), s != Status::kOk);
+                return s;
+              },
+              [&](Rig& r, Status s, bool hit) {
+                if (!hit) CHECK(s == Status::kOk);
+                CHECK(r.session.unlock_with_backup_key(backup_key) == Status::kOk);
+                if (s == Status::kOk) CHECK(!r.session.chip_changed());
+                ++(r.session.chip_changed() ? not_yet : linked);
+                if (r.session.chip_changed()) CHECK(r.session.accept_chip() == Status::kOk);
+                else CHECK(owned(r, backup_key));
+                CHECK(r.session.change_pin(kNewPin, sizeof(kNewPin)) == Status::kOk);
+                check_vault_heals(r, kNewPin, sizeof(kNewPin));
+                CHECK(entry_ok(r));
+              });
+  CHECK(linked > 0 && not_yet > 5);
+}
+
 void faults_in_wipe() {
   Rig base;
   make_vault(base);
@@ -1038,7 +1086,7 @@ void ten_unlucky_unlocks() {
     r.binder.power = &r.flash;
     CHECK(r.session.begin() == Status::kOk);
     r.binder.fault = SimBinder::Fault::kPowerCut;
-    r.binder.steps_until_fault = 2;  // tries_left, bind, then the refill
+    r.binder.steps_until_fault = 2;  // tries_left, bind, then the way to the refill
     CHECK(r.session.unlock(kPin, sizeof(kPin)) == Status::kOk);
     CHECK(!r.session.limit_refilled());
     mem = r.flash.mem;
@@ -1164,6 +1212,7 @@ int main() {
   one_glitch_in_provision_is_undone();
   faults_in_unlock();
   faults_in_change_pin();
+  faults_in_accept_chip();
   faults_in_wipe();
   ten_unlucky_unlocks();
   attacker_gets_ten_answers();
