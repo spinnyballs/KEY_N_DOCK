@@ -1,0 +1,888 @@
+// Host tests of the ATECC608B bench tool (bring-up E4) on the byte-level chip
+// simulator: a whole setup, a power cut and a disturbed answer at every single
+// command, wrong chips and wrong serial numbers, and the spare-chip test on a
+// good chip and on every kind of bad one the simulator knows.
+//
+// What the finished chip must look like is written out here by hand, not taken
+// from atecc_plan: a mistake in the plan's code must not hide in its own test.
+
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
+#include <functional>
+#include <string>
+#include <vector>
+
+#include "check.hpp"
+#include "knd/bringup/atecc_setup.hpp"
+#include "knd/vault/atecc_limit.hpp"
+#include "knd/vault/crypto.hpp"
+#include "sim_atecc608.hpp"
+
+namespace {
+
+using knd::bringup::AteccBench;
+using knd::drv::Atecc608;
+using knd::vault::AteccLimit;
+using sim::SimAtecc608;
+using sim::SimAteccBus;
+using Cut = SimAteccBus::Cut;
+
+// ------------------------------------------------------------------ the bench around the tool
+std::vector<std::string> g_lines;
+SimAteccBus* g_clock = nullptr;
+std::uint32_t g_random_calls = 0;
+long g_random_fails_at = -1;  // number of the random() call that fails
+bool g_random_stuck = false;
+std::vector<std::vector<std::uint8_t>> g_random_given;
+
+void print(const char* line) { g_lines.emplace_back(line); }
+bool random_bytes(std::uint8_t* out, std::size_t len) {
+  const std::uint32_t call = g_random_calls++;
+  for (std::size_t i = 0; i < len; i += 32U) {
+    std::uint8_t in[8] = {'t', 'r', 'n', 'g', static_cast<std::uint8_t>(i >> 5)};
+    if (!g_random_stuck) {
+      in[5] = static_cast<std::uint8_t>(call);
+      in[6] = static_cast<std::uint8_t>(call >> 8);
+    }
+    std::uint8_t r[32];
+    knd::crypto::sha256(in, sizeof(in), r);
+    std::memcpy(out + i, r, len - i < 32U ? len - i : 32U);
+  }
+  g_random_given.emplace_back(out, out + len);
+  return static_cast<long>(call) != g_random_fails_at;
+}
+std::uint32_t now_ms() { return static_cast<std::uint32_t>(g_clock->now_us / 1000U); }
+
+// Changes one write on its way to the chip and makes the packet CRC fit again:
+// what a chip that stores something else than it was told looks like. Looks at
+// all of them on the way.
+class ChangedWriteBus final : public knd::drv::II2c {
+ public:
+  explicit ChangedWriteBus(SimAteccBus& inner) : inner_(inner) {}
+  long change_at = -1;  // number of the Write command to change
+  long writes = 0;
+  std::function<void()> before_write;  // called before each of them
+  bool tails_zero = true;  // the bytes past the end of a slot are sent as zeros
+  [[nodiscard]] bool write(std::uint8_t addr, const std::uint8_t* d, std::size_t n) noexcept override {
+    const bool is_write = n > 8U && d[0] == 0x03U && d[2] == 0x12U;
+    if (is_write && before_write) before_write();
+    if (is_write && n == 40U && (d[3] & 0x43U) == 0x02U) {  // 32 bytes into a data slot, in clear
+      const unsigned slot = (d[4] >> 3) & 0x0FU, block = d[5];
+      const std::size_t size = slot < 8U ? 36U : slot == 8U ? 416U : 72U;
+      for (std::size_t i = 0; i < 32U; ++i) {
+        if (32U * block + i >= size && d[6U + i] != 0U) tails_zero = false;
+      }
+    }
+    if (is_write && writes++ == change_at) {
+      std::vector<std::uint8_t> p(d, d + n);
+      p[6] = static_cast<std::uint8_t>(p[6] ^ 0x10U);
+      const std::uint16_t crc = sim::atecc_detail::crc16(p.data() + 1, n - 3U);
+      p[n - 2U] = static_cast<std::uint8_t>(crc);
+      p[n - 1U] = static_cast<std::uint8_t>(crc >> 8);
+      return inner_.write(addr, p.data(), n);
+    }
+    return inner_.write(addr, d, n);
+  }
+  [[nodiscard]] bool read(std::uint8_t a, std::uint8_t* out, std::size_t n) noexcept override {
+    return inner_.read(a, out, n);
+  }
+  [[nodiscard]] bool write_read(std::uint8_t a, const std::uint8_t* w, std::size_t wn, std::uint8_t* r,
+                                std::size_t rn) noexcept override {
+    return write(a, w, wn) && read(a, r, rn);
+  }
+  void delay_us(std::uint32_t us) noexcept override { inner_.delay_us(us); }
+
+ private:
+  SimAteccBus& inner_;
+};
+
+enum class Step { kPlan, kConfig, kData, kSpare };
+
+bool run_on(Atecc608& se, knd::drv::II2c& wire, SimAteccBus& bus, Step step, const char* serial) {
+  const AteccBench bench{se, wire, print, random_bytes, now_ms};
+  g_clock = &bus;
+  g_lines.clear();
+  switch (step) {
+    case Step::kPlan: return knd::bringup::atecc_show_plan(bench);
+    case Step::kConfig: return knd::bringup::atecc_setup_config(bench, serial);
+    case Step::kData: return knd::bringup::atecc_setup_data(bench, serial);
+    case Step::kSpare: return knd::bringup::atecc_sparetest(bench, serial);
+  }
+  return false;
+}
+bool run(SimAteccBus& bus, Step step, const std::string& serial) {
+  Atecc608 se(bus);
+  return run_on(se, bus, bus, step, serial.c_str());
+}
+bool run(SimAtecc608& chip, Step step, const std::string& serial, long* commands = nullptr) {
+  SimAteccBus bus(chip);
+  const bool ok = run(bus, step, serial);
+  if (commands != nullptr) *commands = bus.commands;
+  return ok;
+}
+
+std::string serial_text(const SimAtecc608& chip) {
+  std::uint8_t sn[9];
+  chip.serial_number(sn);
+  char s[19];
+  for (unsigned i = 0; i < 9U; ++i) std::snprintf(s + 2U * i, 3U, "%02x", sn[i]);
+  return s;
+}
+
+bool has_line(const char* part) {
+  for (const std::string& l : g_lines) {
+    if (l.find(part) != std::string::npos) return true;
+  }
+  return false;
+}
+void dump_lines() {
+  for (const std::string& l : g_lines) std::printf("    | %s\n", l.c_str());
+}
+
+// ------------------------------------------------------------------ the finished chip, by hand
+// Config bytes 16..127 after `setup config`. 86 = LockValue, 87 = LockConfig.
+constexpr std::uint8_t kPlanned[112] = {
+    // I2C address C0, CountMatch 31 (slot 3, on), SlotConfig of slots 0-5
+    0xC0, 0x00, 0x31, 0x00, 0x8F, 0x8F, 0x8F, 0x8F, 0xAF, 0x8F, 0x0F, 0x44, 0x8F, 0x45, 0x8F, 0x44,
+    // slots 6-13
+    0x8F, 0x8F, 0x8F, 0x8F, 0x8F, 0x8F, 0x8F, 0x8F, 0x8F, 0x8F, 0x8F, 0x8F, 0x8F, 0x8F, 0x8F, 0x8F,
+    // slots 14-15, Counter 0 = 0, first half of Counter 1 = 0
+    0x8F, 0x8F, 0x8F, 0x8F, 0xFF, 0xFF, 0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00, 0xFF, 0xFF, 0xFF, 0xFF,
+    // ..., KdfIvLoc F0 at byte 72
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xF0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    // UserExtra, lock bytes, SlotLocked, ChipOptions 6802
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x55, 0x00, 0xFF, 0xFF, 0x02, 0x68, 0x00, 0x00, 0x00, 0x00,
+    // KeyConfig: 001C, slots 4 and 5 005C
+    0x1C, 0x00, 0x1C, 0x00, 0x1C, 0x00, 0x1C, 0x00, 0x5C, 0x00, 0x5C, 0x00, 0x1C, 0x00, 0x1C, 0x00,
+    0x1C, 0x00, 0x1C, 0x00, 0x1C, 0x00, 0x1C, 0x00, 0x1C, 0x00, 0x1C, 0x00, 0x1C, 0x00, 0x1C, 0x00};
+
+bool config_as_planned(const SimAtecc608& chip, const SimAtecc608& blank, bool data_locked) {
+  std::uint8_t want[128];
+  std::memcpy(want, blank.nvm.config, 16U);
+  std::memcpy(want + 16, kPlanned, sizeof(kPlanned));
+  if (data_locked) {
+    want[86] = 0x00U;
+    std::memcpy(want + 52, chip.nvm.config + 52, 8U);  // Counter 0 has moved
+  }
+  return std::memcmp(chip.nvm.config, want, sizeof(want)) == 0;
+}
+
+std::uint32_t le32(const std::uint8_t* p) {
+  return static_cast<std::uint32_t>(p[0]) | static_cast<std::uint32_t>(p[1]) << 8 |
+         static_cast<std::uint32_t>(p[2]) << 16 | static_cast<std::uint32_t>(p[3]) << 24;
+}
+bool all_zero(const std::uint8_t* p, std::size_t n) {
+  for (std::size_t i = 0; i < n; ++i) {
+    if (p[i] != 0U) return false;
+  }
+  return true;
+}
+
+void factory_key(const SimAtecc608& chip, std::uint8_t key[32]) {
+  std::uint8_t in[29];
+  std::memcpy(in, "KND-ATECC-FACTORY-v1", 20U);
+  chip.serial_number(in + 20);
+  knd::crypto::sha256(in, sizeof(in), key);
+}
+
+// Does what a finished chip has to do: everything in its place, 10 tries. Says what is wrong.
+bool finished(const SimAtecc608& chip, const SimAtecc608& blank) {
+  const auto bad = [](const char* what) {
+    std::printf("  chip not finished: %s\n", what);
+    return false;
+  };
+  if (!config_as_planned(chip, blank, true)) return bad("config zone");
+  const auto& d = chip.nvm.data;
+  if (all_zero(d[2], 32U) || !all_zero(d[2] + 32, 4U)) return bad("slot 2");
+  const std::uint32_t match = le32(d[3]);
+  if (match != le32(d[3] + 4) || match % 32U != 0U || !all_zero(d[3] + 32, 4U)) return bad("slot 3");
+  if (chip.nvm.counter[0] + 10U != match) return bad("not 10 tries");
+  std::uint8_t key[32];
+  factory_key(chip, key);
+  for (const unsigned s : {4U, 5U}) {
+    if (std::memcmp(d[s], key, 32U) != 0 || !all_zero(d[s] + 32, 4U)) return bad("slot 4 or 5");
+  }
+  if (!all_zero(chip.nvm.otp, 64U)) return bad("OTP");
+  if (chip.nvm.counter[1] != 0U) return bad("counter 1");
+  // Everything else was written: no 4 bytes still as they left the factory, none zero, none twice.
+  std::vector<std::uint32_t> seen;
+  for (unsigned s = 0; s < 16U; ++s) {
+    if (s == 3U || s == 4U || s == 5U) continue;
+    const std::size_t size = s == 2U ? 32U : s < 8U ? 36U : s == 8U ? 416U : 72U;
+    for (std::size_t i = 0; i < size; i += 4U) {
+      const std::uint32_t w = le32(d[s] + i);
+      if (w == 0U || w == le32(blank.nvm.data[s] + i)) return bad("an unused slot was not filled");
+      for (const std::uint32_t x : seen) {
+        if (x == w) return bad("the same random value twice");
+      }
+      seen.push_back(w);
+    }
+  }
+  return true;
+}
+
+// Whatever happened so far: no zone is locked with the wrong contents.
+bool no_wrong_lock(const SimAtecc608& chip, const SimAtecc608& blank) {
+  if (!chip.config_locked()) return !chip.data_locked();
+  if (!config_as_planned(chip, blank, chip.data_locked())) return false;
+  if (!chip.data_locked()) return true;
+  return !all_zero(chip.nvm.data[2], 32U) && all_zero(chip.nvm.data[2] + 32, 4U) && all_zero(chip.nvm.otp, 64U) &&
+         std::memcmp(chip.nvm.data[15] + 64, blank.nvm.data[15] + 64, 8U) != 0;
+}
+
+// Same bytes in the chip. The simulator's own copy of the counters is left out:
+// it follows config bytes 52-67 at power-up.
+bool same_bytes(const SimAtecc608& a, const SimAtecc608& b) {
+  return std::memcmp(a.nvm.config, b.nvm.config, sizeof(a.nvm.config)) == 0 &&
+         std::memcmp(a.nvm.data, b.nvm.data, sizeof(a.nvm.data)) == 0 &&
+         std::memcmp(a.nvm.otp, b.nvm.otp, sizeof(a.nvm.otp)) == 0;
+}
+
+SimAtecc608 locked_config(const SimAtecc608& blank) {
+  SimAtecc608 chip = blank;
+  CHECK(run(chip, Step::kConfig, serial_text(blank)));
+  return chip;
+}
+
+// The simulator's defaults for three unknowns are the bad readings (two of them
+// break every encrypted write); this is the chip the design hopes for.
+SimAtecc608 good_chip(std::uint32_t seed) {
+  SimAtecc608 chip(seed);
+  chip.nonce_calc_keeps_flags = false;
+  chip.sha_tempkey_random = false;
+  chip.sha_context_header = 36U;
+  return chip;
+}
+SimAtecc608 finished_chip(const SimAtecc608& blank) {
+  SimAtecc608 chip = blank;
+  CHECK(run(chip, Step::kConfig, serial_text(blank)) && run(chip, Step::kData, serial_text(blank)));
+  return chip;
+}
+
+// ------------------------------------------------------------------ plan
+void test_plan() {
+  const SimAtecc608 blank(3U);
+  SimAtecc608 chip = blank;
+  CHECK(run(chip, Step::kPlan, ""));
+  CHECK(same_bytes(chip, blank));
+  CHECK(has_line("first_not_factory: -1"));
+  CHECK(has_line("config zone unlocked, data zone unlocked"));
+  CHECK(!has_line("REFUSE"));
+  // The 128 bytes, and every change with its offset, old and new value.
+  std::vector<int> old_value(128, -1), new_value(128, -1), shown(128, -1);
+  for (const std::string& l : g_lines) {
+    unsigned at = 0, a = 0, b = 0;
+    int used = 0;
+    if (std::sscanf(l.c_str(), " %u:%n", &at, &used) == 1 && used == 4 && l.find("->") == std::string::npos) {
+      const char* p = l.c_str() + used;
+      for (unsigned i = 0; i < 16U; ++i) {
+        CHECK(std::sscanf(p, " %2x%n", &a, &used) == 1);
+        shown[at + i] = static_cast<int>(a);
+        p += used;
+      }
+      continue;
+    }
+    const char* p = l.c_str();
+    while (l.find("->") != std::string::npos && std::sscanf(p, " %u: %2x -> %2x%n", &at, &a, &b, &used) == 3) {
+      CHECK(at < 128U && old_value[at] == -1);
+      old_value[at] = static_cast<int>(a);
+      new_value[at] = static_cast<int>(b);
+      p += used;
+    }
+  }
+  unsigned changes = 0;
+  for (std::size_t i = 0; i < 128U; ++i) {
+    CHECK_EQ(shown[i], blank.nvm.config[i]);
+    const std::uint8_t want = i < 16U || i == 87U ? blank.nvm.config[i] : kPlanned[i - 16U];
+    if (want == blank.nvm.config[i]) {
+      CHECK_EQ(new_value[i], -1);
+    } else {
+      CHECK_EQ(old_value[i], blank.nvm.config[i]);
+      CHECK_EQ(new_value[i], want);
+      ++changes;
+    }
+  }
+  char total[40];
+  std::snprintf(total, sizeof(total), "%u byte(s) differ from the plan", changes);
+  CHECK(has_line(total));
+
+  chip.nvm.config[21] = 0x77U;
+  CHECK(run(chip, Step::kPlan, ""));
+  CHECK(has_line("setup config would REFUSE this chip: byte 21 is 0x77, neither factory (0x20) nor planned (0x8f)"));
+  chip = finished_chip(blank);
+  CHECK(run(chip, Step::kPlan, ""));
+  CHECK(has_line("0 byte(s) differ from the plan"));
+  CHECK(has_line("config zone LOCKED, data zone LOCKED"));
+  CHECK(has_line("first_not_factory: byte 86 is 0x00"));
+
+  SimAteccBus bus(chip);
+  bus.dead = true;
+  CHECK(!run(bus, Step::kPlan, ""));
+  CHECK(has_line("ERR"));
+}
+
+// ------------------------------------------------------------------ the whole setup
+void test_whole_setup() {
+  for (const std::uint32_t seed : {1U, 2U}) {
+    const SimAtecc608 blank(seed);
+    const std::string sn = serial_text(blank);
+    SimAtecc608 chip = blank;
+    chip.limit_before_data_lock = seed == 2U;  // P10 either way
+    chip.opt.exec_us_scale_percent = seed == 2U ? 130U : 100U;
+
+    CHECK(!run(chip, Step::kData, sn));  // wrong order
+    CHECK(same_bytes(chip, blank));
+
+    CHECK(run(chip, Step::kConfig, sn));
+    CHECK(config_as_planned(chip, blank, false));
+    CHECK(std::memcmp(chip.nvm.data, blank.nvm.data, sizeof(chip.nvm.data)) == 0);
+    const SimAtecc608 after_config = chip;
+    CHECK(run(chip, Step::kConfig, sn));  // again: nothing to do
+    CHECK(same_bytes(chip, after_config));
+
+    g_random_given.clear();
+    CHECK(run(chip, Step::kData, sn));
+    CHECK(finished(chip, blank));
+    CHECK(has_line("equal to the host's HMAC"));
+    CHECK(has_line("OK chip is set up: both zones LOCKED, factory key, 10 tries"));
+    // The secret is neither generator's number alone.
+    for (const auto& r : g_random_given) CHECK(std::memcmp(r.data(), chip.nvm.data[2], 32U) != 0);
+    // ... and never on the console.
+    for (const std::string& l : g_lines) {
+      CHECK(l.size() < 120U);
+      for (unsigned s = 0; s < 16U; ++s) {
+        char hex[9];
+        for (unsigned i = 0; i < 4U; ++i) std::snprintf(hex + 2U * i, 3U, "%02x", chip.nvm.data[s][i]);
+        CHECK(l.find(hex) == std::string::npos);
+      }
+    }
+    // Nothing the chip had to complain about, except the refill that has to be refused.
+    std::vector<std::string> sorted;
+    for (const std::string& n : chip.notes) {
+      if (n.find("MAC does not match") == std::string::npos) sorted.push_back(n);
+    }
+    CHECK(sorted.empty());
+    for (const std::string& n : sorted) std::printf("  note: %s\n", n.c_str());
+
+    // The slots stay as they are when it runs again.
+    const SimAtecc608 done = chip;
+    CHECK(run(chip, Step::kData, sn));
+    CHECK(has_line("only checking"));
+    CHECK(finished(chip, blank));
+    CHECK(std::memcmp(chip.nvm.data[2], done.nvm.data[2], 36U) == 0);
+    CHECK(std::memcmp(chip.nvm.data[6], done.nvm.data[6], sizeof(chip.nvm.data[6]) * 10U) == 0);
+  }
+}
+
+// ------------------------------------------------------------------ chips it must not touch
+void test_refusals() {
+  const SimAtecc608 blank(5U);
+  const std::string sn = serial_text(blank);
+  const SimAtecc608 config_done = locked_config(blank);
+  const SimAtecc608 done = finished_chip(blank);
+
+  std::vector<std::string> wrong = {"", sn.substr(1), sn + "0", sn.substr(0, 17) + "g", "0x" + sn, " " + sn};
+  for (std::size_t i = 0; i < sn.size(); ++i) {
+    std::string s = sn;
+    s[i] = s[i] == '0' ? '1' : '0';
+    wrong.push_back(s);
+  }
+  const auto untouched = [](const SimAtecc608& was, Step step, const std::string& serial) {
+    SimAtecc608 chip = was;
+    const bool ok = run(chip, step, serial);
+    return !ok && same_bytes(chip, was) && has_line("ERR");
+  };
+  for (const std::string& s : wrong) {
+    CHECK(untouched(blank, Step::kConfig, s));
+    CHECK(untouched(config_done, Step::kData, s));
+    CHECK(untouched(done, Step::kData, s));
+    CHECK(untouched(done, Step::kSpare, s));
+  }
+  {
+    SimAtecc608 chip = blank;
+    SimAteccBus bus(chip);
+    Atecc608 se(bus);
+    CHECK(!run_on(se, bus, bus, Step::kConfig, nullptr));
+    std::string upper = sn;
+    for (char& c : upper) c = c >= 'a' && c <= 'f' ? static_cast<char>(c - 'a' + 'A') : c;
+    CHECK(run(chip, Step::kConfig, upper));
+  }
+
+  // Everything written but not locked: the data zone has to wait.
+  {
+    SimAtecc608 chip = blank;
+    for (std::size_t i = 16U; i < 128U; ++i) {
+      if (i != 87U) chip.nvm.config[i] = kPlanned[i - 16U];
+    }
+    CHECK(untouched(chip, Step::kData, sn));
+    CHECK(has_line("ERR the config zone is not locked yet"));
+  }
+
+  // Not a 608B, not a blank one.
+  for (const std::size_t i : {0U, 1U}) {
+    SimAtecc608 chip = blank;
+    chip.nvm.config[i] = 0x02U;
+    CHECK(untouched(chip, Step::kConfig, serial_text(chip)));
+  }
+  for (const std::uint8_t revision : {std::uint8_t{0x02}, std::uint8_t{0x05}}) {
+    SimAtecc608 chip = blank;
+    chip.info_revision = revision;
+    CHECK(untouched(chip, Step::kConfig, sn));
+  }
+  for (std::size_t i = 16U; i < 128U; ++i) {
+    SimAtecc608 chip = blank;
+    chip.nvm.config[i] = static_cast<std::uint8_t>(blank.nvm.config[i] ^ 0x40U);
+    if (chip.nvm.config[i] == kPlanned[i - 16U]) chip.nvm.config[i] = 0x11U;
+    // 16 is the chip's address, but only once the config is locked.
+    const bool ok = untouched(chip, Step::kConfig, serial_text(chip));
+    CHECK(ok);
+    if (!ok) std::printf("  (byte %u) %s\n", static_cast<unsigned>(i), g_lines.back().c_str());
+  }
+  // Locked with something else in it.
+  for (const std::size_t i : {18U, 24U, 29U, 72U, 91U, 104U}) {
+    SimAtecc608 chip = config_done;
+    chip.nvm.config[i] = static_cast<std::uint8_t>(chip.nvm.config[i] ^ 0x01U);
+    CHECK(untouched(chip, Step::kConfig, sn));
+    CHECK(untouched(chip, Step::kData, sn));
+    chip.nvm.config[86] = 0x00U;
+    CHECK(untouched(chip, Step::kSpare, sn));
+  }
+  // The spare test wants a chip that is set up.
+  CHECK(untouched(blank, Step::kSpare, sn));
+  CHECK(untouched(config_done, Step::kSpare, sn));
+
+  // A chip that belongs to a vault: not touched by anything.
+  SimAtecc608 owned = done;
+  {
+    SimAteccBus bus(owned);
+    Atecc608 se(bus);
+    AteccLimit limit(se);
+    std::uint8_t root[32];
+    std::memset(root, 0x5C, sizeof(root));
+    CHECK(limit.adopt(root) == knd::hal::SeStatus::kOk);
+  }
+  CHECK(untouched(owned, Step::kData, sn));
+  CHECK(untouched(owned, Step::kSpare, sn));
+  CHECK(has_line("ERR this chip does not have the factory key") && g_lines.size() == 1U);  // and nothing was tried
+  SimAtecc608 config_again = owned;
+  CHECK(run(config_again, Step::kConfig, sn));  // "locked already, as planned"
+  CHECK(same_bytes(config_again, owned));
+}
+
+// Does the console say "not locked" about a zone that is?
+bool lies_about_lock(const SimAtecc608& chip, Step step) {
+  const bool locked = step == Step::kConfig ? chip.config_locked() : chip.data_locked();
+  return locked && (has_line("Nothing is locked") || has_line("is not locked") || has_line("did not lock"));
+}
+
+// Any mix of factory and planned bytes is a setup that was cut short.
+void test_resume_from_any_mix() {
+  const SimAtecc608 blank(6U);
+  const std::string sn = serial_text(blank);
+  for (unsigned mix = 0; mix < 24U; ++mix) {
+    SimAtecc608 chip = blank;
+    std::uint8_t r[32] = {static_cast<std::uint8_t>(mix), 0x99U};
+    knd::crypto::sha256(r, sizeof(r), r);
+    for (std::size_t i = 16U; i < 128U; ++i) {
+      if (i != 87U && ((r[i / 8U] >> (i % 8U)) & 1U) != 0U) chip.nvm.config[i] = kPlanned[i - 16U];
+    }
+    CHECK(run(chip, Step::kConfig, sn));
+    CHECK(config_as_planned(chip, blank, false));
+  }
+}
+
+// ------------------------------------------------------------------ power cuts
+void cut_everywhere(const SimAtecc608& start, const SimAtecc608& blank, Step step,
+                    const std::function<bool(const SimAtecc608&)>& right) {
+  const std::string sn = serial_text(blank);
+  long commands = 0;
+  {
+    SimAtecc608 chip = start;
+    CHECK(run(chip, step, sn, &commands));
+  }
+  struct Mode {
+    Cut cut;
+    std::uint8_t torn_words;
+  };
+  static constexpr Mode kModes[] = {{Cut::kBefore, 0U}, {Cut::kAfter, 0U}, {Cut::kTorn, 0x55U}, {Cut::kTorn, 0x0FU}};
+  for (const Mode& m : kModes) {
+    for (long at = 0; at < commands; ++at) {
+      SimAtecc608 chip = start;
+      if (m.cut == Cut::kTorn) {
+        chip.torn_word_mask = m.torn_words;
+        chip.opt.power_cut_extra_counts = 3U;
+      }
+      SimAteccBus bus(chip);
+      bus.cut_at = at;
+      bus.cut_mode = m.cut;
+      const bool first = run(bus, step, sn);
+      const bool honest = !first && has_line("ERR") && !lies_about_lock(chip, step);
+      const bool safe = no_wrong_lock(chip, blank);
+      bus.revive();
+      const bool again = run(bus, step, sn);
+      const bool ok = honest && safe && again && right(chip);
+      CHECK(ok);
+      if (!ok) {
+        std::printf("  (cut %d at command %ld of %ld: first %d safe %d again %d)\n", static_cast<int>(m.cut), at,
+                    commands, first, safe, again);
+        dump_lines();
+        return;
+      }
+    }
+  }
+}
+
+void test_power_cuts() {
+  const SimAtecc608 blank(7U);
+  cut_everywhere(blank, blank, Step::kConfig,
+                 [&](const SimAtecc608& c) { return config_as_planned(c, blank, false); });
+  cut_everywhere(locked_config(blank), blank, Step::kData, [&](const SimAtecc608& c) { return finished(c, blank); });
+}
+
+// ------------------------------------------------------------------ disturbed answers
+void test_noise() {
+  const SimAtecc608 blank(8U);
+  const std::string sn = serial_text(blank);
+  for (const Step step : {Step::kConfig, Step::kData}) {
+    const SimAtecc608 start = step == Step::kConfig ? blank : locked_config(blank);
+    long commands = 0;
+    {
+      SimAtecc608 chip = start;
+      CHECK(run(chip, step, sn, &commands));
+    }
+    for (const bool drop : {false, true}) {
+      for (long at = 0; at < commands; ++at) {
+        SimAtecc608 chip = start;
+        SimAteccBus bus(chip);
+        (drop ? bus.drop_read_at : bus.corrupt_read_at) = static_cast<int>(at);
+        const bool first = run(bus, step, sn);
+        bool ok = no_wrong_lock(chip, blank) && first == !has_line("ERR");
+        const bool locked = step == Step::kConfig ? chip.config_locked() : chip.data_locked();
+        // A lost answer to the lock command itself must not be taken for "not locked".
+        ok = ok && (step == Step::kConfig ? first == locked : !first || locked) && !lies_about_lock(chip, step);
+        bus.drop_read_at = bus.corrupt_read_at = -1;
+        ok = ok && run(bus, step, sn);
+        ok = ok && (step == Step::kConfig ? config_as_planned(chip, blank, false) : finished(chip, blank));
+        CHECK(ok);
+        if (!ok) {
+          std::printf("  (%s answer %ld)\n", drop ? "lost" : "damaged", at);
+          dump_lines();
+          return;
+        }
+      }
+    }
+  }
+}
+
+// A chip that stores something else than it says: the read-back finds it in the
+// config, the chip's own CRC in the data zone. Nothing gets locked.
+void test_changed_writes() {
+  const SimAtecc608 blank(9U);
+  const std::string sn = serial_text(blank);
+  for (const Step step : {Step::kConfig, Step::kData}) {
+    const SimAtecc608 start = step == Step::kConfig ? blank : locked_config(blank);
+    // Config words that change: 16, 20-51, 72, 88 and 96-127 without 108. 50 slot blocks and 2 of OTP.
+    const long writes = step == Step::kConfig ? 18 : 52;
+    for (long at = 0; at < writes; ++at) {
+      SimAtecc608 chip = start;
+      SimAteccBus bus(chip);
+      ChangedWriteBus wire(bus);
+      Atecc608 se(wire);
+      wire.change_at = at;
+      CHECK(!run_on(se, wire, bus, step, sn.c_str()));
+      CHECK(wire.tails_zero);
+      CHECK_EQ(wire.writes, writes);
+      CHECK(step == Step::kConfig ? !chip.config_locked() : !chip.data_locked());
+      if (step == Step::kData) {
+        CHECK(has_line("did not lock (status 0x0f)"));
+        CHECK(run(chip, step, sn));
+        CHECK(finished(chip, blank));
+      }
+    }
+  }
+}
+
+// The slots can't be read before the data lock, the config can: when it changes
+// under the tool's hands, the data zone stays open.
+void test_config_changes_late() {
+  const SimAtecc608 blank(16U);
+  const SimAtecc608 start = locked_config(blank);
+  for (const std::size_t byte : {24U, 72U, 84U, 91U, 104U}) {
+    SimAtecc608 chip = start;
+    SimAteccBus bus(chip);
+    ChangedWriteBus wire(bus);
+    Atecc608 se(wire);
+    wire.before_write = [&] {
+      if (wire.writes == 40) chip.nvm.config[byte] = static_cast<std::uint8_t>(chip.nvm.config[byte] ^ 0x01U);
+    };
+    CHECK(!run_on(se, wire, bus, Step::kData, serial_text(blank).c_str()));
+    CHECK_EQ(wire.writes, 52);
+    CHECK(!chip.data_locked());
+    CHECK(has_line("ERR the config zone reads differently now"));
+  }
+}
+
+// Same chip, same numbers from its generator, other numbers from the host:
+// every random slot must come out different.
+void test_host_random_counts() {
+  const SimAtecc608 blank(17U);
+  const SimAtecc608 start = locked_config(blank);
+  SimAtecc608 a = start, b = start;
+  g_random_calls = 0;
+  CHECK(run(a, Step::kData, serial_text(blank)));
+  g_random_calls = 5000;
+  CHECK(run(b, Step::kData, serial_text(blank)));
+  for (unsigned s = 0; s < 16U; ++s) {
+    if (s != 3U && s != 4U && s != 5U) CHECK(std::memcmp(a.nvm.data[s], b.nvm.data[s], 32U) != 0);
+  }
+}
+
+void test_random_faults() {
+  const SimAtecc608 blank(10U);
+  const std::string sn = serial_text(blank);
+  const SimAtecc608 start = locked_config(blank);
+  g_random_stuck = true;
+  {
+    SimAtecc608 chip = start;
+    CHECK(!run(chip, Step::kData, sn));
+    CHECK(same_bytes(chip, start));
+  }
+  g_random_stuck = false;
+  g_random_calls = 0;
+  {
+    SimAtecc608 chip = start;
+    CHECK(run(chip, Step::kData, sn));
+  }
+  const long calls = g_random_calls;
+  CHECK(calls > 40);
+  for (long at = 0; at < calls; ++at) {
+    SimAtecc608 chip = start;
+    g_random_calls = 0;
+    g_random_fails_at = at;
+    CHECK(!run(chip, Step::kData, sn));
+    CHECK(!chip.data_locked());
+    CHECK(has_line("ERR no random numbers") || has_line("ERR a random number generator"));
+  }
+  g_random_fails_at = -1;
+}
+
+// Setup finds a chip whose HMAC is not HMAC-SHA256 or whose count is not one per try.
+void test_setup_finds_bad_hmac() {
+  const SimAtecc608 blank(11U);
+  const std::string sn = serial_text(blank);
+  SimAtecc608 chip = locked_config(blank);
+  chip.defects.wrong_hmac = true;
+  CHECK(!run(chip, Step::kData, sn));
+  CHECK(has_line("not the HMAC-SHA256 of what was written"));
+  chip = locked_config(blank);
+  chip.opt.hmac_final_cost = 1U;
+  CHECK(!run(chip, Step::kData, sn));
+  CHECK(has_line("ERR two binds cost 4 counts, not 2"));
+}
+
+// ------------------------------------------------------------------ spare test
+std::string verdict_of(const char* name) {
+  std::string v;
+  for (const std::string& l : g_lines) {
+    char n[8] = {}, w[8] = {};
+    if (std::sscanf(l.c_str(), "%7s %7s", n, w) == 2 && std::strcmp(n, name) == 0) {
+      v += v.empty() ? w : std::string("+") + w;  // twice would be a mistake
+    }
+  }
+  return v;
+}
+
+const char* const kMeasured[] = {"P1",  "P2",  "P3",  "P4",  "P5",  "P6",  "P7",  "P8",  "P8b", "P11",
+                                 "P13", "P14", "P15", "P18", "P20", "P21", "P22", "P23", "P24", "P25"};
+
+void test_spare_good() {
+  const SimAtecc608 blank = good_chip(12U);
+  const std::string sn = serial_text(blank);
+  const SimAtecc608 done = finished_chip(blank);
+  for (const std::uint32_t percent : {100U, 20U, 130U}) {
+    SimAtecc608 chip = done;
+    chip.opt.exec_us_scale_percent = percent;
+    const std::uint32_t before = chip.nvm.counter[0];
+    SimAteccBus bus(chip);
+    const bool ok = run(bus, Step::kSpare, sn);
+    const std::uint32_t now = now_ms();
+    CHECK(ok);
+    if (!ok || percent == 100U) dump_lines();
+    if (percent == 100U) std::printf("  spare test: %lu ms on the chip\n", static_cast<unsigned long>(now));
+    for (const char* p : kMeasured) CHECK(verdict_of(p) == (std::strcmp(p, "P22") == 0 ? "VALUE" : "PASS"));
+    for (const char* p : {"P9", "P10", "P12", "P16", "P17", "P19", "VCC"}) CHECK(verdict_of(p) == "HAND");
+    CHECK(!has_line("HARD STOP"));
+    CHECK(g_lines.back() == "OK every test passed. Do the HAND ones before locking a real chip.");
+    CHECK(finished(chip, blank));
+    CHECK(std::memcmp(chip.nvm.data[2], done.nvm.data[2], 36U) == 0);
+    CHECK(chip.nvm.counter[0] - before < 700U);
+    for (const std::string& l : g_lines) CHECK(l.size() < 120U);
+    CHECK(run(chip, Step::kSpare, sn));  // and once more
+  }
+}
+
+struct BadChip {
+  const char* name;
+  std::function<void(SimAtecc608&)> make;
+  std::vector<const char*> fails;  // at least these
+  bool only_these;                 // and no other
+  bool hard_stop;
+  bool restored;                   // factory key and 10 tries at the end
+};
+
+void test_spare_bad() {
+  const SimAtecc608 blank = good_chip(13U);
+  const std::string sn = serial_text(blank);
+  const SimAtecc608 done = finished_chip(blank);
+  const BadChip chips[] = {
+      // the unknowns the simulator has a switch for
+      {"hmac_final_cost", [](SimAtecc608& c) { c.opt.hmac_final_cost = 1U; }, {"P1", "P2", "P24"}, false, true, true},
+      {"hmac_start_cost 2", [](SimAtecc608& c) { c.opt.hmac_start_cost = 2U; }, {"P1", "P2", "P24"}, false, true, true},
+      {"cost at the end only",
+       [](SimAtecc608& c) {
+         c.opt.hmac_start_cost = 0U;
+         c.opt.hmac_final_cost = 1U;
+       },
+       {"P1", "P11"}, false, true, true},
+      {"other commands are free", [](SimAtecc608& c) { c.opt.other_commands_count = false; }, {"P6"}, true, true, true},
+      {"bad match = no limit", [](SimAtecc608& c) { c.opt.bad_match_refuses = false; }, {"P4"}, true, true, true},
+      {"counter passes the match", [](SimAtecc608& c) { c.opt.counter_stops_at_match = false; }, {"P3"}, true, true,
+       true},
+      {"sha_tempkey_random", [](SimAtecc608& c) { c.sha_tempkey_random = true; }, {"P8b"}, true, true, true},
+      {"nonce_calc_keeps_flags", [](SimAtecc608& c) { c.nonce_calc_keeps_flags = true; }, {"P8b"}, true, true, true},
+      // ways to break the design
+      {"limit_ignored", [](SimAtecc608& c) { c.defects.limit_ignored = true; }, {"P2", "P4", "P6", "P7", "P13", "P21",
+       "P23", "P24"}, false, true, true},
+      {"works_above_match", [](SimAtecc608& c) { c.defects.works_above_match = true; }, {"P23"}, false, true, true},
+      {"refusal_is_final", [](SimAtecc608& c) { c.defects.refusal_is_final = true; }, {"P13"}, false, true, true},
+      {"spare_match_bytes_matter", [](SimAtecc608& c) { c.defects.spare_match_bytes_matter = true; }, {"P21"}, true,
+       true, true},
+      {"hmac_update_cost", [](SimAtecc608& c) { c.defects.hmac_update_cost = 1U; }, {"P24"}, true, true, true},
+      {"second_finalize_answers", [](SimAtecc608& c) { c.defects.second_finalize_answers = true; }, {"P5"}, false, true,
+       true},
+      {"hmac_context_open", [](SimAtecc608& c) { c.defects.hmac_context_open = true; }, {"P5"}, true, true, true},
+      {"update_extra_lowers_counter", [](SimAtecc608& c) { c.defects.update_extra_lowers_counter = true; }, {"P7"},
+       true, true, true},
+      {"write_mac_ignored", [](SimAtecc608& c) { c.defects.write_mac_ignored = true; }, {"P8"}, false, true, true},
+      {"clear_writes_taken", [](SimAtecc608& c) { c.defects.clear_writes_taken = true; }, {"P8", "P14"}, true, true,
+       true},
+      {"req_random_ignored", [](SimAtecc608& c) { c.defects.req_random_ignored = true; }, {"P8b"}, true, true, true},
+      {"nonce_calc_is_random", [](SimAtecc608& c) { c.defects.nonce_calc_is_random = true; }, {"P8b"}, true, true,
+       true},
+      {"new_tempkey_keeps_gendig", [](SimAtecc608& c) { c.defects.new_tempkey_keeps_gendig = true; }, {"P8b"}, true,
+       true, true},
+      {"any_write_key", [](SimAtecc608& c) { c.defects.any_write_key = true; }, {"P8", "P25"}, true, true, true},
+      {"kdf_into_any_slot", [](SimAtecc608& c) { c.defects.kdf_into_any_slot = true; }, {"P14"}, true, true, true},
+      {"kdf_output_allowed", [](SimAtecc608& c) { c.defects.kdf_output_allowed = true; }, {"P6"}, true, true, true},
+      {"every_slot_lockable", [](SimAtecc608& c) { c.defects.every_slot_lockable = true; }, {"P18"}, true, true, false},
+      {"wrong_hmac", [](SimAtecc608& c) { c.defects.wrong_hmac = true; }, {"P15"}, true, false, true},
+      // the simulator as it comes: its worst-case guesses, and a SHA context of 40 bytes
+      {"simulator defaults",
+       [](SimAtecc608& c) {
+         c.nonce_calc_keeps_flags = true;
+         c.sha_tempkey_random = true;
+         c.sha_context_header = 40U;
+       },
+       {"P5", "P8b"}, true, true, true},
+  };
+  for (const BadChip& bad : chips) {
+    SimAtecc608 chip = done;
+    bad.make(chip);
+    CHECK(!run(chip, Step::kSpare, sn));
+    bool ok = true;
+    for (const char* p : kMeasured) {
+      const std::string v = verdict_of(p);
+      bool expected = false;
+      for (const char* f : bad.fails) expected = expected || std::strcmp(f, p) == 0;
+      if (expected && v != "FAIL") ok = false;
+      if (!expected && bad.only_these && v != (std::strcmp(p, "P22") == 0 ? "VALUE" : "PASS")) ok = false;
+      if (v != "FAIL" && v != "PASS" && v != "VALUE") ok = false;  // one line each, always
+    }
+    ok = ok && (g_lines.back() == "HARD STOP: do not lock a real chip") == bad.hard_stop;
+    ok = ok && has_line("chip left with the factory key and 10 tries") == bad.restored;
+    std::uint8_t key[32];
+    factory_key(chip, key);
+    ok = ok && std::memcmp(chip.nvm.data[4], key, 32U) == 0 && std::memcmp(chip.nvm.data[5], key, 32U) == 0 &&
+         le32(chip.nvm.data[3]) == chip.nvm.counter[0] + 10U;
+    CHECK(ok);
+    if (!ok) {
+      std::printf("  (bad chip: %s)\n", bad.name);
+      dump_lines();
+    }
+  }
+}
+
+// A cut or a disturbed answer in the middle of the spare test: the next run (or
+// setup data) brings the chip back, and a disturbed run never says all is well
+// when it is not.
+void test_spare_disturbed() {
+  const SimAtecc608 blank = good_chip(14U);
+  const std::string sn = serial_text(blank);
+  const SimAtecc608 done = finished_chip(blank);
+  long commands = 0;
+  {
+    SimAtecc608 chip = done;
+    CHECK(run(chip, Step::kSpare, sn, &commands));
+  }
+  std::printf("  spare test: %ld commands\n", commands);
+  static constexpr Cut kCuts[] = {Cut::kBefore, Cut::kAfter, Cut::kTorn};
+  // Without the last command: the count is only read for the console, the chip is checked by then.
+  for (long at = 0; at + 1 < commands; at += 17) {
+    SimAtecc608 chip = done;
+    chip.opt.power_cut_extra_counts = 2U;
+    SimAteccBus bus(chip);
+    bus.cut_at = at;
+    bus.cut_mode = kCuts[(at / 17) % 3];
+    CHECK(!run(bus, Step::kSpare, sn));
+    // Before the first test there is no verdict, only an error.
+    const bool told = g_lines.back() == "HARD STOP: do not lock a real chip" || g_lines.back().rfind("ERR ", 0U) == 0U;
+    CHECK(told);
+    if (!told) dump_lines();
+    bus.revive();
+    const bool ok = run(bus, Step::kData, sn) && finished(chip, blank);
+    CHECK(ok);
+    if (!ok) {
+      std::printf("  (cut at command %ld)\n", at);
+      dump_lines();
+      return;
+    }
+  }
+  for (long at = 0; at < commands; at += 19) {
+    SimAtecc608 chip = done;
+    SimAteccBus bus(chip);
+    ((at / 19) % 2 == 0 ? bus.corrupt_read_at : bus.drop_read_at) = static_cast<int>(at);
+    const bool good = run(bus, Step::kSpare, sn);
+    unsigned failed = 0;
+    for (const char* p : kMeasured) failed += verdict_of(p) == "FAIL" ? 1U : 0U;
+    // One bad answer costs at most one test, and is never taken for a refusal of a bad kind.
+    const bool ok = failed <= 1U && (good ? failed == 0U && finished(chip, blank) : true) &&
+                    (g_lines.size() < 5U || has_line("chip left with the factory key and 10 tries"));
+    CHECK(ok);
+    if (!ok) {
+      std::printf("  (disturbed answer %ld)\n", at);
+      dump_lines();
+      return;
+    }
+  }
+}
+
+}  // namespace
+
+int main() {
+  test_plan();
+  test_whole_setup();
+  test_refusals();
+  test_resume_from_any_mix();
+  test_power_cuts();
+  test_noise();
+  test_changed_writes();
+  test_config_changes_late();
+  test_host_random_counts();
+  test_random_faults();
+  test_setup_finds_bad_hmac();
+  test_spare_good();
+  test_spare_bad();
+  test_spare_disturbed();
+  return check::finish("test_atecc_setup");
+}

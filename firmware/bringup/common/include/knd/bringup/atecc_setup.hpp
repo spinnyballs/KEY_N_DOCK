@@ -1,0 +1,59 @@
+#pragma once
+// Bench tool for the Key's ATECC608B (U12), bring-up E4: shows the planned
+// config, writes and locks it, fills and locks the data zone, and runs the
+// spare-chip measurements the PIN try limit rests on.
+// Slot plan: knd/drivers/atecc608_plan.hpp. Protocol: knd/vault/atecc_limit.hpp.
+//
+// A lock is PERMANENT and one wrong byte ruins the chip, so:
+// - The two setup steps and the spare test only exist with KND_ATECC_LOCK
+//   (CMake option, default off). Nothing else in the firmware calls
+//   Atecc608::lock_zone(); bringup/check_no_lock.cmake keeps it that way.
+// - Each of them wants the chip's serial number typed in.
+// - A lock is only sent after everything that can be read back was read back
+//   and compared, and always with a CRC the chip checks against its own bytes.
+// - Any bus error or surprise stops before the lock. Both steps can be run
+//   again, also after a power cut.
+//
+// Hardware-free: the chip, the random numbers, the clock and the console come
+// from the caller. No secret is printed or kept.
+
+#include <cstddef>
+#include <cstdint>
+
+#include "knd/drivers/atecc608.hpp"
+#include "knd/drivers/bus.hpp"
+
+namespace knd::bringup {
+
+struct AteccBench {
+  drv::Atecc608& se;
+  drv::II2c& bus;  // the one `se` is on; for two packets the driver has no room for
+  void (*print)(const char* line);  // one line without its end, up to 119 characters
+  bool (*random)(std::uint8_t* out, std::size_t len);  // true random bytes; false = don't use them
+  std::uint32_t (*now_ms)();
+};
+
+// `plan`: the 128 config bytes, every byte the setup would change (offset, old
+// -> new) and whether this is an untouched chip. Changes nothing.
+// false: no usable answer from the chip.
+bool atecc_show_plan(const AteccBench& b) noexcept;
+
+#if defined(KND_ATECC_LOCK)
+// `serial`: the 18 hex digits `atecc` prints. All three return true only when
+// everything was as it should be, and print what happened either way.
+
+// PERMANENT. Writes the planned config bytes, compares all 128, locks the config zone.
+bool atecc_setup_config(const AteccBench& b, const char* serial) noexcept;
+
+// PERMANENT. Fills every slot and the OTP zone, locks them, and checks the
+// finished chip: factory key, 10 tries. On a chip that is locked already it
+// only does the check.
+bool atecc_setup_data(const AteccBench& b, const char* serial) noexcept;
+
+// The measurements that must pass on a spare chip before a real one is locked
+// (P numbers: docs/security/atecc_try_limit.md). Uses up about 450 of the
+// chip's 2,097,151 counts and leaves it with the factory key and 10 tries.
+bool atecc_sparetest(const AteccBench& b, const char* serial) noexcept;
+#endif
+
+}  // namespace knd::bringup

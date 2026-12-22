@@ -92,6 +92,7 @@ if(KND_TARGET STREQUAL "stm32l431")
     COMMAND ${CMAKE_OBJCOPY} -O ihex $<TARGET_FILE:knd_vault_fw> $<TARGET_FILE_DIR:knd_vault_fw>/knd_vault_fw.hex
     COMMAND ${CMAKE_OBJCOPY} -O binary $<TARGET_FILE:knd_vault_fw> $<TARGET_FILE_DIR:knd_vault_fw>/knd_vault_fw.bin
     COMMAND ${CMAKE_SIZE} $<TARGET_FILE:knd_vault_fw>
+    COMMAND ${CMAKE_COMMAND} -DNM=${CMAKE_NM} -DFILES=$<TARGET_FILE:knd_vault_fw> -P ${KND_ATECC_LOCK_CHECK}
     VERBATIM)
   # Bring-up / self-test image (bringup_plan.md §6): RTT console always.
   add_executable(knd_key_bringup
@@ -99,7 +100,14 @@ if(KND_TARGET STREQUAL "stm32l431")
     target/stm32l431/startup.cpp
     target/stm32l431/syscalls.cpp
     ../bringup/key/key_bringup.cpp
+    ../bringup/common/src/atecc_setup.cpp
   )
+  if(KND_ATECC_LOCK)  # option in bringup/CMakeLists.txt
+    if(KND_RELEASE)
+      message(FATAL_ERROR "KND_RELEASE cannot use KND_ATECC_LOCK")
+    endif()
+    target_compile_definitions(knd_key_bringup PRIVATE KND_ATECC_LOCK=1)
+  endif()
   target_include_directories(knd_key_bringup PRIVATE target/stm32l431)
   target_link_libraries(knd_key_bringup PRIVATE knd_vault_core knd_drivers knd_bringup_common)
   target_compile_definitions(knd_key_bringup PRIVATE KND_RTT=1)
@@ -109,6 +117,8 @@ if(KND_TARGET STREQUAL "stm32l431")
   add_custom_command(TARGET knd_key_bringup POST_BUILD
     COMMAND ${CMAKE_OBJCOPY} -O ihex $<TARGET_FILE:knd_key_bringup> $<TARGET_FILE_DIR:knd_key_bringup>/knd_key_bringup.hex
     COMMAND ${CMAKE_SIZE} $<TARGET_FILE:knd_key_bringup>
+    COMMAND ${CMAKE_COMMAND} -DNM=${CMAKE_NM} -DFILES=$<TARGET_FILE:knd_key_bringup> -DWANT_LOCK=${KND_ATECC_LOCK}
+            -P ${KND_ATECC_LOCK_CHECK}
     VERBATIM)
 elseif(KND_TARGET STREQUAL "host")
   # Compile-only check of the register-level STM32L431 drivers on the host,
@@ -117,12 +127,21 @@ elseif(KND_TARGET STREQUAL "host")
   target_link_libraries(knd_vault_target_compile_check PRIVATE knd_vault_core knd_drivers)
   target_compile_definitions(knd_vault_target_compile_check PRIVATE KND_INSECURE_DEV_BINDER=1)
   # ... and of the Key bring-up image and the product main() (RTT on).
-  add_library(knd_key_bringup_compile_check OBJECT ../bringup/key/key_bringup.cpp target/stm32l431/main.cpp)
+  add_library(knd_key_bringup_compile_check OBJECT ../bringup/key/key_bringup.cpp target/stm32l431/main.cpp
+                                                   ../bringup/common/src/atecc_setup.cpp)
   target_include_directories(knd_key_bringup_compile_check PRIVATE target/stm32l431)
   target_link_libraries(knd_key_bringup_compile_check PRIVATE knd_vault_core knd_drivers knd_bringup_common)
   target_compile_definitions(knd_key_bringup_compile_check PRIVATE KND_RTT=1)
   if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(knd_key_bringup_compile_check PRIVATE -Wall -Wextra -Werror)
+  endif()
+  # ... and of the bring-up image that can lock an ATECC608B.
+  add_library(knd_key_bringup_atecclock_compile_check OBJECT ../bringup/key/key_bringup.cpp)
+  target_include_directories(knd_key_bringup_atecclock_compile_check PRIVATE target/stm32l431)
+  target_link_libraries(knd_key_bringup_atecclock_compile_check PRIVATE knd_vault_core knd_drivers knd_bringup_common)
+  target_compile_definitions(knd_key_bringup_atecclock_compile_check PRIVATE KND_RTT=1 KND_ATECC_LOCK=1)
+  if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(knd_key_bringup_atecclock_compile_check PRIVATE -Wall -Wextra -Werror)
   endif()
   if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(knd_vault_target_compile_check PRIVATE -Wall -Wextra -Werror)
