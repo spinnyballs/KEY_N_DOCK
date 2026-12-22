@@ -87,6 +87,18 @@ class App {
   void on_ir_frame(const IrFrame& f, std::uint32_t now_ms) noexcept;
   void tick(std::uint32_t now_ms) noexcept;
 
+  // How long until tick() locks the open session by itself: 2 min without a
+  // press, 30 s after typing, or the 10 min cap, whichever comes first. tick()
+  // locks exactly when this reads 0. main() sets the sleep timer with it.
+  // kNoLockDue: no session is open, or a transfer with the Dock holds the
+  // lock back (the Key does not sleep then).
+  static constexpr std::uint32_t kNoLockDue = 0xFFFFFFFFU;
+  [[nodiscard]] std::uint32_t ms_until_lock(std::uint32_t now_ms) const noexcept;
+  // Locks an open session now, like the auto-lock (display off). main() calls
+  // it when the Key goes to sleep and the sleep timer can't be used. Does
+  // nothing when no session is open.
+  void lock() noexcept;
+
   // After a sleep in STOP2, where the millisecond clock stood still.
   // `rtc_before_s` and `rtc_after_s` are the RTC's seconds counter, read just
   // before and just after the sleep; 0 means the RTC could not be read.
@@ -114,9 +126,17 @@ class App {
   // short sleeps within one RTC second are fine however many there are.
   // What this does not catch: an RTC that stops DURING a sleep makes that one
   // sleep look shorter than it was; the lock then comes at the next wake.
+  // The next value closes that for an open session.
+  //
+  // `at_least_ms`: how long the sleep was at the very least by the STM32's own
+  // sleep timer (0 = no timer, or it had not run out). An RTC that counts
+  // whole seconds can come out up to one second short: then this value is
+  // returned. More than a second short means that the RTC did not count: "not
+  // known", as above. It never stands in for an RTC that can't be read.
   static constexpr std::uint32_t kMaxSleepMs = 86400000U;  // 24 h
   static constexpr std::uint32_t kRtcStallMs = 3000U;
-  [[nodiscard]] std::uint32_t on_wake(std::uint32_t rtc_before_s, std::uint32_t rtc_after_s) noexcept;
+  [[nodiscard]] std::uint32_t on_wake(std::uint32_t rtc_before_s, std::uint32_t rtc_after_s,
+                                      std::uint32_t at_least_ms = 0U) noexcept;
 
   // What the RTC's seconds counter reads now, while the Key is awake (0 = not
   // readable). main() calls it once after begin(), so that the very first
@@ -171,6 +191,7 @@ class App {
   void note_typed(std::uint32_t now_ms) noexcept;
   void arm_pin_wait(std::uint32_t now_ms) noexcept;
   bool pin_waiting(std::uint32_t now_ms) const noexcept;
+  bool dock_transfer() const noexcept;
   void finish_backup() noexcept;
   void full_wipe() noexcept;
   void build_index() noexcept;

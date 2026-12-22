@@ -148,6 +148,13 @@ if(KND_BUILD_HOST_TESTS)
   target_include_directories(vault_test_key_wake PRIVATE tests target/stm32l431)
   target_link_libraries(vault_test_key_wake PRIVATE knd_vault_core knd_drivers)
   add_test(NAME vault_test_key_wake COMMAND vault_test_key_wake)
+  # The auto-lock while the Key sleeps: sleep timer arithmetic,
+  # App::ms_until_lock(), and whole sleeps with main()'s own steps
+  # (target/stm32l431/key_sleep.hpp).
+  add_executable(vault_test_key_sleep tests/test_key_sleep.cpp)
+  target_include_directories(vault_test_key_sleep PRIVATE tests target/stm32l431)
+  target_link_libraries(vault_test_key_sleep PRIVATE knd_vault_core knd_drivers)
+  add_test(NAME vault_test_key_sleep COMMAND vault_test_key_sleep)
   # Random numbers: TRNG self-test, mixing, and the ATECC608B as the second
   # source (target/stm32l431/entropy_atecc.hpp) on a simulated I2C bus.
   add_executable(vault_test_entropy tests/test_entropy.cpp)

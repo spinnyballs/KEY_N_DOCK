@@ -648,7 +648,14 @@ void c_pbkdf2(const Args& a) {
        static_cast<unsigned long>(dt));
 }
 
-void c_stop2(const Args&) {
+void c_stop2(const Args& a) {
+  // stop2 <s>: the sleep timer the product uses to lock an open vault (3.6b).
+  std::uint32_t s = 0;
+  if (a.has(1) && (!a.u32(1, s) || s < 1U || s > stm32::kSleepTimerMaxMs / 1000U)) {
+    OUTF("ERR stop2 [<seconds 1..%lu>]", static_cast<unsigned long>(stm32::kSleepTimerMaxMs / 1000U));
+    return;
+  }
+  if (s != 0U) OUTF("The sleep timer (LPTIM1 on the LSI) wakes it after %lu s.", static_cast<unsigned long>(s));
   out(g_alarm_wake ? "STOP2 now: wake with any button, Hall, USB or the clock alarm on PC13. Measure current now (3.1)."
                    : "STOP2 now: wake with any button (Up/Enter/Down), Hall or USB. Measure current now (3.1).");
   out("OLED: asleep, PB13/PB14 Analog, PB0 HIGH (it only keeps its supply through a closed JP_KOLED).");
@@ -659,11 +666,17 @@ void c_stop2(const Args&) {
   g_oled_port.power_off();
   g_gpio.write(board::kVaultLedN, true);
   g_clock.delay_ms(20U);
-  const stm32::WakeSource w = stm32::enter_stop2(g_alarm_wake);
+  const bool timer = s != 0U && stm32::SleepTimer::start(s * 1000U);
+  if (s != 0U && !timer) out("FAIL the sleep timer did not start (LSI or LPTIM1): wake it with a button");
+  const stm32::WakeSource w = stm32::enter_stop2(docked(), g_alarm_wake);
+  const std::uint32_t least = timer ? stm32::SleepTimer::stop() : 0U;
   (void)stm32::Trng::enable_clock();
   // Supply back before anything uses I2C1 again.
   if (oled_start()) oled_lines("KEY_N_DOCK", "AWAKE");
   OUTF("woke: %s", stm32::wake_source_name(w));
+  if (timer) {
+    OUTF("sleep timer: %s, at least %lu ms", least != 0U ? "ran out" : "not over", static_cast<unsigned long>(least));
+  }
   if (g_alarm_wake) {
     // One sleep per `rtc alarm`. Whatever woke it, switch the timer off so
     // the PCF8563 lets go of INT.
@@ -817,7 +830,8 @@ const bringup::Command kCmds[] = {
     {"trng", ": 16 random bytes", c_trng},
     {"flash", "[test [force]]: erase/program timing on page 127", c_flash},
     {"pbkdf2", "[iterations]: time the PIN KDF (V10)", c_pbkdf2},
-    {"stop2", ": sleep until a button/Hall/USB wake (or the clock alarm after rtc alarm <s>), OLED supply off (3.1)",
+    {"stop2", "[<s>]: sleep until a button/Hall/USB wake (or the clock alarm after rtc alarm <s>), OLED supply off "
+              "(3.1); with <s> it wakes itself after s seconds (3.6b)",
      c_stop2},
     {"ir", "...: IR calibration (type ir for the list)", c_ir},
     {"tune", "[<name> <value>]: IR timing (knd/ir_tuning.hpp)", c_tune},

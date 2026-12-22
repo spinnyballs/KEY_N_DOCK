@@ -1431,17 +1431,20 @@ void App::rtc_reading(std::uint32_t rtc_s, std::uint32_t now_ms) noexcept {
   rtc_ref_ms_ = now_ms;
 }
 
-std::uint32_t App::on_wake(std::uint32_t rtc_before_s, std::uint32_t rtc_after_s) noexcept {
+std::uint32_t App::on_wake(std::uint32_t rtc_before_s, std::uint32_t rtc_after_s,
+                           std::uint32_t at_least_ms) noexcept {
   // Did the RTC count while the Key was awake? now_ms_ is the last tick()
   // before the sleep, and the millisecond clock does not run in STOP2.
   if (rtc_before_s != 0U) {
     rtc_stalled_ = rtc_before_s == rtc_ref_s_ && now_ms_ - rtc_ref_ms_ >= kRtcStallMs;
   }
-  const bool known = rtc_before_s != 0U && rtc_after_s != 0U && rtc_after_s >= rtc_before_s && !rtc_stalled_;
+  const bool known = rtc_before_s != 0U && rtc_after_s != 0U && rtc_after_s >= rtc_before_s && !rtc_stalled_ &&
+                     rtc_after_s - rtc_before_s >= at_least_ms / 1000U;
   std::uint32_t asleep_ms = 0U;
   if (known) {
     const std::uint32_t asleep_s = rtc_after_s - rtc_before_s;
     asleep_ms = asleep_s >= kMaxSleepMs / 1000U ? kMaxSleepMs : asleep_s * 1000U;
+    if (asleep_ms < at_least_ms) asleep_ms = at_least_ms;
   } else if (d_.session.unlocked()) {
     // Nobody knows how long the Key was asleep, so the timers in tick() can't
     // be trusted with this session: lock it now.
@@ -1451,6 +1454,35 @@ std::uint32_t App::on_wake(std::uint32_t rtc_before_s, std::uint32_t rtc_after_s
   // the reading after the sleep belongs to.
   rtc_reading(rtc_after_s, now_ms_ + asleep_ms);
   return asleep_ms;
+}
+
+bool App::dock_transfer() const noexcept {
+  return view_ == View::kBackup || view_ == View::kRestoreRx || view_ == View::kPair || view_ == View::kCheckin;
+}
+
+std::uint32_t App::ms_until_lock(std::uint32_t now_ms) const noexcept {
+  if (!d_.session.unlocked()) return kNoLockDue;
+  std::uint32_t due = kNoLockDue;
+  const auto at_most = [&due](std::uint32_t ms) { if (ms < due) due = ms; };
+  // Security D1: 30 s after typing. Not reset by button presses, and a
+  // transfer with the Dock does not hold it back.
+  if (type_lock_) {
+    const auto left = static_cast<std::int32_t>(type_lock_at_ - now_ms);
+    at_most(left > 0 ? static_cast<std::uint32_t>(left) : 0U);
+  }
+  if (!dock_transfer()) {  // these keep the Key awake and unlocked
+    const std::uint32_t idle = now_ms - last_input_ms_;  // D11 auto-lock
+    at_most(idle < kAutoLockMs ? kAutoLockMs - idle : 0U);
+    const std::uint32_t open = now_ms - unlocked_at_;    // security D1: 10 min cap on any session
+    at_most(open < kSessionCapMs ? kSessionCapMs - open : 0U);
+  }
+  return due;
+}
+
+void App::lock() noexcept {
+  if (!d_.session.unlocked()) return;
+  lock_now();
+  display_on_ = false;
 }
 
 void App::tick(std::uint32_t now_ms) noexcept {
@@ -1546,22 +1578,10 @@ void App::tick(std::uint32_t now_ms) noexcept {
   }
 
   // D11 timers. Long dock transfers keep the Key awake and unlocked.
-  const bool busy = view_ == View::kBackup || view_ == View::kRestoreRx || view_ == View::kPair ||
-                    view_ == View::kCheckin;
-  const std::uint32_t idle = now_ms - last_input_ms_;
-  if (!busy && display_on_ && idle >= kDisplayOffMs) display_on_ = false;
-  if (!busy && d_.session.unlocked() && idle >= kAutoLockMs) { lock_now(); return; }
-  // Security D1: 30 s after typing, and a hard 10 min cap on any session.
-  // Neither is reset by button presses.
-  if (d_.session.unlocked() && type_lock_ && static_cast<std::int32_t>(now_ms - type_lock_at_) >= 0) {
-    lock_now();
-    display_on_ = false;
-    return;
-  }
-  if (!busy && d_.session.unlocked() && now_ms - unlocked_at_ >= kSessionCapMs) {
-    lock_now();
-    display_on_ = false;
-  }
+  if (!dock_transfer() && display_on_ && now_ms - last_input_ms_ >= kDisplayOffMs) display_on_ = false;
+  // The locks: the rules are in ms_until_lock(), so that a sleeping Key wakes
+  // for the same moment.
+  if (ms_until_lock(now_ms) == 0U) lock();
 }
 
 }  // namespace knd::vault
