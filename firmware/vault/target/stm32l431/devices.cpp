@@ -26,14 +26,6 @@ std::uint32_t RtcClock::seconds() noexcept {
   return rtc_.read_unix(t) ? t : 0U;
 }
 
-bool AteccBinder::bind(const std::uint8_t in[32], std::uint8_t out[32]) noexcept {
-  bool ok = se_.wake();
-  ok = ok && se_.hmac(kBindSlot, in, 32U, out);
-  (void)se_.sleep();
-  if (!ok) knd::crypto::wipe(out, 32U);
-  return ok;
-}
-
 #if defined(KND_INSECURE_DEV_BINDER)
 bool InsecureDevBinder::bind(const std::uint8_t in[32], std::uint8_t out[32]) noexcept {
   std::uint8_t uid[12];

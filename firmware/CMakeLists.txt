@@ -25,6 +25,10 @@ target_link_libraries(knd_drivers PUBLIC knd_shared)
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
   target_compile_options(knd_drivers PRIVATE -Wall -Wextra -Wpedantic -Wshadow -Wconversion
                                              -Wno-sign-conversion -Werror)
+  if(KND_SANITIZE)  # option in vault/CMakeLists.txt
+    target_compile_options(knd_drivers PUBLIC -fsanitize=address,undefined -fno-omit-frame-pointer)
+    target_link_options(knd_drivers PUBLIC -fsanitize=address,undefined)
+  endif()
 endif()
 
 # host      : hardware-independent cores + unit tests (default)
