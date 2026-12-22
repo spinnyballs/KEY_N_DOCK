@@ -648,7 +648,8 @@ class SimAtecc608 {
     const int other = defects.torn_write_hits_slot;
     if (!tore_ || other < 0 || other == static_cast<int>(slot)) return;
     for (std::size_t i = 0; i < 32U; ++i) {
-      if (((torn_word_mask >> (i / 4U)) & 1U) != 0U) nvm.data[other][i] = static_cast<std::uint8_t>(~nvm.data[other][i]);
+      std::uint8_t& b = nvm.data[other][i];
+      if (((torn_word_mask >> (i / 4U)) & 1U) != 0U) b = static_cast<std::uint8_t>(~b);
     }
   }
   // All EEPROM writes go through here, so a torn power cut hits them the same way.

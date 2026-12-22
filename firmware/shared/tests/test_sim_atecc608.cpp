@@ -319,7 +319,8 @@ Bytes gendig_no_mac_tempkey(const Bytes& key, const Bytes& other, const Bytes& s
 }
 // GenDig over a counter, KeyID 0 or 1.
 Bytes gendig_counter_tempkey(std::uint8_t id, std::uint32_t value, const Bytes& sn, const Bytes& tk) {
-  return sha(cat({Bytes(32, 0U), {kOpGenDig, 0x04U, id, 0x00U, sn[8], sn[0], sn[1], 0x00U}, le32(value), Bytes(20, 0U), tk}));
+  const Bytes head = {kOpGenDig, 0x04U, id, 0x00U, sn[8], sn[0], sn[1], 0x00U};
+  return sha(cat({Bytes(32, 0U), head, le32(value), Bytes(20, 0U), tk}));
 }
 // The response for a CheckMac whose blocks are `block1` and `block2`, as the 77 data bytes of the command.
 Bytes check_mac_body(const Bytes& block1, const Bytes& block2, const Bytes& sn) {
@@ -1570,7 +1571,8 @@ void test_ways_without_the_key() {
     const Reply out = r.h.run(kOpNonce, 0x00U, 0x8000U, num_in);
     CHECK_EQ(out.data.size(), 32U);
     if (out.data.size() == 32U) {
-      CHECK_EQ(r.h.st(kOpWrite, 0xC2U, 0x0018U, write_payload(out.data, 0xC2U, 0x0018U, r.sn, plain)), on ? kOk : kExec);
+      const Bytes sealed = write_payload(out.data, 0xC2U, 0x0018U, r.sn, plain);
+      CHECK_EQ(r.h.st(kOpWrite, 0xC2U, 0x0018U, sealed), on ? kOk : kExec);
     }
   }
   // clear_writes_taken for some slots only.

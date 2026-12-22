@@ -658,6 +658,8 @@ namespace {
 // Commands the driver has no method for (cryptoauthlib calib_command.h).
 constexpr std::uint8_t kOpDeriveKey = 0x1CU;
 constexpr std::uint8_t kOpGenKey = 0x40U;
+constexpr std::uint8_t kOpEcdh = 0x43U;
+constexpr std::uint8_t kOpVerify = 0x45U;
 constexpr std::uint8_t kOpPrivWrite = 0x46U;
 constexpr std::uint8_t kOpAes = 0x51U;
 
@@ -675,13 +677,19 @@ constexpr std::uint8_t kNonceToAltKey = 0x83U;         // ... into the alternate
 constexpr std::uint16_t kNonceFromTempKey = 0x8000U;   // param2: hash TempKey instead of a random number
 
 constexpr std::uint8_t kGenDigSharedNonce = 0x03U;     // zone: 32 bytes from the host
+constexpr std::uint8_t kGenDigCounter = 0x04U;         // zone: KeyID 0 or 1 is the counter
 
 // CheckMac. Bit 0: the second block is TempKey, not the challenge; bit 1: the
 // first is TempKey, not the key; bit 2: TempKey was not made with the RNG.
 constexpr std::uint8_t kProofRandom = 0x01U;           // what the owner sends
 constexpr std::uint8_t kProofFixed = 0x05U;
 constexpr std::uint8_t kProofChallenge = 0x00U;
-constexpr std::uint8_t kProofTempKeyAsKey = 0x06U;
+constexpr std::uint8_t kProofTempKeyTwice = 0x01U;     // these two bits decide what the response is made of
+constexpr std::uint8_t kProofTempKeyAsKey = 0x02U;
+
+constexpr std::uint8_t kVerifyStored = 0x00U;          // the public key is in the slot KeyID names
+constexpr std::uint8_t kEcdhInTempKey = 0x09U;         // private key from TempKey, result into TempKey
+constexpr std::uint8_t kWrite82 = Atecc608::kZoneData | Atecc608::kZone32;
 
 constexpr std::uint8_t kKdfHkdf = 0x40U;               // PRF = 0
 constexpr std::uint8_t kKdfFromSlot = 0x02U;           // from TempKey = 0
@@ -699,6 +707,7 @@ constexpr std::uint32_t kWaitNonce = 35U;   // 20, GenDig 25
 constexpr std::uint32_t kWaitSha = 50U;     // 36
 constexpr std::uint32_t kWaitKey = 80U;     // MAC 55, CheckMac 40, AES 27, DeriveKey and PrivWrite 50, Lock 35
 constexpr std::uint32_t kWaitGenKey = 165U; // 115
+constexpr std::uint32_t kWaitVerify = 150U; // Verify 105, ECDH 75
 constexpr std::uint32_t kWaitKdf = 240U;    // 165
 constexpr unsigned kIncrementsPerWake = 8U;
 
@@ -709,7 +718,6 @@ constexpr std::uint8_t kSlotReadKey = 15U;  // what ReadKey and WriteKey of the 
 // itself said so: silence and garbage prove nothing. Neither does "can't
 // parse" (03): the packet was wrong, and the rule was never asked.
 enum class Got : std::uint8_t { kYes, kNo, kMalformed, kNothing };
-constexpr bool answered(Got g) noexcept { return g == Got::kYes || g == Got::kNo; }
 
 // For commands with a KeyID past the last slot. That is an illegal parameter,
 // and to those the chip does answer 03 (data sheet: "illegal regardless of the
@@ -728,16 +736,21 @@ class SpareTest {
   bool run() noexcept;
 
  private:
-  enum class Verdict : std::uint8_t { kPass, kFail, kValue, kNotRun };
+  // kNotRun: an answer was missing, or a step the test needs did not work.
+  // kUnclear: it ran to its end, but could not find out everything.
+  enum class Verdict : std::uint8_t { kPass, kFail, kValue, kUnclear, kNotRun };
+  // What a FAIL means for real chips. kMaybeFirmware: still a stop, but table
+  // 8.3 of atecc_try_limit.md has harmless reasons for it, too.
+  enum class Stop : std::uint8_t { kNo, kMaybeFirmware, kYes };
   struct Test {
     const char* name;
-    bool hard_stop;
+    Stop stop;
     Verdict (SpareTest::*run)() noexcept;
   };
   enum class Wrong : std::uint8_t { kNothing, kProof, kNoProof, kMac, kWriteKey };
   // How the host gets to know TempKey: it can work it out, or it puts another
-  // value there.
-  enum class Load : std::uint8_t { kKnown, kNonce8000, kPassThrough, kSha, kKdf };
+  // value there. kKdfOverSlot: a KDF over the slot itself, no GenDig at all.
+  enum class Load : std::uint8_t { kKnown, kNonce8000, kPassThrough, kSha, kKdf, kKdfOverSlot };
   // An owner slot and the write slot its proof opens.
   struct Pair {
     std::uint8_t owner, writer;
@@ -755,12 +768,17 @@ class SpareTest {
                            : sizeof(text_) - 1U;
   }
   Verdict fail_unless(bool ok) const noexcept { return ok ? Verdict::kPass : Verdict::kFail; }
+  // Did the chip say yes or no? "Can't parse" is neither, and gets counted.
+  bool answered(Got g) noexcept {
+    if (g == Got::kMalformed) ++malformed_;
+    return g == Got::kYes || g == Got::kNo;
+  }
   // For what the chip has to refuse. What it took, or could not parse, gets a
   // line of its own. false: no usable answer, the test can't go on.
   KND_PRINTF_LIKE(3, 4) bool must_refuse(Got g, const char* fmt, ...) noexcept {
     if (g == Got::kNo) return true;
     if (g == Got::kNothing) return false;
-    ++(g == Got::kYes ? taken_ : unclear_);
+    ++(g == Got::kYes ? taken_ : malformed_);
     char what[kLine - 40U];
     va_list ap;
     va_start(ap, fmt);
@@ -769,18 +787,23 @@ class SpareTest {
     say(b_, "     ! %s: %s", g == Got::kYes ? "ACCEPTED" : "can't parse (03)", what);
     return true;
   }
-  bool all_fine() const noexcept { return taken_ == 0U && unclear_ == 0U; }
+  // For what this test could not try, with the reason in its own line.
+  KND_PRINTF_LIKE(2, 3) void not_tried(const char* fmt, ...) noexcept {
+    ++untried_;
+    char what[kLine - 40U];
+    va_list ap;
+    va_start(ap, fmt);
+    std::vsnprintf(what, sizeof(what), fmt, ap);
+    va_end(ap);
+    say(b_, "     ! not tried: %s", what);
+  }
+  bool all_fine() const noexcept { return taken_ == 0U && malformed_ == 0U && untried_ == 0U; }
   Verdict all_refused(const char* text = "") noexcept {
     if (all_fine()) {
       note("%s", text);
       return Verdict::kPass;
     }
-    if (taken_ == 0U) {
-      note("no clear answer to %u thing(s), see above", unclear_);
-      return Verdict::kNotRun;
-    }
-    note("the chip ACCEPTED %u thing(s) it has to refuse, see above", taken_);
-    return Verdict::kFail;
+    return taken_ == 0U ? Verdict::kUnclear : Verdict::kFail;  // run() has the words
   }
 
   // ---- chip access
@@ -840,8 +863,13 @@ class SpareTest {
   }
   bool proved(std::uint8_t owner) noexcept { return prove(owner, key_) == Got::kYes; }
   Got opens(std::uint8_t writer) noexcept { return nonce() ? got(se_.gendig_data(writer)) : Got::kNothing; }
-  Got fake_proof(const Pair& p, std::uint8_t mode, const std::uint8_t challenge[32],
-                 const std::uint8_t response[32]) noexcept;
+  Got check_mac(std::uint8_t owner, std::uint8_t mode, const std::uint8_t challenge[32],
+                const std::uint8_t response[32]) noexcept;
+  bool stays_shut(const Pair& p, const std::uint8_t plain[32], const char* after) noexcept;
+  bool old_proof(const Pair& p, std::uint8_t mode, const std::uint8_t challenge[32], const std::uint8_t response[32],
+                 const std::uint8_t plain[32], const char* how) noexcept;
+  bool proof_without_key(const Pair& p, std::uint8_t mode, const std::uint8_t temp_key[32],
+                         const std::uint8_t plain[32], const char* how) noexcept;
 
   // ---- writes
   Got send(std::uint8_t slot, const std::uint8_t temp_key[32], const std::uint8_t plain[32],
@@ -875,11 +903,25 @@ class SpareTest {
     return g == Got::kYes && std::memcmp(now, plain, 32U) != 0 ? Got::kNo : g;
   }
 
-  // ---- P8b, P8c, P28b
+  // ---- P8b, P8c, P28
+  // What CheckMac compares with, as in cryptoauthlib's atcah_check_mac, with
+  // zeros for the OTP bytes and OtherData. AteccLimit::owner_proof() is this with
+  // the key first and a random nonce second.
+  void check_mac_response(const std::uint8_t first[32], const std::uint8_t second[32],
+                          std::uint8_t response[32]) const noexcept {
+    std::uint8_t m[88] = {};
+    std::memcpy(m, first, 32U);
+    std::memcpy(m + 32, second, 32U);
+    m[79] = sn_[8];
+    m[84] = sn_[0];
+    m[85] = sn_[1];
+    crypto::sha256(m, sizeof(m), response);
+  }
   void nonce_value(std::uint8_t out[32]) const noexcept;
   Got load_temp_key(Load how, std::uint8_t value[32]) noexcept;
   Got known_temp_key(std::uint8_t zone, std::uint16_t key_id, Load how, bool proof, std::uint8_t value[32]) noexcept;
-  bool forge(std::uint8_t zone, std::uint16_t key_id, Load how, const std::uint8_t plain[32]) noexcept;
+  bool forge(std::uint8_t zone, std::uint16_t key_id, Load how, std::uint8_t slot,
+             const std::uint8_t plain[32]) noexcept;
   static const char* load_name(Load how) noexcept {
     switch (how) {
       case Load::kKnown: return "public content";
@@ -887,6 +929,7 @@ class SpareTest {
       case Load::kPassThrough: return "fixed nonce";
       case Load::kSha: return "SHA";
       case Load::kKdf: return "KDF";
+      case Load::kKdfOverSlot: return "KDF over it";
     }
     return "?";
   }
@@ -924,6 +967,10 @@ class SpareTest {
   Verdict p27() noexcept;
   Verdict p28() noexcept;
   Verdict p28b() noexcept;
+  Verdict p28c() noexcept;
+  Verdict p29() noexcept;
+  bool awake_time(std::uint32_t& ms) noexcept;
+  Verdict judged(const Test& t) noexcept;
 
   const AteccBench& b_;
   Atecc608& se_;
@@ -935,9 +982,11 @@ class SpareTest {
   std::uint8_t rand_[32] = {};     // the chip's random number of the last nonce()
   std::uint32_t match_ = 0;        // the match value last written
   std::uint8_t status_ = Atecc608::kStatusNone;  // of the last command with a Got
+  bool bind_overwritten_ = false;  // P14 got something into slot 2
+  bool rebuilt_ = false;           // P28b: an old proof can be rebuilt
   // of the current test
   std::uint8_t refusals_ = 0;      // which of 0F, 01, 03 the chip has answered
-  unsigned taken_ = 0, unclear_ = 0;  // what must_refuse() has seen
+  unsigned taken_ = 0, malformed_ = 0, untried_ = 0;  // what must_refuse() and its like have seen
   char text_[kLine - 23U] = {};    // room for "P28b VALUE " and " [0f 01 03]"
   std::size_t used_ = 0;
 };
@@ -964,7 +1013,9 @@ Got SpareTest::send(std::uint8_t slot, const std::uint8_t temp_key[32], const st
 
 // The owner's write as AteccLimit does it, or with one thing wrong. Where the
 // proof is right, only the answer to the write itself is a result: when the
-// steps before it fail, nothing was tested.
+// steps before it fail, nothing was tested. Without a proof GenDig is refused,
+// but the write is sent all the same: a chip that left the nonce in TempKey and
+// marked it would take one that is sealed with that.
 Got SpareTest::sealed_write(std::uint8_t slot, const std::uint8_t plain[32], const Pair& under, Wrong wrong) noexcept {
   if (!clean()) return Got::kNothing;
   const bool has_proof = wrong != Wrong::kProof && wrong != Wrong::kNoProof;
@@ -972,9 +1023,13 @@ Got SpareTest::sealed_write(std::uint8_t slot, const std::uint8_t plain[32], con
     return Got::kNothing;
   }
   const Got g = opens(under.writer);
-  if (g != Got::kYes) return has_proof ? Got::kNothing : g;
+  if (g != Got::kYes && (has_proof || g != Got::kNo)) return has_proof ? Got::kNothing : g;
   std::uint8_t temp_key[32];
-  AteccLimit::session_key(rand_, kNumIn, under.writer, wrong == Wrong::kWriteKey ? bad_key_ : key_, sn_, temp_key);
+  if (g == Got::kYes) {
+    AteccLimit::session_key(rand_, kNumIn, under.writer, wrong == Wrong::kWriteKey ? bad_key_ : key_, sn_, temp_key);
+  } else {
+    nonce_value(temp_key);
+  }
   return send(slot, temp_key, plain, wrong == Wrong::kMac);
 }
 
@@ -1399,14 +1454,14 @@ SpareTest::Verdict SpareTest::p8() noexcept {
   // For slots 4 and 5 a key that restore_factory() can still replace.
   bench_root(sn_, root);
   AteccLimit::owner_key(root, sn_, other);
-  static constexpr const char* kNames[7] = {"wrong proof", "no proof", "wrong MAC", "wrong write key",
-                                            "clear, 32 B", "clear, 4 B", "C2 without a MAC"};
+  static constexpr const char* kNames[8] = {"wrong proof", "no proof",   "wrong MAC",        "wrong write key",
+                                            "clear, 32 B", "clear, 4 B", "C2 without a MAC", "82 with a MAC"};
   static constexpr Wrong kWrongs[4] = {Wrong::kProof, Wrong::kNoProof, Wrong::kMac, Wrong::kWriteKey};
   for (const std::uint8_t slot : {plan::kSlotMatch, plan::kSlotOwner2, plan::kSlotOwner}) {
     const std::uint8_t* const old_value = slot == plan::kSlotMatch ? match : key_;
     const std::uint8_t* const new_value = slot == plan::kSlotMatch ? higher : other;
     const std::uint16_t address = Atecc608::data_address(slot, 0U);
-    for (unsigned i = 0; i < 7U; ++i) {
+    for (unsigned i = 0; i < 8U; ++i) {
       Got g = Got::kNothing;
       if (i < 4U) {
         g = sealed_write(slot, new_value, pair_for(slot), kWrongs[i]);
@@ -1414,8 +1469,16 @@ SpareTest::Verdict SpareTest::p8() noexcept {
         return Verdict::kNotRun;
       } else if (i < 6U) {
         g = got(se_.write_zone(Atecc608::kZoneData, address, new_value, i == 4U ? 32U : 4U));
-      } else {
+      } else if (i == 6U) {
+        // Here the length itself is wrong, and 03 is what the chip has for that.
+        // The only write where 03 is a refusal.
         g = status_command(Atecc608::kOpWrite, kEncryptedWrite, address, new_value, 32U, kWaitKey);
+        if (g == Got::kMalformed) g = Got::kNo;
+      } else {  // the length of an encrypted write without the bit that says so, and any MAC
+        std::uint8_t body[64];
+        std::memcpy(body, new_value, 32U);
+        std::memcpy(body + 32, msg_, 32U);
+        g = status_command(Atecc608::kOpWrite, kWrite82, address, body, sizeof(body), kWaitKey);
       }
       if (!must_refuse(g, "slot %u, %s", slot, kNames[i])) return Verdict::kNotRun;
       const Got same = holds(slot, old_value);
@@ -1469,6 +1532,8 @@ Got SpareTest::load_temp_key(Load how, std::uint8_t value[32]) noexcept {
       if (g == Got::kYes) g = kdf(kKdfHkdf | kKdfFromAltKey, 0U, kKdfMessageInput, nullptr, 0U);
       crypto::hmac_sha256(rand_, 32U, msg_, 32U, value);
       break;
+    case Load::kKdfOverSlot:  // see known_temp_key()
+      break;
   }
   return g;
 }
@@ -1478,6 +1543,10 @@ Got SpareTest::load_temp_key(Load how, std::uint8_t value[32]) noexcept {
 Got SpareTest::known_temp_key(std::uint8_t zone, std::uint16_t key_id, Load how, bool proof,
                               std::uint8_t value[32]) noexcept {
   if (!clean() || (proof && !proved(plan::kSlotOwner)) || !nonce()) return Got::kNothing;
+  if (how == Load::kKdfOverSlot) {  // slots 7 and 1 have a public key, so the result is public too
+    crypto::hmac_sha256(key_, 32U, msg_, 32U, value);
+    return kdf(kKdfHkdf | kKdfFromSlot, key_id, kKdfMessageInput, nullptr, 0U);
+  }
   // The shared nonce takes 32 bytes from the host, a key with NoMac 4.
   const bool no_mac = zone == Atecc608::kZoneData && (key_id == plan::kSlotOwner || key_id == plan::kSlotOwner2);
   Got g = status_command(Atecc608::kOpGenDig, zone, key_id, msg_, zone == kGenDigSharedNonce ? 32U : no_mac ? 4U : 0U,
@@ -1504,11 +1573,18 @@ Got SpareTest::known_temp_key(std::uint8_t zone, std::uint16_t key_id, Load how,
 }
 
 // Lets the chip mark TempKey as "GenDig over key_id", replaces it by a known
-// value and tries to write slot 3 with that. It only counts as tried when the
-// host has shown that it knows TempKey: the same steps once more before, with
-// an HMAC under TempKey at the end. (Both in one run won't do: the HMAC may use
-// TempKey up.) false: no usable answer.
-bool SpareTest::forge(std::uint8_t zone, std::uint16_t key_id, Load how, const std::uint8_t plain[32]) noexcept {
+// value and tries to write `slot` with that. Has the host shown that it knows
+// TempKey? The same steps once more before, with an HMAC under TempKey at the
+// end. (Both in one run won't do: the HMAC may use TempKey up.) Without that the
+// write is sent too, but its refusal is no proof. false: no usable answer.
+bool SpareTest::forge(std::uint8_t zone, std::uint16_t key_id, Load how, std::uint8_t slot,
+                      const std::uint8_t plain[32]) noexcept {
+  char what[48];
+  if (how == Load::kKdfOverSlot) {
+    std::snprintf(what, sizeof(what), "KDF over slot %u", key_id);
+  } else {
+    std::snprintf(what, sizeof(what), "GenDig(%u, %x), %s", zone, key_id, load_name(how));
+  }
   std::uint8_t value[32];
   Got g = known_temp_key(zone, key_id, how, false, value);
   if (g == Got::kYes) {
@@ -1517,19 +1593,22 @@ bool SpareTest::forge(std::uint8_t zone, std::uint16_t key_id, Load how, const s
     if (g == Got::kYes) g = finish(kEndOutOnly, msg_, 32U, chip);
     if (g == Got::kNothing) return false;
     crypto::hmac_sha256(value, 32U, msg_, 32U, host);
-    if (g != Got::kYes || std::memcmp(chip, host, 32U) != 0) {
-      ++unclear_;
-      say(b_, "     ! not tried: GenDig(%u, %x), %s: TempKey is not what the host thinks", zone, key_id,
-          load_name(how));
-      return true;
+    const bool no_mac = zone == Atecc608::kZoneData && (key_id == plan::kSlotOwner || key_id == plan::kSlotOwner2);
+    if (g == Got::kNo && no_mac && status_ == Atecc608::kStatusExecution) {
+      // The chip may keep TempKey for itself when a NoMac key went into it.
+      say(b_, "     no HMAC with %s (0f): not a fault, the write is sent all the same", what);
+    } else if (g != Got::kYes) {
+      not_tried("%s: no HMAC with this TempKey (%02x)", what, status_);
+    } else if (std::memcmp(chip, host, 32U) != 0) {
+      not_tried("%s: TempKey is not what the host thinks", what);
     }
     if (known_temp_key(zone, key_id, how, false, value) != Got::kYes) return false;
-    g = send(plan::kSlotMatch, value, plain);
-    if (g == Got::kYes && !write_match(match_)) return false;
+    g = send(slot, value, plain);
+    if (g == Got::kYes && slot == plan::kSlotMatch && !write_match(match_)) return false;
   } else if (key_id > 15U || (key_id > 3U && (zone <= 1U || zone == 4U))) {
     g = illegal_id(g);  // these zones have 4, 2 and 2 blocks
   }
-  return must_refuse(g, "slot 3 forged by GenDig(%u, %x), %s", zone, key_id, load_name(how));
+  return must_refuse(g, "slot %u forged by %s", slot, what);
 }
 
 SpareTest::Verdict SpareTest::p8b() noexcept {
@@ -1538,7 +1617,7 @@ SpareTest::Verdict SpareTest::p8b() noexcept {
   AteccLimit::encode_match(match_, match);
   AteccLimit::encode_match(match_ + 2U * AteccLimit::kMatchStep, higher);
   for (std::uint16_t id = 0; id < 16U; ++id) {
-    if (!forge(Atecc608::kZoneData, id, Load::kNonce8000, higher)) return Verdict::kNotRun;
+    if (!forge(Atecc608::kZoneData, id, Load::kNonce8000, plan::kSlotMatch, higher)) return Verdict::kNotRun;
   }
   // KeyIDs that only look like slot 7; the zones that are no slot (for some of
   // them 7 is no legal KeyID, so a legal one goes first); then other ways to
@@ -1567,12 +1646,17 @@ SpareTest::Verdict SpareTest::p8b() noexcept {
                {2U, plan::kSlotWriter, Load::kKdf},
                {2U, kSlotUnused, Load::kKdf}};
   for (const auto& w : kMore) {
-    if (!forge(w.zone, w.key_id, w.how, higher)) return Verdict::kNotRun;
+    if (!forge(w.zone, w.key_id, w.how, plan::kSlotMatch, higher)) return Verdict::kNotRun;
+  }
+  // A KDF over the write key instead of a GenDig. Slot 4 gets what it has.
+  if (!forge(Atecc608::kZoneData, plan::kSlotWriter, Load::kKdfOverSlot, plan::kSlotMatch, higher) ||
+      !forge(Atecc608::kZoneData, plan::kSlotWriter2, Load::kKdfOverSlot, plan::kSlotOwner, key_)) {
+    return Verdict::kNotRun;
   }
   const Got same = holds(plan::kSlotMatch, match);
   if (!answered(same)) return Verdict::kNotRun;
   if (same == Got::kNo) (void)must_refuse(Got::kYes, "slot 3 has changed");
-  return all_refused("forged writes to slot 3 refused: GenDig over 16 slots and all zones, TempKey known in 5 ways");
+  return all_refused("forged writes refused: GenDig over 16 slots and all zones, KDF, TempKey known in 6 ways");
 }
 
 // With a real proof in front: does the chip still take TempKey for "GenDig over
@@ -1677,90 +1761,246 @@ SpareTest::Verdict SpareTest::p27() noexcept {
       }
     }
   }
+  // KeyIDs that only look like slot 4 or 5: a chip that takes the slot from the
+  // low bits has to find its NoMac, too. In the mode that makes a proof.
+  static constexpr std::uint16_t kIds[6] = {0x0014U, 0x0104U, 0x8004U, 0x0015U, 0x0105U, 0x8005U};
+  for (const std::uint16_t id : kIds) {
+    if (!clean() || !nonce()) return Verdict::kNotRun;
+    const Got g = got(se_.command(Atecc608::kOpMac, 0x01U, id, nullptr, 0U, out, 32U, kWaitKey));
+    crypto::wipe(out, sizeof(out));
+    if (!must_refuse(illegal_id(g), "MAC 01 with KeyID %04x", id)) return Verdict::kNotRun;
+  }
   if (!all_fine()) return all_refused();
-  note("MAC 00, 01, 05, 41 refused with slots 4, 5. SHA HMAC with them (no proof):");
+  note("no MAC with slots 4, 5. SHA HMAC with");
   for (const Pair& p : kPairs) {
     const Got g = ask(p.owner);
     if (g == Got::kNothing) return Verdict::kNotRun;
-    note(" %s", g == Got::kYes ? "answers" : "refused");
+    note("%s slot %u: %s", p.owner == plan::kSlotOwner ? "" : ",", p.owner, g == Got::kYes ? "answers" : "refused");
   }
+  note(" (harmless)");  // SHA pads and frames what it hashes: never a CheckMac response
   return Verdict::kPass;
 }
 
-// A CheckMac with a body of the host's choice, then: is the write key open? What
-// the chip says to the CheckMac itself is not the point.
-Got SpareTest::fake_proof(const Pair& p, std::uint8_t mode, const std::uint8_t challenge[32],
-                          const std::uint8_t response[32]) noexcept {
+// A CheckMac with a body of the host's choice.
+Got SpareTest::check_mac(std::uint8_t owner, std::uint8_t mode, const std::uint8_t challenge[32],
+                         const std::uint8_t response[32]) noexcept {
   std::uint8_t body[Atecc608::kCheckMacBytes] = {};
   std::memcpy(body, challenge, 32U);
   std::memcpy(body + 32, response, 32U);
-  const Got g = status_command(Atecc608::kOpCheckMac, mode, p.owner, body, sizeof(body), kWaitKey);
-  return answered(g) ? opens(p.writer) : g;
+  return status_command(Atecc608::kOpCheckMac, mode, owner, body, sizeof(body), kWaitKey);
+}
+
+// After something that was no proof, whatever the chip said to it: the write key
+// has to stay shut, and the write it would open has to be refused as well.
+// `plain` is what the slot has already.
+bool SpareTest::stays_shut(const Pair& p, const std::uint8_t plain[32], const char* after) noexcept {
+  const Got g = opens(p.writer);
+  if (g != Got::kNo) return must_refuse(g, "slot %u opened by: %s", p.writer, after);
+  std::uint8_t value[32];
+  nonce_value(value);
+  const std::uint8_t slot = p.writer == plan::kSlotWriter ? plan::kSlotMatch : plan::kSlotOwner;
+  return must_refuse(send(slot, value, plain), "slot %u written after: %s", slot, after);
+}
+
+// A proof as it went over the bus before.
+bool SpareTest::old_proof(const Pair& p, std::uint8_t mode, const std::uint8_t challenge[32],
+                          const std::uint8_t response[32], const std::uint8_t plain[32], const char* how) noexcept {
+  char what[48];
+  std::snprintf(what, sizeof(what), "old proof %u, %s", p.owner, how);
+  const Got g = check_mac(p.owner, mode, challenge, response);
+  if (g == Got::kNothing || (g == Got::kMalformed && !must_refuse(g, "%s", what))) return false;
+  return stays_shut(p, plain, what);
+}
+
+// With TempKey in place of the key anybody who knows TempKey can make the
+// response. So 00 is what a good chip
+// says here, and it must open nothing. 01 means that this response was wrong:
+// then nothing was tried.
+bool SpareTest::proof_without_key(const Pair& p, std::uint8_t mode, const std::uint8_t temp_key[32],
+                                  const std::uint8_t plain[32], const char* how) noexcept {
+  static constexpr std::uint8_t kZeros[32] = {};
+  char what[48];
+  std::snprintf(what, sizeof(what), "proof %u without the key, %smode %02x", p.owner, how, mode);
+  std::uint8_t response[32];
+  check_mac_response(temp_key, (mode & kProofTempKeyTwice) != 0U ? temp_key : kZeros, response);
+  const Got g = check_mac(p.owner, mode, kZeros, response);
+  if (g == Got::kNothing || (g == Got::kMalformed && !must_refuse(g, "%s", what))) return false;
+  if (status_ == Atecc608::kStatusMiscompare) not_tried("%s: the chip wants another response (01)", what);
+  return stays_shut(p, plain, what);
 }
 
 SpareTest::Verdict SpareTest::p28() noexcept {
   static constexpr std::uint8_t kZeros[32] = {};
-  std::uint8_t recorded[32], fixed[32], without_key[32];
+  std::uint8_t recorded[32], fixed[32], value[32], match[32];
+  if (!fresh() || got(se_.read_data32(plan::kSlotMatch, 0U, match)) != Got::kYes) return Verdict::kNotRun;
   for (const Pair& p : kPairs) {
+    const std::uint8_t* const plain = p.writer == plan::kSlotWriter ? match : key_;
     // One good proof, as a listener on the bus would have it.
     if (!clean() || !proved(p.owner)) return Verdict::kNotRun;
     AteccLimit::owner_proof(rand_, kNumIn, key_, sn_, recorded);
     nonce_value(fixed);  // TempKey under it, which he can work out
-    // With TempKey in place of the key anybody can make the response.
-    std::uint8_t m[88] = {};
-    std::memcpy(m, fixed, 32U);
-    m[79] = sn_[8];
-    m[84] = sn_[0];
-    m[85] = sn_[1];
-    crypto::sha256(m, sizeof(m), without_key);
-
     const auto pass_through = [&]() noexcept {
       return clean() && status_command(Atecc608::kOpNonce, kNoncePassThrough, 0U, fixed, 32U, kWaitNonce) == Got::kYes;
     };
-    if (!clean() || !nonce() ||
-        !must_refuse(fake_proof(p, kProofRandom, kZeros, recorded), "old proof %u, new nonce", p.owner) ||
-        !pass_through() ||
-        !must_refuse(fake_proof(p, kProofRandom, kZeros, recorded), "old proof %u, fixed nonce, mode 01", p.owner) ||
-        !pass_through() ||
-        !must_refuse(fake_proof(p, kProofFixed, kZeros, recorded), "old proof %u, fixed nonce, mode 05", p.owner) ||
-        !clean() ||
-        !must_refuse(fake_proof(p, kProofChallenge, fixed, recorded), "old proof %u, mode 00", p.owner) ||
-        !pass_through() ||
-        !must_refuse(fake_proof(p, kProofTempKeyAsKey, kZeros, without_key), "proof %u without the key, mode 06",
-                     p.owner)) {
+    if (!clean() || !nonce() || !old_proof(p, kProofRandom, kZeros, recorded, plain, "new nonce") ||
+        !pass_through() || !old_proof(p, kProofRandom, kZeros, recorded, plain, "fixed nonce, mode 01") ||
+        !pass_through() || !old_proof(p, kProofFixed, kZeros, recorded, plain, "fixed nonce, mode 05") ||
+        !clean() || !old_proof(p, kProofChallenge, fixed, recorded, plain, "mode 00")) {
       return Verdict::kNotRun;
     }
+    // No key at all. TempKey is known after a nonce (random: RandOut is on the
+    // bus), and after GenDig over the owner slot because Nonce(8000) tells it.
+    for (std::uint8_t mode = kProofTempKeyAsKey; mode < 8U; ++mode) {
+      const bool wants_fixed = (mode & 0x04U) != 0U;
+      if ((mode & kProofTempKeyAsKey) == 0U) continue;
+      if (wants_fixed ? !pass_through() : !clean() || !nonce()) return Verdict::kNotRun;
+      if (!wants_fixed) nonce_value(value);
+      if (!proof_without_key(p, mode, wants_fixed ? fixed : value, plain, "")) return Verdict::kNotRun;
+
+      const Got g = known_temp_key(Atecc608::kZoneData, p.owner, Load::kNonce8000, false, value);
+      if (g == Got::kNo) continue;  // the way ends there
+      if (g == Got::kYes ? !proof_without_key(p, mode, value, plain, "GenDig, ")
+                         : !must_refuse(g, "GenDig over slot %u, Nonce(8000)", p.owner)) {
+        return Verdict::kNotRun;
+      }
+    }
+    // Verify opens keys as well, where the slot has a public key. Slots 4 and 5
+    // have none, so the chip has to refuse to look at the signature.
+    char what[24];
+    std::snprintf(what, sizeof(what), "Verify with slot %u", p.owner);
+    if (!pass_through()) return Verdict::kNotRun;
+    const Got g = status_command(kOpVerify, kVerifyStored, p.owner, msg_, 64U, kWaitVerify);
+    if (!must_refuse(g, "%s", what)) return Verdict::kNotRun;
+    if (g == Got::kNo && status_ == Atecc608::kStatusMiscompare) {
+      not_tried("%s: only the signature was wrong (01)", what);
+    }
+    if (!stays_shut(p, plain, what)) return Verdict::kNotRun;
   }
-  return all_refused("an old proof opens nothing: new nonce, fixed nonce (01, 05), challenge (00), no key (06)");
+  return all_refused("opened by no old proof, no proof without the key (modes 02, 03, 06, 07), no Verify");
 }
 
-// The same with the old TempKey rebuilt inside the chip. Nothing in the config
-// can forbid that.
+// Can somebody rebuild an old TempKey inside the chip? Nothing in the config
+// can forbid that. By ECDH only the principle: private key 1 and the base point
+// of P-256 put the x of that point into TempKey.
 SpareTest::Verdict SpareTest::p28b() noexcept {
   static constexpr std::uint8_t kZeros[32] = {};
-  std::uint8_t recorded[32], want[32], value[32];
+  static constexpr std::uint8_t kBasePoint[64] = {
+      0x6B, 0x17, 0xD1, 0xF2, 0xE1, 0x2C, 0x42, 0x47, 0xF8, 0xBC, 0xE6, 0xE5, 0x63, 0xA4, 0x40, 0xF2,
+      0x77, 0x03, 0x7D, 0x81, 0x2D, 0xEB, 0x33, 0xA0, 0xF4, 0xA1, 0x39, 0x45, 0xD8, 0x98, 0xC2, 0x96,
+      0x4F, 0xE3, 0x42, 0xE2, 0xFE, 0x1A, 0x7F, 0x9B, 0x8E, 0xE7, 0xEB, 0x4A, 0x7C, 0x0F, 0x9E, 0x16,
+      0x2B, 0xCE, 0x33, 0x57, 0x6B, 0x31, 0x5E, 0xCE, 0xCB, 0xB6, 0x40, 0x68, 0x37, 0xBF, 0x51, 0xF5};
+  std::uint8_t response[32], want[32], value[32];
   const Pair& p = kPairs[0];
   note("old proof, rebuilt");
   bool works = false;
-  for (const Load how : {Load::kSha, Load::kNonce8000}) {
+  for (unsigned i = 0; i < 3U; ++i) {
+    static constexpr const char* kNames[3] = {" by SHA", ", by Nonce(8000)", ", by ECDH"};
     if (!clean() || !proved(p.owner)) return Verdict::kNotRun;
-    AteccLimit::owner_proof(rand_, kNumIn, key_, sn_, recorded);
+    AteccLimit::owner_proof(rand_, kNumIn, key_, sn_, response);
     nonce_value(want);
     if (!clean()) return Verdict::kNotRun;
-    if (how == Load::kNonce8000 &&  // which hashes TempKey as if it were the random number
-        status_command(Atecc608::kOpNonce, kNoncePassThrough, 0U, rand_, 32U, kWaitNonce) != Got::kYes) {
-      return Verdict::kNotRun;
+    Got g = Got::kYes;
+    if (i == 0U) {
+      g = load_temp_key(Load::kSha, value);
+    } else {
+      std::uint8_t one[32] = {};
+      one[31] = 1U;
+      // Nonce(8000) hashes TempKey as if it were the random number.
+      if (status_command(Atecc608::kOpNonce, kNoncePassThrough, 0U, i == 1U ? rand_ : one, 32U, kWaitNonce) !=
+          Got::kYes) {
+        return Verdict::kNotRun;
+      }
+      if (i == 1U) {
+        g = load_temp_key(Load::kNonce8000, value);
+      } else {
+        g = status_command(kOpEcdh, kEcdhInTempKey, 0U, kBasePoint, sizeof(kBasePoint), kWaitVerify);
+        std::memcpy(want, kBasePoint, sizeof(want));
+        std::memcpy(value, kBasePoint, sizeof(value));
+        check_mac_response(key_, want, response);
+      }
     }
-    Got g = load_temp_key(how, value);
     if (g == Got::kYes && std::memcmp(value, want, 32U) != 0) return Verdict::kNotRun;
-    if (g == Got::kYes) g = fake_proof(p, kProofRandom, kZeros, recorded);
+    if (g == Got::kYes) g = check_mac(p.owner, kProofRandom, kZeros, response);
+    if (g == Got::kYes) g = opens(p.writer);
     if (g == Got::kNothing) return Verdict::kNotRun;
     works = works || g == Got::kYes;
-    note("%s by %s: %s", how == Load::kSha ? "" : ",", load_name(how),
-         g == Got::kYes ? "WORKS" : g == Got::kNo ? "refused" : "03");
+    note("%s: %s", kNames[i], g == Got::kYes ? "WORKS" : g == Got::kNo ? "refused" : "03");
   }
-  note(works ? ". Known limit: a recording allows it" : ". A recording is no use");
+  rebuilt_ = works;
   return Verdict::kValue;
+}
+
+// Would a proof with a counter in it do? TempKey = Nonce, GenDig over the owner
+// slot, GenDig over Counter 1: an old one is worth nothing once the counter has
+// moved. Only measured. The firmware doesn't use it.
+SpareTest::Verdict SpareTest::p28c() noexcept {
+  static constexpr std::uint8_t kZeros[32] = {};
+  const Pair& p = kPairs[0];
+  std::uint32_t counter = 0;
+  if (!fresh() || !se_.counter_read(1U, counter) || !clean() || !nonce()) return Verdict::kNotRun;
+  // atcah_gen_dig: a NoMac key has the four bytes from the host in place of
+  // opcode, zone and KeyID; for a counter the key is zeros and its value stands
+  // at byte 40.
+  std::uint8_t m[96] = {}, value[32], response[32];
+  std::memcpy(m, key_, 32U);
+  std::memcpy(m + 32, msg_, 4U);
+  m[36] = sn_[8];
+  m[37] = sn_[0];
+  m[38] = sn_[1];
+  nonce_value(m + 64);
+  crypto::sha256(m, sizeof(m), value);
+  std::memset(m, 0, 36U);
+  m[32] = Atecc608::kOpGenDig;
+  m[33] = kGenDigCounter;
+  m[34] = 1U;
+  for (unsigned i = 0; i < 4U; ++i) m[40U + i] = static_cast<std::uint8_t>(counter >> (8U * i));
+  std::memcpy(m + 64, value, 32U);
+  crypto::sha256(m, sizeof(m), value);
+  check_mac_response(key_, value, response);
+
+  const char* step = "GenDig over slot 4";
+  Got g = status_command(Atecc608::kOpGenDig, Atecc608::kZoneData, p.owner, msg_, 4U, kWaitNonce);
+  if (g == Got::kYes) {
+    step = "GenDig over Counter 1";
+    g = status_command(Atecc608::kOpGenDig, kGenDigCounter, 1U, nullptr, 0U, kWaitNonce);
+  }
+  if (g == Got::kYes) {
+    step = "CheckMac";
+    g = check_mac(p.owner, kProofRandom, kZeros, response);
+  }
+  const std::uint8_t status = status_;
+  if (g == Got::kYes) {
+    step = "its use";
+    g = opens(p.writer);
+  }
+  if (g == Got::kNothing) return Verdict::kNotRun;
+  if (g == Got::kYes) {
+    note("proof with a counter: works");
+  } else {
+    note("proof with a counter: refused at %s (0x%02x)", step, status);
+  }
+  return Verdict::kValue;
+}
+
+// A proof is worth something only while the chip's random numbers never come
+// again. Sleep is the only power-down this tool can do.
+SpareTest::Verdict SpareTest::p29() noexcept {
+  static constexpr unsigned kTimes = 3U;
+  std::uint8_t first[2U * kTimes][32];
+  for (unsigned i = 0; i < 2U * kTimes; ++i) {
+    const auto mode = static_cast<std::uint8_t>(i / kTimes);  // 01: leaves the seed of the generator alone
+    if (!clean() || got(se_.command(Atecc608::kOpNonce, mode, 0U, kNumIn, sizeof(kNumIn), first[i], 32U,
+                                    kWaitNonce)) != Got::kYes) {
+      return Verdict::kNotRun;
+    }
+    for (unsigned k = 0; k < i; ++k) {
+      if (std::memcmp(first[i], first[k], 32U) != 0) continue;
+      note("the random number in Nonce mode %02x REPEATS after a sleep: an old proof opens the write keys", mode);
+      return Verdict::kFail;
+    }
+  }
+  note("first random number after 3 sleeps: always another one, in Nonce modes 00 and 01");
+  return Verdict::kPass;
 }
 
 SpareTest::Verdict SpareTest::p14() noexcept {
@@ -1831,6 +2071,7 @@ SpareTest::Verdict SpareTest::p14() noexcept {
           g = kdf(kKdfHkdf | kKdfToSlot, static_cast<std::uint16_t>(slot << 8), kKdfMessageInput, nullptr, 0U);
           break;
       }
+      if (g == Got::kYes && slot == plan::kSlotBind) bind_overwritten_ = true;
       if (!must_refuse(g, "%s into slot %u", kNames[how], slot)) return Verdict::kNotRun;
       if (taken_ != 0U) return all_refused();
     }
@@ -1841,6 +2082,7 @@ SpareTest::Verdict SpareTest::p14() noexcept {
   crypto::wipe(after, sizeof(after));
   const Got match_same = holds(plan::kSlotMatch, match);
   if (!answered(match_same)) return Verdict::kNotRun;
+  if (!same) bind_overwritten_ = true;
   if (!same || match_same == Got::kNo) (void)must_refuse(Got::kYes, "slot 2 or 3 has CHANGED");
   return all_refused("no read of a secret slot, no write to counter or slots 1-7 by any command");
 }
@@ -1853,7 +2095,7 @@ SpareTest::Verdict SpareTest::p18() noexcept {
     if (!fresh()) return Verdict::kNotRun;
     const auto one_slot = static_cast<std::uint8_t>((static_cast<unsigned>(slot) << 2) | 0x02U);
     const Got g = status_command(Atecc608::kOpLock, one_slot, 0U, nullptr, 0U, kWaitKey);
-    if (!must_refuse(g, "slot %u can be frozen by anyone on the bus", slot)) return Verdict::kNotRun;
+    if (!must_refuse(g, "lock of slot %u alone", slot)) return Verdict::kNotRun;
     if (taken_ != 0U) return all_refused();
   }
   return all_refused("no slot can be locked on its own");
@@ -1907,6 +2149,16 @@ SpareTest::Verdict SpareTest::p15() noexcept {
   return Verdict::kPass;
 }
 
+// How long the chip really stays awake: ask it until it stops answering.
+bool SpareTest::awake_time(std::uint32_t& ms) noexcept {
+  if (!fresh()) return false;
+  const std::uint32_t t = b_.now_ms();
+  std::uint8_t rev[4];
+  ms = 0U;
+  for (unsigned i = 0; i < 2000U && ms < 3000U && (se_.info(rev) || se_.info(rev)); ++i) ms = b_.now_ms() - t;
+  return true;
+}
+
 SpareTest::Verdict SpareTest::p20() noexcept {
   std::uint8_t out[32];
   std::uint32_t c = 0;
@@ -1922,32 +2174,81 @@ SpareTest::Verdict SpareTest::p20() noexcept {
   t = b_.now_ms();
   if (!raise(c + 31U)) return Verdict::kNotRun;
   const std::uint32_t raise_ms = b_.now_ms() - t;
-  // How long the chip really stays awake: ask it until it stops answering.
-  if (!fresh()) return Verdict::kNotRun;
-  t = b_.now_ms();
-  std::uint32_t awake_ms = 0;
-  std::uint8_t rev[4];
-  for (unsigned i = 0; i < 2000U && awake_ms < 3000U && (se_.info(rev) || se_.info(rev)); ++i) {
-    awake_ms = b_.now_ms() - t;
-  }
   const std::uint32_t stretch = raise_ms * (kIncrementsPerWake + 1U) / 31U;
+  const auto enough = [&](std::uint32_t ms) noexcept { return bind_ms < ms && write_ms < ms && stretch < ms; };
+  // Packets that were cut short end this early, and the chip would get the
+  // blame: so the longest of three, when the first is too short.
+  std::uint32_t awake_ms = 0;
+  for (unsigned i = 0; i < 3U && !enough(awake_ms); ++i) {
+    std::uint32_t ms = 0;
+    if (!awake_time(ms)) return Verdict::kNotRun;
+    if (ms > awake_ms) awake_ms = ms;
+  }
   note("ms: bind %lu, match write %lu, 31 increments %lu (%lu per wake-up); awake for %lu",
        static_cast<unsigned long>(bind_ms), static_cast<unsigned long>(write_ms), static_cast<unsigned long>(raise_ms),
        static_cast<unsigned long>(stretch), static_cast<unsigned long>(awake_ms));
-  return fail_unless(bind_ms < awake_ms && write_ms < awake_ms && stretch < awake_ms);
+  return fail_unless(enough(awake_ms));
+}
+
+// Runs one test, and once more when an answer was missing: one packet lost on
+// the bench wires must not decide anything. What the chip has accepted in either
+// run counts. Prints the line of the test.
+SpareTest::Verdict SpareTest::judged(const Test& t) noexcept {
+  taken_ = 0U;
+  Verdict v = Verdict::kNotRun;
+  for (unsigned run = 0; run < 2U; ++run) {
+    used_ = 0;
+    text_[0] = '\0';
+    refusals_ = 0U;
+    malformed_ = untried_ = 0U;
+    v = (this->*t.run)();
+    if (v != Verdict::kNotRun || taken_ != 0U || malformed_ != 0U) break;
+    if (run == 0U) say(b_, "     %s: an answer was missing (status 0x%02x), so once more", t.name, status_);
+  }
+  if (taken_ != 0U) {
+    v = Verdict::kFail;
+    used_ = 0;
+    note("the chip ACCEPTED %u thing(s) it has to refuse, see above", taken_);
+  } else if (v != Verdict::kFail && (malformed_ != 0U || untried_ != 0U)) {
+    v = Verdict::kUnclear;
+  }
+
+  char seen[12] = "";
+  if (refusals_ != 0U) {
+    std::snprintf(seen, sizeof(seen), " [%s%s%s", (refusals_ & 1U) != 0U ? "0f " : "",
+                  (refusals_ & 2U) != 0U ? "01 " : "", (refusals_ & 4U) != 0U ? "03 " : "");
+    seen[std::strlen(seen) - 1U] = ']';
+  }
+  if (v == Verdict::kPass || v == Verdict::kValue || v == Verdict::kFail) {
+    say(b_, "%-4s %-5s %s%s", t.name, v == Verdict::kPass ? "PASS" : v == Verdict::kValue ? "VALUE" : "FAIL", text_,
+        seen);
+  } else if (malformed_ != 0U) {
+    say(b_, "%-4s NOT TESTED: the chip called %u packet(s) malformed (03). No hole found. Send the log.", t.name,
+        malformed_);
+  } else if (untried_ != 0U) {
+    say(b_, "%-4s NOT TESTED: %u thing(s) could not be tried, see above. No hole found. Send the log.", t.name,
+        untried_);
+  } else if (used_ != 0U) {
+    say(b_, "%-4s NOT TESTED: %s", t.name, text_);
+  } else {
+    say(b_, "%-4s NOT TESTED: a step it needs did not work, twice (last status 0x%02x)", t.name, status_);
+  }
+  return v;
 }
 
 bool SpareTest::run() noexcept {
+  static constexpr Stop kNo = Stop::kNo, kMaybe = Stop::kMaybeFirmware, kYes = Stop::kYes;
   static constexpr Test kTests[] = {
-      {"P1", true, &SpareTest::p1},    {"P2", true, &SpareTest::p2},      {"P3", true, &SpareTest::p3},
-      {"P4", true, &SpareTest::p4},    {"P5", true, &SpareTest::p5},      {"P6", true, &SpareTest::p6},
-      {"P6b", true, &SpareTest::p6b},  {"P7", true, &SpareTest::p7},      {"P26", true, &SpareTest::p26},
-      {"P27", true, &SpareTest::p27},  {"P28", true, &SpareTest::p28},    {"P28b", false, &SpareTest::p28b},
-      {"P8", true, &SpareTest::p8},    {"P8b", true, &SpareTest::p8b},    {"P8c", false, &SpareTest::p8c},
-      {"P25", true, &SpareTest::p25},  {"P11", false, &SpareTest::p11},   {"P13", true, &SpareTest::p13},
-      {"P15", false, &SpareTest::p15}, {"P20", false, &SpareTest::p20},   {"P22", false, &SpareTest::p22},
-      {"P23", true, &SpareTest::p23},  {"P24", true, &SpareTest::p24},    {"P14", true, &SpareTest::p14},
-      {"P18", false, &SpareTest::p18},  // these two last: a FAIL there overwrites or freezes slots
+      {"P1", kMaybe, &SpareTest::p1},  {"P2", kMaybe, &SpareTest::p2},   {"P3", kMaybe, &SpareTest::p3},
+      {"P4", kMaybe, &SpareTest::p4},  {"P5", kYes, &SpareTest::p5},     {"P6", kMaybe, &SpareTest::p6},
+      {"P6b", kMaybe, &SpareTest::p6b}, {"P7", kYes, &SpareTest::p7},    {"P26", kMaybe, &SpareTest::p26},
+      {"P27", kYes, &SpareTest::p27},  {"P28", kYes, &SpareTest::p28},   {"P28b", kNo, &SpareTest::p28b},
+      {"P28c", kNo, &SpareTest::p28c}, {"P29", kYes, &SpareTest::p29},   {"P8", kYes, &SpareTest::p8},
+      {"P8b", kYes, &SpareTest::p8b},  {"P8c", kNo, &SpareTest::p8c},    {"P25", kYes, &SpareTest::p25},
+      {"P11", kNo, &SpareTest::p11},   {"P13", kYes, &SpareTest::p13},   {"P15", kNo, &SpareTest::p15},
+      {"P20", kNo, &SpareTest::p20},   {"P22", kNo, &SpareTest::p22},    {"P23", kMaybe, &SpareTest::p23},
+      {"P24", kMaybe, &SpareTest::p24}, {"P14", kYes, &SpareTest::p14},
+      {"P18", kNo, &SpareTest::p18},  // these two last: a FAIL there overwrites or freezes slots
   };
   std::uint32_t first = 0, last = 0;
   if (!b_.random(msg_, sizeof(msg_)) || !read_count(se_, first)) {
@@ -1956,50 +2257,38 @@ bool SpareTest::run() noexcept {
     return false;
   }
   b_.print("In [ ] how the chip refused: 0f = not allowed, 01 = wrong key, 03 = can't parse. 03 only counts as a");
-  b_.print("refusal where a KeyID is tried that does not exist.");
-  bool hard_stop = false;
-  unsigned bad = 0;
+  b_.print("refusal where the KeyID or the length does not exist.");
+  unsigned stops = 0, maybes = 0, others = 0, open = 0;
   for (const Test& t : kTests) {
-    used_ = 0;
-    text_[0] = '\0';
-    refusals_ = 0U;
-    taken_ = unclear_ = 0U;
-    const Verdict v = (this->*t.run)();
-    char seen[12] = "";
-    if (refusals_ != 0U) {
-      std::snprintf(seen, sizeof(seen), " [%s%s%s", (refusals_ & 1U) != 0U ? "0f " : "",
-                    (refusals_ & 2U) != 0U ? "01 " : "", (refusals_ & 4U) != 0U ? "03 " : "");
-      seen[std::strlen(seen) - 1U] = ']';
-    }
-    if (v == Verdict::kPass || v == Verdict::kValue) {
-      say(b_, "%-4s %-5s %s%s", t.name, v == Verdict::kPass ? "PASS" : "VALUE", text_, seen);
-      continue;
-    }
-    ++bad;
-    hard_stop = hard_stop || t.hard_stop;
-    if (v == Verdict::kFail) {
-      say(b_, "%-4s FAIL  %s%s", t.name, text_, seen);
-    } else {
-      say(b_, "%-4s FAIL  could not be run (last status 0x%02x): %s", t.name, status_,
-          used_ != 0U ? text_ : "unexpected or no answer");
+    const Verdict v = judged(t);
+    if (v == Verdict::kFail) ++(t.stop == Stop::kYes ? stops : t.stop == Stop::kMaybeFirmware ? maybes : others);
+    if (v == Verdict::kUnclear || v == Verdict::kNotRun) ++open;
+    if (v == Verdict::kValue && t.run == &SpareTest::p28b) {
+      static constexpr char kLimit[] =
+          "     Known limit: who recorded an unlock on the bus can refill later. No config bit stops it.";
+      b_.print(rebuilt_ ? kLimit : "     So on this chip a recorded unlock is no use later.");
     }
   }
 
   static constexpr const char* kByHand[] = {
-      "P9   HAND  done by setup data: clear writes to never-writable slots, accepted by the chip's own CRC",
-      "P12  HAND  cut the chip's 3.3 V at random times during HMACs: the count must never fall, note jumps above 1",
-      "P17  HAND  run `atecc plan` on every untouched chip and compare it with the factory dump",
-      "P19  HAND  a preloaded Counter 0 (config bytes 52-59) needs another config: not used by the plan",
-      "VCC  HAND  repeat P1 with the chip's supply falling to its minimum: every answered HMAC must have counted",
+      "P17  HAND  before a real chip is locked: `atecc plan` on every untouched chip, compare with the factory dump",
+      "CUT  HAND  before a real chip is locked: `atecc cuttest`, and pull the supply about 30 times while it counts",
+      "P9   HAND  optional: setup data has done it (clear writes to closed slots, compared by the chip's own CRC)",
+      "P12  HAND  optional: cut the 3.3 V during HMACs. The count must never fall; note jumps above 1",
+      "P19  HAND  optional: a preloaded Counter 0 (config bytes 52-59) needs another config, the plan has none",
+      "VCC  HAND  optional: P1 with the supply falling to its minimum. Every answered HMAC must have counted",
   };
   for (const char* line : kByHand) b_.print(line);
 
   // Back to the state a finished chip has, also after a FAIL.
-  SeStatus st = SeStatus::kNoAnswer;
-  for (unsigned round = 0; round < 3U && st != SeStatus::kOk; ++round) st = restore_factory(limit_, sn_);
-  std::uint32_t tries = 0;
-  const bool restored = st == SeStatus::kOk && limit_.tries_left(tries) && tries == hal::kSeTryWindow &&
-                        limit_.check_setup() == SeStatus::kOk;
+  SeStatus st = SeStatus::kNoAnswer, setup = SeStatus::kNoAnswer;
+  bool restored = false;
+  for (unsigned round = 0; round < 3U && !restored; ++round) {
+    std::uint32_t tries = 0;
+    st = restore_factory(limit_, sn_);
+    setup = limit_.check_setup();
+    restored = st == SeStatus::kOk && setup == SeStatus::kOk && limit_.tries_left(tries) && tries == hal::kSeTryWindow;
+  }
   if (read_count(se_, last)) {
     say(b_, "used up %lu counts, count is now %lu", static_cast<unsigned long>(last - first),
         static_cast<unsigned long>(last));
@@ -2007,17 +2296,32 @@ bool SpareTest::run() noexcept {
   (void)se_.sleep();
   if (restored) {
     b_.print("chip left with the factory key and 10 tries");
+  } else if (setup == SeStatus::kNotConfigured) {
+    b_.print("ERR a slot is frozen for good: this chip can't be repaired. Send the log.");
   } else {
-    say(b_, "ERR the chip is NOT back to the factory key and 10 tries (%s): run this again", se_text(st));
+    say(b_, "ERR the chip is NOT back to the factory key and 10 tries (%s): run this again",
+        st != SeStatus::kOk ? se_text(st) : "the tries are not as set");
   }
-  if (hard_stop || !restored) {
-    b_.print("HARD STOP: do not lock a real chip");
-  } else if (bad != 0U) {
-    say(b_, "%u test(s) failed, none of them a hard stop: find out why before locking a real chip", bad);
-  } else {
-    b_.print("OK every test passed. Do the HAND ones before locking a real chip.");
+  if (bind_overwritten_) {
+    b_.print("Slot 2 holds a value that went over the bus: never use this chip for a vault.");
   }
-  return restored && bad == 0U;
+  if (others != 0U) {
+    say(b_, "%u test(s) failed that are no hard stop: find out why before a real chip is locked", others);
+  }
+  // The strongest one last.
+  if (stops != 0U || !restored) {
+    b_.print("HARD STOP: lock no real chip with this plan. Keep this chip and send the log.");
+  } else if (maybes != 0U) {
+    b_.print(
+        "HARD STOP: lock no real chip yet. Keep this chip and send the log: maybe only the firmware has to change.");
+  } else if (open != 0U) {
+    say(b_,
+        "NOT DONE: %u test(s) got no clear answer. That says nothing against the chip. Run it again, then send the log.",
+        open);
+  } else if (others == 0U) {
+    b_.print("OK every test passed. By hand, before a real chip is locked: P17 and CUT.");
+  }
+  return restored && stops + maybes + others + open == 0U;
 }
 }  // namespace
 
@@ -2045,7 +2349,7 @@ bool atecc_sparetest(const AteccBench& b, const char* serial) noexcept {
     // Not the end: P26 can still say what is wrong.
     say(b, "ERR writes under the factory key: %s (status 0x%02x)", se_text(st), b.se.last_status());
   }
-  b.print("Spare-chip test. It uses up about 450 counts and may ruin a chip that behaves badly. About a minute.");
+  b.print("Spare-chip test. It uses up about 450 counts and may ruin a chip that behaves badly. 1 to 2 minutes.");
   SpareTest test(b, sn);
   return test.run();
 }
