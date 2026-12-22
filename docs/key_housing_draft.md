@@ -71,6 +71,13 @@ Assembly order: glass bonded into the frame -> PCB + OLED module onto the sled -
 
 The rest of the electronics gets placed and routed in #12 from the Rev A netlist, after bring-up. The vault side gained 5 mm of length.
 
+### Changes for the next housing rebuild (Roshan, 2026-12-22)
+
+Not in the CAD files yet; the STEP/STL files are still v0.2.
+
+1. **USB-C moves 0.35 mm towards the antenna end:** `usb_y` 11.0 to 11.35 in `key_housing.py`. The frame opening, its recess and the sled cut-out follow from it. The real connector's shell pad was 0.07 mm from the corner notch at the old position; the JLC EDA board already uses the new one.
+2. **Recessed + battery contact:** a plastic ring in front of the + contact in `make_sled()`. The battery's + tip must reach the contact through it, and the flat - end must not. Set the opening and depth from measured AAA cells of a few brands, and try it with a home print before ordering.
+
 ## 5. What depends on Rev A bring-up (#6, #7)
 
 | Item | Why | Housing parameter |
