@@ -13,6 +13,7 @@ endif()
 add_library(knd_vault_core STATIC
   src/record_log.cpp
   src/strike_log.cpp
+  src/atecc_limit.cpp
   src/vault_store.cpp
   src/vault_session.cpp
   src/totp.cpp
@@ -30,7 +31,7 @@ add_library(knd_vault_core STATIC
   src/oled_port.cpp
 )
 target_include_directories(knd_vault_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
-target_link_libraries(knd_vault_core PUBLIC knd_shared knd_crypto)
+target_link_libraries(knd_vault_core PUBLIC knd_shared knd_crypto knd_drivers)
 
 option(KND_SANITIZE "Build host tests with ASan + UBSan (GCC/Clang)" OFF)
 
