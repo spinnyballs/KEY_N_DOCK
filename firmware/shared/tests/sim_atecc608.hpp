@@ -259,6 +259,7 @@ class SimAtecc608 {
       case 0x02U:  // idle: TempKey, SHA context and buffers are kept, watchdog stops
         if (partial_) note("idle after a short command packet");
         partial_ = false;
+        if (defects.idle_clears_auth) auth_valid_ = false;
         power_ = Power::kIdle;
         return true;
       case 0x03U:
@@ -328,6 +329,8 @@ class SimAtecc608 {
   // A SHA result put into TempKey counts as made by the RNG (SourceFlag = Rand),
   // so it passes ReqRandom. Then a recorded Nonce can be rebuilt with SHA.
   bool sha_tempkey_random = true;
+  // The 508A data sheet says NoMac stops SHA HMAC too, the 608 sources don't.
+  bool no_mac_stops_hmac = false;
   // P10: the fact sheet says "assume not": before the data lock LimitedUse
   // neither counts nor refuses, and Counter(increment) has no match limit.
   bool limit_before_data_lock = false;
@@ -350,7 +353,9 @@ class SimAtecc608 {
     bool limit_ignored = false;            // P2: limited uses count but are never refused
     bool works_above_match = false;        // P23: refused at Counter 0 == match only, not above it
     bool refusal_is_final = false;         // P13: once refused at the match, a higher match does not help
-    bool spare_match_bytes_matter = false; // P21: bytes 8-31 of the match block must be zero
+    bool spare_match_bytes_matter = false; // bytes 8-31 of the match block must be zero: harmless, they are
+    bool odd_match_refuses = false;        // P4: a match value that is no multiple of 32 is refused: harmless
+    bool match_low_bits_count = false;     // P4: the low five bits of a match value are not ignored
     std::uint32_t hmac_update_cost = 0U;   // P24: counts per SHA update of a limited HMAC
     bool second_finalize_answers = false;  // P5: finalize keeps the HMAC context
     bool hmac_context_open = false;        // P5: read / write context also work on an HMAC (its inner hash)
@@ -368,8 +373,17 @@ class SimAtecc608 {
     bool auth_without_nonce = false;       // a CheckMac over a challenge from the host opens keys too
     bool checkmac_always_matches = false;
     bool no_mac_ignored = false;           // MAC and SHA HMAC work with NoMac keys
+    bool auth_by_tempkey = false;          // P28: a CheckMac with TempKey in place of the key opens keys too
+    bool nonce_clears_auth = false;        // P26: no hole, but then no owner can write
+    bool idle_clears_auth = false;         // P26
     bool checkmac_keeps_tempkey = false;   // a second CheckMac over the same nonce works
     bool update_extra_says_ok = false;     // P7: UpdateExtra mode 2 answers 0 but changes nothing: harmless
+    bool gendig_zones_mark = false;        // P8b: GenDig over any zone counts as "GenDig over slot KeyID"
+    bool high_key_id_bits_ignored = false; // P6b: KeyID 0x0012 is slot 2 for SHA HMAC and KDF: harmless if it counts
+    bool high_key_id_is_free = false;      // P6b: ... and such a use of a limited key does not count
+    bool secret_slots_readable = false;    // P14
+    bool counter_bytes_writable = false;   // P14: config bytes 52-67 can be written after the lock
+    bool never_slots_take_sealed = false;  // P14: an encrypted write under slot WriteKey works with WriteConfig 8
     bool kdf_into_any_slot = false;        // P14: KDF results may go into slots with PubInfo 0
     bool kdf_output_allowed = false;       // P6: ChipOptions does not hold KDF results back
     bool every_slot_lockable = false;      // P18: KeyConfig.Lockable is ignored
@@ -658,8 +672,9 @@ class SimAtecc608 {
     }
     // The low five bits are ignored (508A data sheet). GUESS: equal copies above
     // the counter range (a blank slot) are treated as damaged.
+    if (defects.odd_match_refuses && a % 32U != 0U) return false;
     if (a == b && a <= atecc_detail::kCounterMax) {
-      limit = a & ~31U;
+      limit = defects.match_low_bits_count ? a : a & ~31U;
       return true;
     }
     if (opt.bad_match_refuses) return false;
@@ -846,6 +861,7 @@ class SimAtecc608 {
   std::uint8_t cmd_nonce(std::uint8_t mode, std::uint16_t p2, const std::uint8_t* d, std::size_t n) {
     using namespace atecc_detail;
     const unsigned calc = mode & 0x03U;
+    if (defects.nonce_clears_auth) auth_valid_ = false;
     if ((mode & 0x1CU) != 0U || calc == 2U) return kParse;
     if (calc != 3U) {
       // Random modes: 20 bytes NumIn, TempKey = SHA256(Rand | NumIn | 16 | mode | 00).
@@ -957,7 +973,7 @@ class SimAtecc608 {
         const std::uint16_t sc = slot_config(slot);
         const bool secret = (sc & 0x0080U) != 0U;
         const bool enc_read = (sc & 0x0040U) != 0U;
-        if (!secret) {
+        if (!secret || defects.secret_slots_readable) {
           set_resp(nvm.data[slot] + off, want);
           return kOk;
         }
@@ -1027,11 +1043,16 @@ class SimAtecc608 {
     switch (p1 & 0x03U) {
       case 0U: {  // config zone
         if (enc || has_mac || (p2 & ~0x001FU) != 0U) return kParse;
+        const std::size_t off = (p2 >> 3) * 32U + (big ? 0U : (p2 & 0x07U) * 4U);
         if (config_locked()) {
+          if (defects.counter_bytes_writable && !big && off >= 52U && off < 68U) {
+            std::memcpy(nvm.config + off, d, 4U);
+            for (unsigned i = 0; i < 2U; ++i) nvm.counter[i] = counter_decode(nvm.config + 52U + 8U * i);
+            return kOk;
+          }
           note("write to the config zone after the config lock");
           return kExec;
         }
-        const std::size_t off = (p2 >> 3) * 32U + (big ? 0U : (p2 & 0x07U) * 4U);
         if (off < 16U) {
           note("write to config bytes 0-15 (serial number, revision): refused");
           return kExec;
@@ -1112,7 +1133,7 @@ class SimAtecc608 {
       eeprom_write(nvm.data[slot] + off, d, len);
       return kOk;
     }
-    if ((wc & 0x0CU) != 0x04U) {  // 001x and 1xxx: never by Write
+    if ((wc & 0x0CU) != 0x04U && !(defects.never_slots_take_sealed && has_mac)) {  // 001x and 1xxx: never by Write
       note("write to slot %u with WriteConfig 0x%X (never)", slot, wc);
       return kExec;
     }
@@ -1236,6 +1257,7 @@ class SimAtecc608 {
     knd::crypto::sha256(msg, len, out);
     const bool fixed = tk_.source_fixed;
     tk_set(out, 32U, fixed);
+    if (defects.gendig_zones_mark) gen_dig_data = true;
     tk_.gen_dig_data = gen_dig_data;
     tk_.key_id = static_cast<std::uint8_t>(gen_dig_data ? key_id : 0U);
     tk_.no_mac = no_mac;
@@ -1351,7 +1373,7 @@ class SimAtecc608 {
     if (uses_tk && !defects.checkmac_keeps_tempkey) tk_invalidate();
     // Only a match over the nonce sets AuthValid; a miss leaves it alone (508A
     // data sheet).
-    if (ok && !b1_tk && (b2_tk || defects.auth_without_nonce)) {
+    if (ok && (b1_tk ? defects.auth_by_tempkey : (b2_tk || defects.auth_without_nonce))) {
       auth_valid_ = true;
       auth_key_ = static_cast<std::uint8_t>(key_id);
     }
@@ -1443,17 +1465,17 @@ class SimAtecc608 {
           std::memcpy(key, tk_.value, 32U);
           tk_invalidate();  // GUESS: TempKey is used up
         } else {
-          if (p2 > 15U) return kParse;
+          if (p2 > 15U && !defects.high_key_id_bits_ignored) return kParse;
           if (!config_locked()) return kExec;
-          slot = p2;
+          slot = p2 & 0x0FU;
           if (is_private(slot)) {
             note("SHA-HMAC with ECC private key slot %u", slot);
             return kExec;
           }
-          // ReqRandom and ReqAuth do not name SHA (fact sheet Q4). The 508A data
-          // sheet says NoMac stops SHA HMAC too, the 608 sources don't: not
-          // checked, the worse case. An HMAC is no answer for CheckMac anyway.
-          const std::uint8_t st = charge(slot, opt.hmac_start_cost);
+          // ReqRandom and ReqAuth do not name SHA (fact sheet Q4).
+          if (no_mac_stops_hmac && no_mac(slot)) return kExec;
+          const bool free = p2 > 15U && defects.high_key_id_is_free;
+          const std::uint8_t st = free ? kOk : charge(slot, opt.hmac_start_cost);
           if (st != kOk) return st;
           std::memcpy(key, nvm.data[slot], 32U);
           limited = is_limited(slot);
@@ -1521,7 +1543,7 @@ class SimAtecc608 {
     const std::uint8_t* msg = d + 4;
     const std::size_t mlen = n - 4U;
     if (alg == 1U ? mlen != 16U : (mlen != (details >> 24) || mlen > 128U)) return kParse;
-    const unsigned src_slot = key_id & 0xFFU;
+    const unsigned src_slot = key_id & (defects.high_key_id_bits_ignored ? 0x0FU : 0xFFU);
     const unsigned tgt_slot = key_id >> 8;
     if ((src == 2U && src_slot > 15U) || (tgt == 2U && tgt_slot > 15U)) return kParse;
     if (!config_locked()) return kExec;
@@ -1542,7 +1564,8 @@ class SimAtecc608 {
         if (is_private(src_slot)) return kExec;
         // GUESS: the count comes before the output checks below (a refused KDF
         // still costs a try). An attacker can burn tries with HMAC anyway.
-        const std::uint8_t st = charge_other(src_slot);
+        const bool free = key_id > 15U && tgt != 2U && defects.high_key_id_is_free;
+        const std::uint8_t st = free ? kOk : charge_other(src_slot);
         if (st != kOk) return st;
         key_avail = slot_size(src_slot) < 64U ? slot_size(src_slot) : 64U;
         std::memcpy(key, nvm.data[src_slot], key_avail);

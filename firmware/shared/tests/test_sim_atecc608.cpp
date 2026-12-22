@@ -1331,6 +1331,104 @@ void test_options() {
   }
 }
 
+// The defects and the knob that only the spare-chip test uses. What the good chip
+// does instead is checked with them off, in the same steps.
+void test_spare_defects() {
+  const Bytes msg = seq(0x00U, 32U);
+  auto gendig = [](Provisioned& p, std::uint16_t slot) {
+    if (p.h.st(kOpNonce, 0x00U, 0x0000U, seq(0x00U, 20U)) != kOk) return kNoAnswer;
+    return p.h.st(kOpGenDig, 0x02U, slot);
+  };
+  // Match value 63 with Counter 0 at 31 and at 32: 32 unless the chip refuses it or takes it as it is.
+  for (int how = 0; how < 3; ++how) {
+    Provisioned p(60U);
+    p.chip.defects.odd_match_refuses = how == 1;
+    p.chip.defects.match_low_bits_count = how == 2;
+    const Bytes odd = match_block(63U);
+    std::memcpy(p.chip.nvm.data[3], odd.data(), 32U);
+    p.set_counter(31U);
+    CHECK_EQ(p.h.hmac_start(2U), how == 1 ? kExec : kOk);
+    p.set_counter(32U);
+    CHECK_EQ(p.h.hmac_start(2U), how == 2 ? kOk : kExec);
+  }
+  // no_mac_stops_hmac: only the slots with NoMac.
+  for (bool on : {false, true}) {
+    Provisioned p(61U);
+    p.chip.no_mac_stops_hmac = on;
+    CHECK_EQ(p.h.hmac_start(4U), on ? kExec : kOk);
+    CHECK_EQ(p.h.hmac_start(5U), on ? kExec : kOk);
+    CHECK_EQ(p.h.hmac_start(2U), kOk);
+  }
+  // What takes the proof away, or gives one for nothing.
+  for (bool on : {false, true}) {
+    Provisioned p(62U);
+    p.chip.defects.nonce_clears_auth = on;
+    CHECK_EQ(prove(p.h, p.owner, 4U).status, kOk);
+    CHECK_EQ(gendig(p, 7U), on ? kExec : kOk);
+    Provisioned q(62U);
+    q.chip.defects.idle_clears_auth = on;
+    CHECK_EQ(prove(q.h, q.owner, 4U).status, kOk);
+    CHECK_EQ(gendig(q, 7U), on ? kExec : kOk);
+    // Mode 0x06: the key is a TempKey of the host's choice, the challenge too.
+    Provisioned r(62U);
+    r.chip.defects.auth_by_tempkey = on;
+    const Bytes od(13, 0U);
+    CHECK_EQ(r.h.st(kOpNonce, 0x03U, 0x0000U, msg), kOk);
+    const Bytes body = cat({Bytes(32, 0U), check_mac_response(msg, Bytes(32, 0U), r.sn, od), od});
+    CHECK_EQ(r.h.st(kOpCheckMac, 0x06U, 0x0004U, body), kOk);
+    CHECK_EQ(gendig(r, 7U), on ? kOk : kExec);
+  }
+  // KeyID 0x0012: no slot, or slot 2 with or without a count.
+  for (int how = 0; how < 3; ++how) {
+    Provisioned p(63U);
+    p.chip.defects.high_key_id_bits_ignored = how > 0;
+    p.chip.defects.high_key_id_is_free = how == 2;
+    CHECK_EQ(p.h.hmac_start(0x0012U), how == 0 ? kParse : kOk);
+    CHECK_EQ(p.count(), how == 1 ? 1 : 0);
+    const Bytes prf = cat({le32(0x10000001U), seq(0x00U, 16U)});
+    CHECK_EQ(p.h.st(kOpKdf, 0x02U, 0x0012U, prf), how == 0 ? kParse : kOk);
+    CHECK_EQ(p.count(), how == 1 ? 2 : 0);
+    p.set_counter(32U);
+    CHECK_EQ(p.h.hmac_start(0x0012U), how == 0 ? kParse : how == 1 ? kExec : kOk);
+    CHECK_EQ(p.h.st(kOpKdf, 0x02U, 0x0012U, prf), how == 0 ? kParse : how == 1 ? kExec : kOk);
+  }
+  // Reads and writes nobody may do.
+  for (bool on : {false, true}) {
+    Provisioned p(64U);
+    p.chip.defects.secret_slots_readable = on;
+    CHECK_EQ(p.h.st(kOpRead, 0x82U, 0x0010U), on ? kOk : kExec);
+    CHECK_EQ(p.h.st(kOpRead, 0x02U, 0x0010U), on ? kOk : kExec);
+    p.set_counter(40U);
+    p.chip.defects.counter_bytes_writable = on;
+    CHECK_EQ(p.h.st(kOpWrite, 0x00U, 0x000DU, Bytes(4, 0xFFU)), on ? kOk : kExec);
+    CHECK_EQ(p.h.st(kOpWrite, 0x00U, 0x000EU, Bytes(4, 0x00U)), on ? kOk : kExec);
+    CHECK(on ? p.count() != 40 : p.count() == 40);
+    CHECK_EQ(p.h.st(kOpWrite, 0x00U, 0x0005U, Bytes(4, 0xFFU)), kExec);  // SlotConfig stays locked
+  }
+  // An encrypted write to slot 2 (WriteConfig 8, WriteKey 15) by somebody who has GenDig over slot 15.
+  for (bool on : {false, true}) {
+    Provisioned p(65U);
+    p.chip.defects.never_slots_take_sealed = on;
+    const Bytes key(p.chip.nvm.data[15], p.chip.nvm.data[15] + 32);
+    const unsigned under = p.chip.nvm.config[21U + 2U * 2U] & 0x0FU;
+    CHECK_EQ(under, 15U);
+    CHECK_EQ(enc_write(p.h, key, 15U, 0x0010U, msg).status, on ? kOk : kExec);
+  }
+  // GenDig over the shared nonce (zone 3) with KeyID 7 is no GenDig over slot 7.
+  for (bool on : {false, true}) {
+    Provisioned p(66U);
+    p.chip.defects.gendig_zones_mark = on;
+    CHECK_EQ(p.h.st(kOpNonce, 0x03U, 0x0000U, msg), kOk);
+    CHECK_EQ(p.h.st(kOpGenDig, 0x03U, 0x0007U, msg), kOk);
+    const Reply n = p.h.run(kOpNonce, 0x00U, 0x8000U, seq(0x40U, 20U));
+    CHECK_EQ(n.data.size(), 32U);
+    const int w = n.data.size() != 32U ? kNoAnswer
+                                       : p.h.st(kOpWrite, 0xC2U, 0x0018U,
+                                                write_payload(n.data, 0xC2U, 0x0018U, p.sn, match_block(96U)));
+    CHECK_EQ(w, on ? kOk : kExec);
+  }
+}
+
 void test_power_cuts() {
   // kBefore: the command did not run; the bus is dead until revive().
   {
@@ -1528,6 +1626,7 @@ int main() {
   test_attacks_p8();
   test_attacks_p14();
   test_options();
+  test_spare_defects();
   test_power_cuts();
   test_provision();
   return check::finish("shared_test_sim_atecc608");

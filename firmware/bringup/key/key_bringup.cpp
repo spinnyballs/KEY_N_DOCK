@@ -475,7 +475,7 @@ void out_slowly(const char* line) {
 bool random_bytes(std::uint8_t* dst, std::size_t len) { return g_trng.fill(dst, len); }
 
 void c_atecc(const Args& a) {
-  const bringup::AteccBench bench{g_atecc, g_i2c, out_slowly, random_bytes, now_ms};
+  const bringup::AteccBench bench{g_atecc, out_slowly, random_bytes, now_ms};
   if (a.is(1, "plan")) {
     (void)bringup::atecc_show_plan(bench);
     return;

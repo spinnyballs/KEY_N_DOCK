@@ -21,20 +21,19 @@
 #include <cstdint>
 
 #include "knd/drivers/atecc608.hpp"
-#include "knd/drivers/bus.hpp"
 
 namespace knd::bringup {
 
 struct AteccBench {
   drv::Atecc608& se;
-  drv::II2c& bus;  // the one `se` is on; for two packets the driver has no room for
   void (*print)(const char* line);  // one line without its end, up to 119 characters
   bool (*random)(std::uint8_t* out, std::size_t len);  // true random bytes; false = don't use them
   std::uint32_t (*now_ms)();
 };
 
 // `plan`: the 128 config bytes, every byte the setup would change (offset, old
-// -> new) and whether this is an untouched chip. Changes nothing.
+// -> new), a CRC of the settings to compare two chips by, and whether this is
+// an untouched chip. Changes nothing.
 // false: no usable answer from the chip.
 bool atecc_show_plan(const AteccBench& b) noexcept;
 
@@ -46,8 +45,9 @@ bool atecc_show_plan(const AteccBench& b) noexcept;
 bool atecc_setup_config(const AteccBench& b, const char* serial) noexcept;
 
 // PERMANENT. Fills every slot and the OTP zone, locks them, and checks the
-// finished chip: factory key, 10 tries. On a chip that is locked already it
-// only does the check.
+// finished chip: each key by using it, 10 tries that answer and an 11th that
+// doesn't. On a chip that is locked already it only does the check, and can't
+// compare slot 2 any more.
 bool atecc_setup_data(const AteccBench& b, const char* serial) noexcept;
 
 // The measurements that must pass on a spare chip before a real one is locked
