@@ -68,14 +68,24 @@ The vault key, the 24 words, the pairing key and all passwords come from
   request of 16 bytes or more the ATECC608B is read again. If one of the two
   generators is bad or doctored, the other one is enough. The ATECC608B can't
   make the result worse than the TRNG alone.
-- **Self-test.** At start-up 1 KB from the TRNG is checked for stuck, repeating
-  and lopsided bytes (NIST SP 800-90B style), and the same checks go on for
-  every byte used later. If they fail, the Key makes no new keys, words or
-  passwords until the next reset. Saved passwords can still be read.
+- **Self-test.** At start-up 1 KB from the TRNG is checked for stuck bits,
+  repeating and lopsided bytes (NIST SP 800-90B style), and the same checks go
+  on for every byte used later. If they fail, the Key makes no new keys, words
+  or passwords until the next reset. Saved passwords can still be read. An
+  error that the TRNG itself reports at start-up (clock not steady yet) is not
+  final: the next request runs the whole self-test and seeding again.
 - **An ATECC608B with an unlocked config zone** gives the same fixed pattern
   every time. That counts as "nothing from this chip": the Key then works on
   the TRNG alone and says so in the RTT boot line. This is normal on dev
   board A.
+- **A release image has no RTT and does not show whether the ATECC608B counts.**
+  It doesn't need to: the PIN key is made with an HMAC inside the same chip
+  (`AteccBinder`), so with a chip that is missing or not set up, setup ends
+  with `SETUP FAIL` and there is no vault. The rest (a chip whose HMAC works
+  but whose `Random` doesn't) is checked once on the bench, V7a.
+- **A dead I2C bus** costs about a third of a second for each read of the
+  ATECC608B, not seconds: `AteccEntropy` has a time limit. It is asked again
+  the next time.
 - **A later RAM dump** does not show earlier numbers: the pool is replaced
   one-way after every block. STOP2 keeps the pool.
 
