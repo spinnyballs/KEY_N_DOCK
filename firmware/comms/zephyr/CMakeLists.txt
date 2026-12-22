@@ -10,7 +10,9 @@ project(knd_comms)
 target_include_directories(app PRIVATE ../include)
 target_sources(app PRIVATE
   ../src/comms_core.c
+  ../src/ble_policy.c
   src/main.c
   src/ble_hid.c
+  src/lockdown.c
   src/usb_hid.c
 )
