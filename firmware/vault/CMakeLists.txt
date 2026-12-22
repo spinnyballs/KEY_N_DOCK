@@ -137,6 +137,19 @@ if(KND_BUILD_HOST_TESTS)
     target_link_libraries(vault_${t} PRIVATE knd_vault_core)
     add_test(NAME vault_${t} COMMAND vault_${t})
   endforeach()
+  # The whole PIN try limit: the byte-level chip simulator under the real
+  # driver, protocol, vault session and flash code.
+  foreach(t test_pin_limit_stack test_pin_limit_cuts test_pin_limit_noise)
+    add_executable(vault_${t} tests/${t}.cpp)
+    target_include_directories(vault_${t} PRIVATE tests ../shared/tests)
+    target_link_libraries(vault_${t} PRIVATE knd_vault_core)
+    if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+      target_compile_options(vault_${t} PRIVATE -Wall -Wextra -Wpedantic -Wshadow -Wconversion
+                                                -Wno-sign-conversion -Werror
+                                                -O1)  # thousands of runs, slow with sanitizers
+    endif()
+    add_test(NAME vault_${t} COMMAND vault_${t})
+  endforeach()
   # OLED power gate and bus selector, with the Key's display adapter
   # (target/stm32l431/devices.cpp is plain C++, no registers).
   add_executable(vault_test_key_oled tests/test_key_oled.cpp target/stm32l431/devices.cpp)
