@@ -17,12 +17,20 @@
 //
 // PIN try limit in the secure element (docs/security/atecc_try_limit.md). The
 // chip answers bind() 10 times; only its owner can give it 10 tries again:
-//   root        = HMAC-SHA256(backup_key, "KND-ATECC-CM-v1")   (owner root)
-//   cm_link     = root XOR HMAC-SHA256(MVK, "KND-CM-LINK-v1" || salt)
+//   root        = HMAC-SHA256(backup_key, "KND-ATECC-CM-v1")[0..24) || 0 x 8   (owner root)
+//   cm_link     = tag || (root[0..24) XOR pad)
+//     tag       = HMAC-SHA256(MVK, "KND-CM-LINK-v2" || salt || SN || root[0..24))[0..8)
+//     pad       = HMAC-SHA256(MVK, "KND-CM-PAD-v2" || salt || SN || tag)[0..24)
 // The root comes from the 24 words, so they can always free the chip; cm_link
 // in the header lets a PIN unlock do the same. Between two owners the chip
 // goes back to a public factory key. A hand-over that was cut short (power
 // loss, silent chip) leaves it there, and the next good unlock takes it.
+//
+// Which chip is it? SN is its serial number, so the link opens for one chip
+// only. For any other one, and for a damaged link, there is no root: the chip
+// is not refilled, not taken over, and no new PIN is bound to it. Somebody may
+// have swapped it for one whose secret he knows. Only the owner can say that
+// he changed it himself, after his 24 words: accept_chip().
 
 #include <cstddef>
 #include <cstdint>
@@ -63,6 +71,8 @@ class VaultSession {
   // vault's, see release_chip) and kChipSetup change nothing. A vault whose
   // chip could not be taken over is erased again; the chip may then already
   // answer to `backup_key`, so these words must be kept (kBinderError).
+  // Trusts the secure element that is there: a new vault has no other to
+  // compare it with.
   [[nodiscard]] Status provision(const std::uint8_t* pin, std::size_t pin_len,
                                  const std::uint8_t backup_key[kBackupKeyBytes],
                                  std::uint32_t kdf_iterations = kDefaultKdfIterations) noexcept;
@@ -75,12 +85,25 @@ class VaultSession {
   // A right PIN gives the element its 10 tries again, see limit_refilled().
   [[nodiscard]] Status unlock(const std::uint8_t* pin, std::size_t pin_len) noexcept;
 
-  // Works without a secure element. When there is one: clears the strikes and
-  // gives it 10 tries again, also after kChipLimit.
+  // Works without a secure element, and with a wrong one. Clears the strikes.
+  // If it is this vault's: gives it 10 tries again, also after kChipLimit.
+  // If not, see chip_changed().
   [[nodiscard]] Status unlock_with_backup_key(const std::uint8_t backup_key[kBackupKeyBytes]) noexcept;
 
+  // A secure element answered, but it isn't the one this vault belongs to (or
+  // the link in the header is damaged). Nothing was done to it. False again
+  // after lock().
+  bool chip_changed() const noexcept { return chip_changed_; }
+  // The owner says that he changed the secure element himself: takes it over
+  // and links the vault to it. Only while the 24 words have the vault open
+  // (else kLocked). The PIN needs change_pin() next, it was bound to the old
+  // element. kChipBound: another vault's, see release_chip(). After any error
+  // or a power loss the words and accept_chip() work again.
+  [[nodiscard]] Status accept_chip() noexcept;
+
   // Re-wraps the MVK under a new PIN (vault must be unlocked). Uses one try of
-  // the secure element and gives it back.
+  // the secure element and gives it back. kChipChanged: it isn't this vault's;
+  // the PIN did not get near it.
   [[nodiscard]] Status change_pin(const std::uint8_t* new_pin, std::size_t new_pin_len) noexcept;
 
   // Wipes the MVK from RAM.
@@ -117,7 +140,9 @@ class VaultSession {
   // Hands the secure element back with the 24 words of the vault that owns it
   // (after kChipBound). kAuthFailed: not that vault's words. For a Restore over
   // a vault that is still there it only checks the words: finish_restore()
-  // frees the element right before the commit. lock() forgets them.
+  // frees the element right before the commit. lock() forgets them. After
+  // accept_chip() said kChipBound the element is freed right away: it protects
+  // nothing on this Key.
   [[nodiscard]] Status release_chip(const std::uint8_t backup_key[kBackupKeyBytes]) noexcept;
 
   // Entry access (requires unlocked()).
@@ -145,7 +170,11 @@ class VaultSession {
   // to it, be free, or have been given up with release_chip(); otherwise
   // kChipBound / kChipSetup / kBinderError. A vault that was open is closed
   // first. After any error the live vault is as it was, locked and with its
-  // chip, and this can be called again.
+  // chip, and this can be called again. One exception: if the commit fails and
+  // the chip goes silent after its release, it stays free until the old
+  // vault's next good unlock takes it back.
+  // Trusts the secure element that is there, like a new Key does: a Restore
+  // chooses a new PIN anyway, and the image doesn't know any chip.
   [[nodiscard]] Status finish_restore(const KeyBlock& image_keys, const std::uint8_t mvk[32],
                                       std::uint32_t image_generation, const std::uint8_t* pin,
                                       std::size_t pin_len, const std::uint8_t root[32]) noexcept;
@@ -166,9 +195,16 @@ class VaultSession {
   static bool unwrap(const std::uint8_t kek[32], const KeyBlock& kb, std::uint8_t purpose,
                      const WrappedKey& in, std::uint8_t mvk[32]) noexcept;
 
-  // cm_link <-> owner root. Both need the MVK in mvk_.
-  void mask_root(const std::uint8_t salt[16], const std::uint8_t in[32], std::uint8_t out[32]) const noexcept;
-  bool root_from_link(std::uint8_t root[32]) const noexcept;  // false: the header has no link
+  // cm_link <-> owner root, for the element with this serial number. Both need
+  // the MVK in mvk_. open_link() is false, with a zero root, for another
+  // element, a damaged link and no link at all.
+  void link_hmac(const char* label, const std::uint8_t salt[16], const std::uint8_t sn[9], const std::uint8_t* data,
+                 std::size_t len, std::uint8_t out[32]) const noexcept;
+  void make_link(const std::uint8_t sn[9], const std::uint8_t root[32], KeyBlock& kb) const noexcept;
+  bool open_link(const std::uint8_t sn[9], const KeyBlock& kb, std::uint8_t root[32]) const noexcept;
+  // The root for the element that answers now. kChipChanged: it isn't this
+  // vault's. kBinderError: no answer.
+  Status root_from_link(std::uint8_t root[32]) noexcept;
   // 10 tries again for this vault, taking the chip over if nobody owns it.
   // Never touches unlocked_: a chip that won't cooperate doesn't close a vault.
   hal::SeStatus own_chip(const std::uint8_t root[32]) noexcept;
@@ -186,6 +222,10 @@ class VaultSession {
   // The owner of the vault that a Restore is about to replace, see release_chip().
   std::uint8_t old_root_[32] = {};
   bool have_old_root_ = false;
+  // The owner root while the 24 words have the vault open, for accept_chip().
+  std::uint8_t words_root_[32] = {};
+  bool have_words_root_ = false;
+  bool chip_changed_ = false;
   std::uint32_t chip_tries_ = hal::kSeTryWindow;  // see tries_left()
 };
 

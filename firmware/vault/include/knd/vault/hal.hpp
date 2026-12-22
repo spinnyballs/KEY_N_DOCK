@@ -162,6 +162,10 @@ class IHardwareBinder {
   // Is the element set up as planned, and locked? Reads only.
   [[nodiscard]] virtual SeStatus check_setup() noexcept = 0;
 
+  // Which element is this? Its factory serial number: needs no secret, costs
+  // no try. False = no answer.
+  [[nodiscard]] virtual bool serial_number(std::uint8_t sn[9]) noexcept = 0;
+
   // Exactly kSeTryWindow tries again. `root` = the owner root, or nullptr for
   // the factory key. kRefused changes nothing, so it also answers "is this
   // the owner?".

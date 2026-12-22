@@ -276,6 +276,13 @@ SeStatus AteccLimit::check_setup() noexcept {
   return as_planned ? SeStatus::kOk : SeStatus::kNotConfigured;
 }
 
+bool AteccLimit::serial_number(std::uint8_t sn[9]) noexcept {
+  bool ok = false;
+  for (unsigned round = 0; round < kRounds && !ok; ++round) ok = se_.open() && se_.serial_number(sn);
+  (void)se_.sleep();
+  return ok;
+}
+
 SeStatus AteccLimit::refill(const std::uint8_t* root) noexcept {
   std::uint8_t key[32];
   SeStatus st = SeStatus::kNoAnswer;

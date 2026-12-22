@@ -64,8 +64,8 @@ const char* view_name(View v) {
       "SetupMenu", "SetupPin", "SetupPinConfirm", "SetupWords", "SetupQuiz", "Locked", "LockMenu", "OverrideWords",
       "Home", "Browse", "Entry", "Totp", "NewRecipe", "NewUser", "NewLabel", "NewPreview", "Settings", "NewPin",
       "NewPinConfirm", "BlePair", "Dock", "Checkin", "Backup", "Pair", "RestoreRx", "RestoreCode", "RestoreWords",
-      "RestoreReplace", "RestorePin", "RestorePinConfirm", "Confirm", "Message", "Reauth", "ReleaseWords", "Text", "Check",
-      "KeepOld", "OwnEntry", "Edit", "Users", "UserCard", "UsedBy"};
+      "RestoreReplace", "RestorePin", "RestorePinConfirm", "Confirm", "Message", "Reauth", "ReleaseWords", "NewChip",
+      "Text", "Check", "KeepOld", "OwnEntry", "Edit", "Users", "UserCard", "UsedBy"};
   const auto i = static_cast<std::size_t>(v);
   return i < sizeof(kNames) / sizeof(kNames[0]) ? kNames[i] : "?";
 }

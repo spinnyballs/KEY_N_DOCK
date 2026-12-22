@@ -162,7 +162,7 @@ if(KND_BUILD_HOST_TESTS)
   endforeach()
   # The whole PIN try limit: the byte-level chip simulator under the real
   # driver, protocol, vault session and flash code.
-  foreach(t test_pin_limit_stack test_pin_limit_cuts test_pin_limit_noise test_app_monkey_chip)
+  foreach(t test_pin_limit_stack test_pin_limit_cuts test_pin_limit_noise test_chip_swap test_app_monkey_chip)
     add_executable(vault_${t} tests/${t}.cpp)
     target_include_directories(vault_${t} PRIVATE tests ../shared/tests)
     target_link_libraries(vault_${t} PRIVATE knd_vault_core)

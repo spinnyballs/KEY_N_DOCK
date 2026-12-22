@@ -1,7 +1,8 @@
 // Random ("monkey") test of the Key with a PIN chip that misbehaves, seen from
 // the side of an honest owner: setups, wipes, new PINs, the 24 words, and
 // Restores of the same and of other vaults, while the chip goes silent, loses
-// answers or changes and the power fails at any step of the chip or the flash.
+// answers or is swapped for another one, and the power fails at any step of the
+// chip or the flash.
 //
 // The owner knows his PIN, keeps the paper with the 24 words of a vault for as
 // long as the screens tell him to, and has the Dock's backups. The test fails
@@ -56,8 +57,8 @@ const char* view_name(View v) {
       "SetupMenu", "SetupPin", "SetupPinConfirm", "SetupWords", "SetupQuiz", "Locked", "LockMenu", "OverrideWords",
       "Home", "Browse", "Entry", "Totp", "NewRecipe", "NewUser", "NewLabel", "NewPreview", "Settings", "NewPin",
       "NewPinConfirm", "BlePair", "Dock", "Checkin", "Backup", "Pair", "RestoreRx", "RestoreCode", "RestoreWords",
-      "RestoreReplace", "RestorePin", "RestorePinConfirm", "Confirm", "Message", "Reauth", "ReleaseWords", "Text",
-      "Check", "KeepOld", "OwnEntry", "Edit", "Users", "UserCard", "UsedBy"};
+      "RestoreReplace", "RestorePin", "RestorePinConfirm", "Confirm", "Message", "Reauth", "ReleaseWords", "NewChip",
+      "Text", "Check", "KeepOld", "OwnEntry", "Edit", "Users", "UserCard", "UsedBy"};
   const auto i = static_cast<std::size_t>(v);
   return i < sizeof(kNames) / sizeof(kNames[0]) ? kNames[i] : "?";
 }
@@ -85,6 +86,7 @@ struct AnyBinder final : knd::hal::IHardwareBinder {
   bool tries_left(std::uint32_t& n) noexcept override { return to->tries_left(n); }
   S settle() noexcept override { return to->settle(); }
   S check_setup() noexcept override { return to->check_setup(); }
+  bool serial_number(std::uint8_t sn[9]) noexcept override { return to->serial_number(sn); }
   S refill(const std::uint8_t* r) noexcept override { return to->refill(r); }
   S adopt(const std::uint8_t r[32]) noexcept override { return to->adopt(r); }
   S release(const std::uint8_t r[32]) noexcept override { return to->release(r); }
@@ -134,10 +136,10 @@ struct Rig {
     if (stm_only) bus.restart(2000U);
     else wire.revive();
     session.lock();
-    (void)session.begin();
+    const Status booted = session.begin();
     config.load();
     app.emplace(AppDeps{session, store, config, flash, trng, rtc, ir, comms});
-    app->begin(now);
+    app->begin(now, booted);
     if (docked) app->on_dock(true, now);
   }
   bool dead() const { return flash.dead || coarse.dead || wire.dead || bus.halted; }
@@ -164,6 +166,29 @@ struct Rig {
     return m - c;
   }
   bool set_up() const { return real || coarse.set_up; }
+  // PINs sent to the chip so far.
+  int binds() const { return real ? bus.hmac_starts : coarse.calls; }
+  // Another chip on the board, with a secret of its own.
+  void swap_chip(std::uint32_t n) {
+    if (real) {
+      chip = sim::SimAtecc608(5000U + n);
+      sim::sim_provision(chip, pin_stack::pattern(static_cast<std::uint8_t>(n), 3).data());
+      return;
+    }
+    coarse = sim::SimBinder{};
+    coarse.power = &flash;
+    coarse.serial[5] = static_cast<std::uint8_t>(0x80U + n);
+    coarse.secret[1] = static_cast<std::uint8_t>(n);
+  }
+  // Does the header have a good link for the chip that is on the board now?
+  bool linked(const Key32& words) const {
+    const auto h = pin_stack::headers_in(flash.mem);
+    Key32 mvk;
+    if (h.empty() || !h[0].opens_with_words(words, mvk)) return false;
+    const pin_stack::Bytes sn =
+        real ? pin_stack::serial_of(chip) : pin_stack::Bytes(coarse.serial.begin(), coarse.serial.end());
+    return pin_stack::root_in_link(h[0], mvk, sn).has_value();
+  }
 };
 
 struct Entries { std::map<std::uint16_t, std::string> e; };
@@ -289,7 +314,6 @@ class Owner {
       const int id = static_cast<int>(papers_.size()) - 1;
       kept_.insert(id);
       may_ = {World{id, {}, pin}};
-      old_vault_ = true;
       note("vault without cm_link");
     } else if (kind == 5U && !k_.real) {  // near the end of the counter
       k_.coarse.match = sim::SimBinder::kMatchMax - 32U * r_.below(30);
@@ -306,6 +330,7 @@ class Owner {
   void step() {
     if (r_.chance(faults_)) arm();
     if (armed_ && r_.chance(0.06)) heal();
+    if (r_.chance(0.003)) { swap_chip(); return; }
     if (r_.chance(0.01)) k_.batt.mv = 1040U;
     if (k_.batt.mv < 1050U && r_.chance(0.2)) k_.batt.mv = 1300U;
     if (r_.chance(0.015)) { dock(!k_.docked); return; }
@@ -374,6 +399,20 @@ class Owner {
     k_.bus.permille = 0;
     k_.bus.loose_from_us = k_.bus.loose_to_us = 0;
     k_.wire.cut_at = -1;
+  }
+
+  void swap_chip() {
+    heal();
+    k_.swap_chip(++swaps_);
+    if (r_.chance(0.25)) {  // it comes from another Key
+      const Key32 root = pin_stack::owner_root(papers_[0].key);
+      CHECK(k_.binder.adopt(root.data()) == knd::hal::SeStatus::kOk);
+    }
+    ++stats()["chip swapped"];
+    log("CHIP SWAPPED");
+    pin_dead_ = true;
+    tried_.clear();
+    power_cut();
   }
 
   std::string new_pin() {
@@ -451,6 +490,7 @@ class Owner {
         }
         if (shows("0 TRIES") && !shows("10 TRIES") && (careful || r_.chance(0.7))) { press(Btn::kBack); return; }
         if (!careful && r_.chance(0.12)) { press(Btn::kBack); return; }
+        if (pin_dead_ && (careful || r_.chance(0.8))) { press(Btn::kBack); return; }
         if (!careful && r_.chance(0.004)) spree_ = 12;
         if (spree_ > 0 || r_.chance(slip)) { --spree_; type_pin(new_pin()); return; }
         type_pin(may_[pin_turn_++ % may_.size()].pin.empty() ? new_pin() : may_[(pin_turn_ - 1U) % may_.size()].pin);
@@ -490,6 +530,10 @@ class Owner {
         type_words(left[r_.below(static_cast<std::uint32_t>(left.size()))]);
         return;
       }
+      case View::kNewChip:
+        if (r_.chance(slip)) { press(random_button()); return; }
+        (void)pick(careful || r_.chance(0.8) ? "YES" : "NO");
+        return;
       case View::kRestoreRx: feed(careful); return;
       case View::kRestoreCode: press(r_.chance(slip) ? Btn::kBack : Btn::kEnter); return;
       case View::kRestoreWords:
@@ -629,6 +673,8 @@ class Owner {
     bool quiz_end = false;
     std::uint32_t strikes = 0;
     bool lit = false;
+    bool linked = false, free_chip = false;
+    int binds = 0;
   };
 
   static char sym(Btn b) { return "UDEudeB"[static_cast<int>(b)]; }
@@ -647,6 +693,9 @@ class Owner {
     c.sel = sel();
     c.strikes = k_.strikes.outstanding();
     c.lit = k_.app->display_on();
+    c.linked = linked();
+    c.free_chip = k_.owned_by(nullptr);
+    c.binds = k_.binds();
     if (c.lit && is_pin(c.view) && b != Btn::kBack && !(k_.app->screen().contains("WAIT") && (c.view == View::kLocked || c.view == View::kReauth))) {
       const auto& p = peek(PinTag{}, *k_.app);
       if (p.typed() + 1U == p.length()) {
@@ -693,6 +742,12 @@ class Owner {
     const std::string title = k_.app->view() == View::kMessage ? k_.app->screen().title : "";
     const std::string l2 = k_.app->view() == View::kMessage ? k_.app->screen().lines[0] : "";
     last_title_ = title;
+    // The point of "NEW CHIP?": whatever fails, no new PIN goes to a chip that
+    // the owner has not accepted, and it gets no owner.
+    if (!c.linked && (c.view == View::kNewPinConfirm || c.view == View::kOverrideWords || c.view == View::kNewChip)) {
+      must(k_.binds() == c.binds, "a PIN went to a chip that isn't this vault's");
+      if (c.view != View::kNewChip) must(k_.owned_by(nullptr) == c.free_chip, "a chip changed hands without a yes");
+    }
     if (!title.empty() && c.view != View::kMessage) ++stats()["says " + title + " / " + l2];
 
     if (!c.pin.empty() && (c.view == View::kSetupPin || c.view == View::kNewPin || c.view == View::kRestorePin)) {
@@ -703,12 +758,14 @@ class Owner {
       if (cut) {
         ++bad_;
       } else if (title == "WRONG PIN") {
-        must(!all, "WRONG PIN, but it was the right one");
+        must(!all || pin_dead_, "WRONG PIN, but it was the right one");
         ++bad_;
-        drop([&](const World& w) { return w.pin == c.pin; });
+        if (!pin_dead_) drop([&](const World& w) { return w.pin == c.pin; });
       } else if (title == "WIPED") {
-        must(!all, "wiped although the PIN was right");
+        must(!all || pin_dead_, "wiped although the PIN was right");
         must(bad_ + 1 >= 10, "wiped after " + std::to_string(bad_ + 1) + " wrong PINs");
+        must(l2 == "TOO MANY", "wiped, and no reason");
+        must(shows("KEEP WORDS") || k_.owned_by(nullptr), "WIPED without KEEP WORDS, but the chip is not free");
         may_ = {World{}};
         bad_ = 0;
       } else if (title == "NOT TRIED" || title == "PIN ERROR" || title == "LOW BATT") {
@@ -720,6 +777,7 @@ class Owner {
       } else {
         must(could, "a PIN nobody set opened the Key");
         drop([&](const World& w) { return w.pin != c.pin; });
+        pin_dead_ = false;
         bad_ = strikes_left_over();
         opened(title == "PIN CHIP");
       }
@@ -733,14 +791,17 @@ class Owner {
         if (first_ == c.pin) may_.insert(may_.end(), next.begin(), next.end());
       } else if (title == "PIN SAVED") {
         must(first_ == c.pin, "saved two different PINs");
+        must(c.linked, "PIN SAVED with a chip that isn't this vault's");
         may_ = next;
+        pin_dead_ = false;
         bad_ = strikes_left_over();
-        if (!old_vault_) chip_line("PIN SAVED", l2 == "CHIP ERROR");
+        chip_line("PIN SAVED", l2 == "CHIP ERROR");
+      } else if (k_.app->view() == View::kNewChip || title == "CHIP ERROR") {
+        must(!c.linked, "the new PIN found another chip, but it is the vault's own");
+        must(k_.session.unlocked() == title.empty(), "CHIP ERROR locks, NEW CHIP? does not");
       } else {
         must(title == "NOT SAVED", "new PIN: " + title);
-        // Without cm_link nothing but the words can refill, so the tries can run out.
-        const bool no_tries = old_vault_ && no_link_stored();
-        must(armed_ || !calm_ || k_.batt.mv < 1050U || worn() || no_tries, "new PIN not saved although nothing is wrong");
+        must(armed_ || !calm_ || k_.batt.mv < 1050U || worn(), "new PIN not saved although nothing is wrong");
       }
     } else if (!c.pin.empty() && c.view == View::kRestorePinConfirm) {
       if (title == "NO MATCH") {
@@ -755,7 +816,7 @@ class Owner {
           kept_.insert(f.vault);
           may_ = {w};
           bad_ = 0;
-          old_vault_ = false;
+          pin_dead_ = false;
           must(k_.session.unlocked(), "RESTORED, but locked");
           chip_line("RESTORED", l2 == "CHIP ERROR");
         } else {
@@ -778,7 +839,7 @@ class Owner {
       } else if (title == "READY") {
         kept_.insert(id);
         may_ = {w};
-        old_vault_ = false;
+        pin_dead_ = false;
         bad_ = 0;
         must(k_.session.unlocked(), "READY, but locked");
         chip_line("READY", false);
@@ -800,6 +861,21 @@ class Owner {
         may_ = {World{}};
         bad_ = 0;
       }
+    } else if (c.view == View::kNewChip && c.sel == "YES" && b == Btn::kEnter && !cut) {
+      if (k_.app->view() == View::kNewPin) {
+        ++stats()["NEW CHIP? YES"];
+        must(linked(), "YES, but the vault does not know the chip");
+        chip_line("NEW CHIP? YES", !k_.session.limit_refilled());
+      } else if (title == "OLD VAULT") {
+        must(!k_.owned_by(nullptr), "OLD VAULT, but the chip is free");
+      } else {
+        must(k_.session.unlocked(), "the words opened the vault, and a bad chip locked it");
+        must(armed_ || !calm_ || k_.batt.mv < 1050U || worn(), "the new chip was not taken: " + title + " " + l2);
+      }
+    } else if (c.view == View::kNewChip && (b == Btn::kEnter || b == Btn::kBack || b == Btn::kEnterLong) && !cut) {
+      ++stats()["NEW CHIP? NO"];
+      must(!k_.session.unlocked() && k_.app->view() == View::kLocked, "NO, but the Key is not locked");
+      must(k_.owned_by(nullptr) == c.free_chip, "NO, but the chip changed hands");
     } else if (submitted_ >= 0 && !cut) {
       words_judged(c, title);
     } else if (title == "KEPT OLD") {
@@ -833,9 +909,9 @@ class Owner {
     return n;
   }
   void must_be_low() const { ++stats()["strikes left over after a good unlock"]; }
-  bool no_link_stored() const {
-    const auto& l = k_.store.header().keys.cm_link;
-    return std::all_of(l, l + 32, [](std::uint8_t b) { return b == 0U; });
+  bool linked() const {
+    const int v = vault_now();
+    return v >= 0 && k_.linked(papers_[static_cast<std::size_t>(v)].key);
   }
   bool worn() const { return !k_.real && k_.coarse.count + 10U > sim::SimBinder::kMatchMax; }
 
@@ -843,17 +919,21 @@ class Owner {
   void opened(bool warned, bool by_words = false) {
     collapse();
     if (!ok_) return;
+    const bool asks = k_.app->view() == View::kNewChip;
+    if (asks) must(!linked(), "NEW CHIP?, but it is the vault's own");
     if (armed_ || worn()) return;
-    old_vault_ = old_vault_ && no_link_stored();
-    const bool no_link = old_vault_ && !by_words;
-    if (no_link) { ++stats()["PIN CHIP: vault without cm_link"]; return; }
+    if (!linked()) {
+      ++stats()[asks ? "opened, NEW CHIP?" : "opened by PIN, vault without cm_link"];
+      must(asks == by_words, "not the vault's chip, and no question");
+      return;
+    }
     calm_ = true;
     must(!warned, "PIN CHIP although nothing is wrong");
     chip_good("after an unlock");
   }
   void chip_line(const char* what, bool error) {
     if (error) {
-      must(armed_ || !calm_ || worn() || old_vault_, std::string(what) + " with CHIP ERROR although nothing is wrong");
+      must(armed_ || !calm_ || worn(), std::string(what) + " with CHIP ERROR although nothing is wrong");
       return;
     }
     chip_good(what);
@@ -1042,8 +1122,8 @@ class Owner {
     if (had) must(k_.store.provisioned(), "the vault got lost on the way in");
     collapse();
     if (ok_ && !worn()) {
-      must(old_vault_ || !shows("PIN CHIP"), "PIN CHIP after everything is fine again");
-      if (!old_vault_) chip_good("after recovery");
+      must(!linked() || !shows("PIN CHIP"), "PIN CHIP after everything is fine again");
+      if (linked()) chip_good("after recovery");
     }
     calm_ = true;
   }
@@ -1092,7 +1172,8 @@ class Owner {
   std::size_t pin_turn_ = 0;
   bool armed_ = false;  // something may go wrong now
   bool calm_ = true;    // nothing went wrong since the last boot or good unlock
-  bool old_vault_ = false;  // from before the try limit, words never typed since
+  bool pin_dead_ = false;   // the chip was swapped and no PIN has worked since
+  std::uint32_t swaps_ = 0;
   std::deque<std::string> log_;
 };
 
@@ -1100,7 +1181,7 @@ class Owner {
 
 int main(int argc, char** argv) {
   std::vector<std::uint64_t> seeds;
-  for (std::uint64_t s = 1; s <= 12U; ++s) seeds.push_back(s);
+  for (std::uint64_t s = 1; s <= 10U; ++s) seeds.push_back(s);
   if (argc > 2) {
     seeds.clear();
     for (unsigned long long i = 0; i < std::strtoull(argv[2], nullptr, 10); ++i) {

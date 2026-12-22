@@ -20,6 +20,7 @@ enum class Status : std::uint8_t {
   kChipLimit,       // secure element has no PIN tries left: the 24 words are needed (PIN not tried, no strike)
   kChipBound,       // secure element belongs to another vault: that vault's 24 words are needed
   kChipSetup,       // secure element is not set up and locked as planned (bring-up E4)
+  kChipChanged,     // secure element isn't the one this vault belongs to: no PIN was bound to it (see accept_chip())
 };
 
 }  // namespace knd::vault

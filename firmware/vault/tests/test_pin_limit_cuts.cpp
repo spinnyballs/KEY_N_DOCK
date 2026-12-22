@@ -35,6 +35,7 @@ bool restore_again(const State& s, const Owner& o) {
 // ------------------------------------------------------------------ one look at a Key that lost power
 struct Look {
   bool vault = false, entries = false;
+  bool bound = false;  // one of his PINs went into this chip, so its answers are worth something
   Door door = Door::kShut;
   std::uint32_t now = 0, booted = 0;
   char with_pin = 0, with_words = 0;
@@ -46,6 +47,13 @@ Look look_at(const State& s, const Owner& o) {
   Look l;
   l.vault = !headers_in(s.mem).empty();
   l.entries = has_entries(s.mem);
+  for (const Header& h : headers_in(s.mem)) {
+    for (const Pin& p : o.pins) {
+      Key32 mvk;
+      const Key32 in = h.stretch(p);
+      if (h.opens_with(hmac(o.secret(), bind_message(in)), in, mvk)) l.bound = true;
+    }
+  }
   l.door = factory_door(s.chip);
   l.now = guesses_left(s.chip);
   {
@@ -133,7 +141,7 @@ Summary cut_everywhere(const char* name, const State& base, const Owner& owner, 
     }
     const Look& l = it->second;
     ++sum.points;
-    if (l.door != Door::kShut && l.vault) {
+    if (l.door != Door::kShut && l.vault && l.bound) {
       ++(l.entries ? sum.open_full : sum.open_empty);
       if (l.entries) sum.where[kind].push_back(step);
     } else if (l.vault) {
@@ -206,6 +214,22 @@ void power_cuts() {
         }
       }(), me, [](Key&) {}, [](Key& k) { return k.session.begin(); });
   CHECK_EQ(s.open_full, 0);
+  // Another chip: the words, YES, and the PIN that the Key asks for next. The
+  // new chip starts without an owner, and has one before it sees that PIN.
+  const Op take = [](Key& k) {
+    const Status st = k.session.unlock_with_backup_key(kWords.data());
+    if (st != Status::kOk) return st;
+    CHECK(k.session.chip_changed() || k.wire.dead || k.flash.dead);
+    return takes_new_chip(k, Owner{{}, {kOtherWords}, nullptr, true}) ? Status::kOk : Status::kBinderError;
+  };
+  s = cut_everywhere("take a new chip", with_other_chip(tired), Owner{{kNewPin, kPin}, {kWords}, nullptr, true}, boot,
+                     take);
+  CHECK_EQ(s.open_full, 0);
+  CHECK(s.pin_needs == "wp");
+  s = cut_everywhere("take another vault's chip", with_other_chip(tired, &kOtherWords),
+                     Owner{{kNewPin, kPin}, {kWords, kOtherWords}, nullptr, true}, boot, take);
+  CHECK_EQ(s.open_full, 0);
+  CHECK(s.pin_needs == "wp");
   s = cut_everywhere("wipe", vault, me, open, [](Key& k) { return k.session.wipe(); });
   CHECK_EQ(s.open_full, 0);
 
