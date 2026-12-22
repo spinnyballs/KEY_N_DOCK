@@ -6,15 +6,15 @@
 #   ... knd_build.ps1 -SkipTests                                                       # no host tests
 #
 # Parts: tests (host unit tests), key (Vault app + key_bringup), dock (Rev A
-# and Pico builds, app + bring-up), comms (app + bring-up; needs the nRF
-# Connect SDK v3.4.3 toolchain, see docs/firmware_toolchain.md).
+# and Pico builds, app + bring-up), comms (app + bring-up + release; needs the
+# nRF Connect SDK v3.4.3 toolchain, see docs/firmware_toolchain.md).
 # Output (firmware/out/):
 #   key/knd_vault_fw.hex  key/knd_vault_fw_release.hex  key/knd_vault_fw_devbinder.hex  key/knd_key_bringup.hex
 #   dock-reva/knd_dock_fw.uf2  dock-reva/knd_dock_fw_dev.uf2  dock-reva/knd_dock_bringup.uf2
 #   dock-pico/knd_dock_fw.uf2  dock-pico/knd_dock_fw_dev.uf2  dock-pico/knd_dock_bringup.uf2
 #   (knd_dock_fw = production: no USB reset to BOOTSEL, no IR commands;
 #    knd_dock_fw_dev = bench / IR calibration only)
-#   comms/knd_comms_fw.hex  comms/knd_comms_bringup.hex
+#   comms/knd_comms_fw.hex  comms/knd_comms_fw_release.hex  comms/knd_comms_bringup.hex
 #   BUILD_INFO.txt (git commit, date, sizes)
 
 param(
@@ -108,7 +108,10 @@ if ($Only -contains 'dock') {
 
 if ($Only -contains 'comms') {
   $app = "$fw/comms/zephyr"
+  # The release image is for a Key that holds real passwords: its first boot
+  # closes the nRF52840's debug port. The other two never touch it.
   foreach ($v in @(@{ name = 'app'; dir = 'build-comms'; extra = @(); file = 'knd_comms_fw.hex' },
+                   @{ name = 'release app (real Keys)'; dir = 'build-comms-release'; extra = @('--', '-DEXTRA_CONF_FILE=release.conf'); file = 'knd_comms_fw_release.hex' },
                    @{ name = 'bring-up'; dir = 'build-comms-bringup'; extra = @('--', '-DEXTRA_CONF_FILE=bringup.conf'); file = 'knd_comms_bringup.hex' })) {
     Step "comms: $($v.name)" {
       # west only finds its workspace (and the build command) from inside it.

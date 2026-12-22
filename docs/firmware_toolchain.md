@@ -26,10 +26,10 @@ To put everything on `PATH` in a PowerShell window:
 
 | Image | Command (from the repo root, after `knd_env.ps1`) | Output |
 | :--- | :--- | :--- |
-| Host tests | `cmake -S firmware -B firmware/build-host -G Ninja` then `cmake --build firmware/build-host` and `ctest --test-dir firmware/build-host` | 21 test programs |
+| Host tests | `cmake -S firmware -B firmware/build-host -G Ninja` then `cmake --build firmware/build-host` and `ctest --test-dir firmware/build-host` | 22 test programs |
 | Key / Vault (STM32L431) | `cmake -S firmware -B firmware/build-vault -G Ninja -DCMAKE_TOOLCHAIN_FILE=firmware/cmake/arm-none-eabi-stm32l431.cmake -DCMAKE_BUILD_TYPE=MinSizeRel` then `cmake --build firmware/build-vault` | `build-vault/vault/knd_vault_fw.elf` / `.hex` / `.bin` |
 | Dock (RP2040) | `cmake -S firmware/dock/target/rp2040 -B firmware/build-dock -G Ninja -Dpicotool_DIR=$env:USERPROFILE/embedded/picotool/picotool -Dpioasm_DIR=$env:USERPROFILE/embedded/pico-tools/pioasm` then `cmake --build firmware/build-dock` | `build-dock/knd_dock_fw.uf2` / `.elf` |
-| Comms (nRF52840) | in an NCS shell (`nrfutil sdk-manager toolchain launch --ncs-version v3.4.3 --shell`): `west build --no-sysbuild -b knd_comms_reva firmware/comms/zephyr -d firmware/build-comms` (no MCUboot, so no sysbuild; sysbuild also can't see the app's own board folder) | `build-comms/zephyr/zephyr.hex` (176 KB of 1 MB flash, 37 KB of 256 KB RAM) |
+| Comms (nRF52840) | in an NCS shell (`nrfutil sdk-manager toolchain launch --ncs-version v3.4.3 --shell`): `west build --no-sysbuild -b knd_comms_reva firmware/comms/zephyr -d firmware/build-comms` (no MCUboot, so no sysbuild; sysbuild also can't see the app's own board folder) | `build-comms/zephyr/zephyr.hex` (185 KB of the 992 KB program area, 40 KB of 256 KB RAM). Real Keys: add `-- -DEXTRA_CONF_FILE=release.conf` and use `-d firmware/build-comms-release` |
 
 Vault build options: `-DKND_RTT=OFF` drops the RTT console (default ON for bring-up). `-DKND_INSECURE_DEV_BINDER=ON` replaces the ATECC608B with a software key derived from the STM32 unique ID, **for dev board A only** (its ATECC608B is never locked, bring-up §4.4); it gives no protection against offline PIN guessing and prints a CMake warning.
 
@@ -46,9 +46,10 @@ Sizes on 2026-12-11: Vault 62.0 KB of the 120 KB firmware area (pages 0..59), 22
 | Key bring-up | `key/knd_key_bringup.*` | RTT shell + boot self-test ([day_one_checklist.md](day_one_checklist.md) B3) |
 | Dock app / bring-up, Rev A | `dock-reva/knd_dock_fw.uf2` (production: no USB reset, no `IR` commands), `dock-reva/knd_dock_fw_dev.uf2` (bench / IR calibration), `dock-reva/knd_dock_bringup.uf2` | `KND_DOCK_BOARD=reva` (default) |
 | Dock app / bring-up, modular | `dock-pico/...` | `KND_DOCK_BOARD=pico`: stock Raspberry Pi Pico, 2 MB flash, data area `0x1EC000`, `LED_D` on GP17 |
-| Comms app / bring-up | `comms/knd_comms_fw.hex`, `comms/knd_comms_bringup.hex` | Bring-up = `-DEXTRA_CONF_FILE=bringup.conf` (RTT counters) |
+| Comms app / bring-up | `comms/knd_comms_fw.hex`, `comms/knd_comms_bringup.hex` | Bring-up = `-DEXTRA_CONF_FILE=bringup.conf` (RTT counters). Neither touches the debug port |
+| Comms release | `comms/knd_comms_fw_release.hex` | For Keys that hold real passwords (`release.conf`, `KND_RELEASE`): the first boot closes the SWD port. The build stops if printk, RTT, logging or a bring-up option is on |
 
-Flashing is `firmware\tools\knd_flash.ps1 <key|comms|dock> <bringup|app|app-dev|recover> [-Probe cmsis-dap|stlink|jlink] [-Dock reva|pico] [-Rtt]`, and the RTT console is `firmware\tools\knd_rtt.ps1 <key|comms>`. The raw OpenOCD commands below are what these scripts run.
+Flashing is `firmware\tools\knd_flash.ps1 <key|comms|dock> <bringup|app|app-dev|app-release|recover> [-Probe cmsis-dap|stlink|jlink] [-Dock reva|pico] [-Rtt]`, and the RTT console is `firmware\tools\knd_rtt.ps1 <key|comms>`. The raw OpenOCD commands below are what these scripts run.
 
 The cloud container can also build the Key and Dock images: `apt-get install gcc-arm-none-eabi libnewlib-arm-none-eabi libstdc++-arm-none-eabi-newlib`, plus a Pico SDK clone from GitHub (GCC 13 there, 15.2 on the laptop). The Comms image needs the nRF Connect SDK, so it builds on the laptop only.
 
@@ -73,3 +74,5 @@ openocd -f interface/cmsis-dap.cfg -f target/nordic/nrf52.cfg -c "program firmwa
 ```
 
 A new nRF52840 may have `APPROTECT` on; `nrfutil device recover` (J-Link) or OpenOCD `nrf52_recover` erases it once (bring-up C3).
+
+**Release image** (`knd_flash.ps1 comms app-release`): its first boot writes `UICR.APPROTECT` and resets, and from then on SWD is closed. That is not permanent, unlike the Key's RDP 2: `knd_flash.ps1 comms recover` opens the port again, but it erases the program, the settings and the Bluetooth bonds first. So nobody can read or change a chip in place, but someone with a probe can still erase it and load other firmware.

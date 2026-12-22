@@ -54,9 +54,9 @@ Physically unidirectional (`STM32 PA9` → `SN74LVC1G125` → `nRF52840 P0.08`).
 | `CMD` | Name | Payload | Comms Action |
 | :--- | :--- | :--- | :--- |
 | `0x01` | `CMD_PING` | `u32 seq` | No-op sync / heartbeat (flushes parser state). |
-| `0x10` | `CMD_MODE_BLE` | `u8 host_slot (0..3)` | Start directed/bonded BLE HID advertising for `host_slot` (LESC Level 4 only). |
+| `0x10` | `CMD_MODE_BLE` | `u8 host_slot (0..3)` | Let the host bonded to `host_slot` reconnect, and nobody else. The advert carries no name, no service and no discoverable flag, comes from a changing private address, and the radio answers only that host (filter accept list). Pairing is refused. A link that is not LESC Level 4 within `5 s` is dropped; after any drop the slot is advertised again. A slot with no bond stays silent: LED error, keys refused. |
 | `0x11` | `CMD_MODE_USB` | *(empty)* | Enable USB HID keyboard endpoint (`USBD`). |
-| `0x12` | `CMD_PAIR` | `u8 host_slot`, `char passkey[6]` | Call `bt_passkey_set()` with Vault TRNG 6-digit passkey and advertise for LESC L4 bonding. |
+| `0x12` | `CMD_PAIR` | `u8 host_slot`, `char passkey[6]` | Forget the slot's old bond and open the pairing window: the only time the Key is discoverable (name, HID service, keyboard appearance) and accepts a pairing, with the Vault's TRNG passkey, LESC L4 only, **one attempt**. Success: the window closes and the slot works as after `CMD_MODE_BLE`. Wrong code or broken-off pairing: passkey wiped, disconnected, advertising off, LED error; start PAIR HOST again. The window also closes after `180 s`. A host already bonded to another slot moves to the new one. |
 | `0x20` | `CMD_TYPE_HID` | `u8 count`, `struct { u8 mod; u8 key; } pairs[count]` | Inject keystroke press+release pairs **only if** USB is enumerated OR BLE link is actively LESC L4 encrypted. Keys that arrive before the chosen link is ready wait in RAM for at most `8 s`, then are wiped untyped; with no `MODE_*` received yet they are refused. Zero payload buffer in RAM immediately after TX. |
 | `0x30` | `CMD_WIPE_BONDS` | `u32 magic (0xDEAD_BEEF)` | Erase all BLE bonding keys from `nRF52840` settings flash immediately. |
 

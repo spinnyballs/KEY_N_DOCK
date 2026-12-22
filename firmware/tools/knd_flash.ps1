@@ -10,10 +10,11 @@
 #                                          # PERMANENT: no SWD and no reflashing ever again.
 #   knd_flash.ps1 comms bringup            # nRF52840 over SWD (J_SWD_C); Comms must be powered
 #   knd_flash.ps1 comms app
+#   knd_flash.ps1 comms app-release        # real Keys: closes the debug port at its first boot
 #   knd_flash.ps1 dock  bringup            # RP2040 over USB (BOOTSEL), Rev A
 #   knd_flash.ps1 dock  app -Dock pico     # modular carrier: stock Pico
 #   knd_flash.ps1 dock  app-dev            # bench / IR calibration Dock image (IR commands on)
-#   knd_flash.ps1 comms recover            # nRF52840 APPROTECT recovery (erases the chip)
+#   knd_flash.ps1 comms recover            # nRF52840: reopen a closed debug port (erases the chip)
 #
 # Options: -Probe cmsis-dap|stlink|jlink (default cmsis-dap: Raspberry Pi
 # Debug Probe / DAPLink, decision R3), -Dock reva|pico, -Build (build first),
@@ -90,7 +91,15 @@ switch ($Board) {
       Write-Warning 'APPROTECT recovery erases the whole nRF52840 (bring-up C3).'
       & openocd -f $iface @speed -f target/nordic/nrf52.cfg -c 'init' -c 'nrf52_recover' -c 'exit'
     } else {
-      $file = if ($Image -eq 'bringup') { Need "$out/comms/knd_comms_bringup.hex" } else { Need "$out/comms/knd_comms_fw.hex" }
+      $file = switch ($Image) {
+        'bringup' { Need "$out/comms/knd_comms_bringup.hex" }
+        'app' { Need "$out/comms/knd_comms_fw.hex" }
+        'app-release' {
+          Write-Host 'Release image: its first boot closes the debug port. "knd_flash.ps1 comms recover" reopens it and erases the chip.' -ForegroundColor Yellow
+          Need "$out/comms/knd_comms_fw_release.hex"
+        }
+        default { throw 'comms: use bringup, app, app-release or recover' }
+      }
       Write-Host "Flashing Comms (nRF52840) with $file via $Probe ..." -ForegroundColor Cyan
       Write-Host 'Comms must be powered: Key bring-up "comms on", or 3.3 V into JP_COMMS (bring-up 4.5).'
       & openocd -f $iface @speed -f target/nordic/nrf52.cfg -c "program `"$file`" verify reset exit"
