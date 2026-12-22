@@ -19,6 +19,11 @@ namespace knd::vault {
 
 inline constexpr std::uint32_t kBackupNagDays = 30U;
 
+// DeviceConfigRecord::ui_flags: this record was started at the end of a full
+// wipe, with the Bluetooth bonds gone as well, and no vault has been made
+// since. A Key without a vault and without this mark finishes the wipe at boot.
+inline constexpr std::uint8_t kUiWiped = 2U;
+
 // Persistent device config (protocols.md §1: pages 62..63, "A/B atomic Dock
 // pairing key, keyboard layout, UI prefs").
 // K_DOCK is stored sealed under a key derived from the MVK, so a flash dump
@@ -30,7 +35,7 @@ struct DeviceConfigRecord {
   std::uint64_t last_checkin_utc;       // last Dock check-in or pairing (clock sync)
   std::uint32_t unused_unlocks;         // was the dead-man unlock counter; unused since 2026-12-13
   std::uint8_t keyboard_layout;  // 0 = US
-  std::uint8_t ui_flags;         // bit 0: long press is NOT a PIN symbol (D2)
+  std::uint8_t ui_flags;         // bit 0: long press is NOT a PIN symbol (D2); bit 1: kUiWiped
   std::uint8_t dock_paired;      // 1 if sealed_k_dock is valid
   std::uint8_t reserved0;
   std::uint8_t k_dock_nonce[12];

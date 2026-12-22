@@ -157,7 +157,8 @@ flowchart LR
 ### 5.2 On-Device UX (3 Side Buttons + Portrait OLED)
 - **Navigation:** Top (`Up` / Left-Half), Middle (`Select` / Long-Press Panic Lock), Bottom (`Down` / Right-Half); `Top+Bottom` = `Back`.
 - **Fast Browsing:** Recent/Favorites Top-5 immediately after unlock + `[A–M] | [N–Z]` jump filter.
-- **New Password Flow:** 1-click recipe (`20-char Full`, `16-char Alphanum`, `Passphrase`, `PIN`) → 1-click Username Preset → short label via **Binary-Split Alphabet Picker** (`[A–M] | [N–Z]`) → live **`Inject` / `Inject Again` (confirm box) / `Regenerate` / `Save`**.
+- **New Password Flow:** 1-click recipe (`20-char Full`, `16-char Alphanum`, `Passphrase`, `PIN`) → saved username → short label via a **three-way character picker** (one button per third of the characters left, 3 to 5 presses each; it replaced the binary-split picker on 2026-12-22) → live **`Type it` / `Again` (confirm box) / `New one` / `Save`**.
+- **Own passwords, usernames and 2FA keys** are typed on the Key with the same picker, checked on screen once and then saved; saved entries can be edited (`docs/key_firmware_plan.md`, "Own passwords, 2FA keys and editing").
 
 ### 5.3 Comms MCU Firmware (`nRF52840` — Zephyr / nRF Connect SDK)
 - **Strict 1-Way Framed UART Receiver (`Vault TX → Comms RX`):**

@@ -10,10 +10,11 @@
 #                                          # PERMANENT: no SWD and no reflashing ever again.
 #   knd_flash.ps1 comms bringup            # nRF52840 over SWD (J_SWD_C); Comms must be powered
 #   knd_flash.ps1 comms app
+#   knd_flash.ps1 comms app-release        # real Keys: closes the debug port at its first boot
 #   knd_flash.ps1 dock  bringup            # RP2040 over USB (BOOTSEL), Rev A
 #   knd_flash.ps1 dock  app -Dock pico     # modular carrier: stock Pico
 #   knd_flash.ps1 dock  app-dev            # bench / IR calibration Dock image (IR commands on)
-#   knd_flash.ps1 comms recover            # nRF52840 APPROTECT recovery (erases the chip)
+#   knd_flash.ps1 comms recover            # nRF52840: reopen a closed debug port (erases the chip)
 #
 # Options: -Probe cmsis-dap|stlink|jlink (default cmsis-dap: Raspberry Pi
 # Debug Probe / DAPLink, decision R3), -Dock reva|pico, -Build (build first),
@@ -46,6 +47,16 @@ $iface = "interface/$Probe.cfg"
 # SWD at 1 MHz is plenty and tolerant of long probe wires.
 $speed = @('-c', 'adapter speed 1000')
 if ($Probe -eq 'cmsis-dap' -or $Probe -eq 'jlink') { $speed = @('-c', 'transport select swd') + $speed }
+# nRF52840s from build code F on (revision 3) close the debug port again at every
+# power-up, unless UICR.APPROTECT (0x10001208) holds 0x5A and the program opens
+# the port too, which our development images do. An erased chip has 0xFF there.
+# - Only on those chips: older ones want 0xFF, and Nordic does not say what 0x5A
+#   does to them. 0x10000130/134 is how Nordic's own code tells them apart
+#   (nrfx, nrf52_configuration_249).
+# - Only while it is still 0xFF: a word may be written twice between two erases,
+#   and the release image needs the second time for its lock.
+$keepPortOpen = 'if {[mrw 0x10000130] == 8 && [mrw 0x10000134] >= 5 && [mrw 0x10001208] == 0xffffffff} ' +
+                '{echo {Keeping the debug port open}; flash fillw 0x10001208 0xffffff5a 1}'
 
 switch ($Board) {
   'key' {
@@ -89,11 +100,26 @@ switch ($Board) {
     if ($Image -eq 'recover') {
       Write-Warning 'APPROTECT recovery erases the whole nRF52840 (bring-up C3).'
       & openocd -f $iface @speed -f target/nordic/nrf52.cfg -c 'init' -c 'nrf52_recover' -c 'exit'
+      # Nothing written here on purpose: an empty chip has no program to open the
+      # port, so on a newer one no setting would keep it open.
+      Write-Host 'Flash an image now, before the Comms power is cut: a newer chip closes the port again while it is empty.' -ForegroundColor Yellow
     } else {
-      $file = if ($Image -eq 'bringup') { Need "$out/comms/knd_comms_bringup.hex" } else { Need "$out/comms/knd_comms_fw.hex" }
+      $file = switch ($Image) {
+        'bringup' { Need "$out/comms/knd_comms_bringup.hex" }
+        'app' { Need "$out/comms/knd_comms_fw.hex" }
+        'app-release' {
+          Write-Host 'Release image: its first boot closes the debug port. "knd_flash.ps1 comms recover" reopens it and erases the chip.' -ForegroundColor Yellow
+          Need "$out/comms/knd_comms_fw_release.hex"
+        }
+        default { throw 'comms: use bringup, app, app-release or recover' }
+      }
       Write-Host "Flashing Comms (nRF52840) with $file via $Probe ..." -ForegroundColor Cyan
       Write-Host 'Comms must be powered: Key bring-up "comms on", or 3.3 V into JP_COMMS (bring-up 4.5).'
-      & openocd -f $iface @speed -f target/nordic/nrf52.cfg -c "program `"$file`" verify reset exit"
+      if ($Image -eq 'app-release') {
+        & openocd -f $iface @speed -f target/nordic/nrf52.cfg -c "program `"$file`" verify reset exit"
+      } else {
+        & openocd -f $iface @speed -f target/nordic/nrf52.cfg -c "program `"$file`" verify" -c $keepPortOpen -c 'reset run' -c 'shutdown'
+      }
       if ($LASTEXITCODE -ne 0) { Write-Host 'If it says the chip is protected: knd_flash.ps1 comms recover' -ForegroundColor Yellow }
     }
   }

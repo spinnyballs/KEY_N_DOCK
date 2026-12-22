@@ -20,6 +20,11 @@ inline constexpr std::uint32_t kVaultBankBytes        = 64U * 1024U;
 inline constexpr std::uint32_t kCommsBootDelayMs      = 250U;   // Deterministic 1-way boot wait
 inline constexpr std::uint32_t kCommsUsbEnumDelayMs   = 200U;   // Delay after USB_EN high
 inline constexpr std::uint32_t kCommsPacketPacingMs   = 15U;    // Prevents 512 B RX ring overflow
+// How long Comms stays powered after WIPE_BONDS. The link is one-way, so this
+// has to cover the nRF52840 starting Bluetooth, loading its settings and
+// erasing the bonds. The erase alone took 9 ms in simulation; the whole is
+// checked on hardware at bring-up C15.
+inline constexpr std::uint32_t kCommsWipeBondsMs      = 1000U;
 inline constexpr std::uint16_t kMinFlashWriteBattMv   = 1050U;  // Minimum AAA cell voltage before flash write
 inline constexpr std::uint32_t kWakeHoldMs            = 800U;   // Pocket-wake button hold duration
 

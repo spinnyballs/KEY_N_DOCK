@@ -38,7 +38,12 @@ static int op_ble_pair(void* ctx, uint8_t slot, const char pk[6]) {
   ARG_UNUSED(ctx);
   return knd_ble_pair(slot, pk) == 0 ? KND_OK : KND_ERR;
 }
-static int op_usb_start(void* ctx) { ARG_UNUSED(ctx); return knd_usb_start() == 0 ? KND_OK : KND_ERR; }
+static int op_usb_start(void* ctx) {
+  ARG_UNUSED(ctx);
+  knd_ble_stop();
+  const int e = knd_usb_start();
+  return e == 0 || e == -EALREADY ? KND_OK : KND_ERR;
+}
 
 /* Press report, then release report. If the press went out but the release
  * is busy, keep retrying the release here (a stuck key would repeat). */
@@ -59,15 +64,43 @@ static int op_hid_key(void* ctx, bool usb, uint8_t mod, uint8_t key) {
 
 static int op_wipe(void* ctx) { ARG_UNUSED(ctx); return knd_ble_wipe_bonds() == 0 ? KND_OK : KND_ERR; }
 
+static knd_led_t led_state;
+
+/* Simple: on while pairing, connected or typing; fast blink = error. More
+ * patterns are left to bring-up. */
 static void op_led(void* ctx, knd_led_t s) {
   ARG_UNUSED(ctx);
-  /* Simple: on while connected or typing; blink patterns are left to bring-up. */
-  gpio_pin_set_dt(&led, s == KND_LED_CONNECTED || s == KND_LED_TYPING || s == KND_LED_BLE_PAIRING);
+  led_state = s;
+}
+static void led_run(uint32_t now_ms) {
+  const bool on = led_state == KND_LED_ERROR ? now_ms % 200U < 100U
+                                             : led_state == KND_LED_CONNECTED || led_state == KND_LED_TYPING ||
+                                                   led_state == KND_LED_BLE_PAIRING;
+  gpio_pin_set_dt(&led, on);
+}
+
+/* A lock didn't hold: blink, and never start Bluetooth or USB. */
+static int stop_with_error(void) {
+  led_state = KND_LED_ERROR;
+  for (;;) {
+    led_run(k_uptime_get_32());
+    k_msleep(10);
+  }
+  return 0;
 }
 
 int main(void) {
   if (!device_is_ready(vault_uart) || !gpio_is_ready_dt(&led)) return 0;
   gpio_pin_configure_dt(&led, GPIO_OUTPUT_INACTIVE);
+
+  /* Before anything from outside can reach this chip. */
+#if defined(CONFIG_KND_RELEASE)
+  if (knd_lock_debug() != 0) return stop_with_error();
+#endif
+  if (knd_lock_flash() != 0) return stop_with_error();
+#if defined(CONFIG_KND_FLASH_TEST)
+  knd_flash_test();
+#endif
 
   const knd_comms_ops ops = {
       .ctx = NULL,
@@ -81,11 +114,18 @@ int main(void) {
       .led = op_led,
   };
   knd_comms_init(&core, &ops);
-  (void)knd_ble_init();
-  (void)knd_usb_init();
-
+  /* Listen first: the Vault talks 250 ms after power-up, whether Bluetooth is
+   * ready or not. The ring keeps the bytes until the loop below runs. */
   uart_irq_callback_user_data_set(vault_uart, uart_isr, NULL);
   uart_irq_rx_enable(vault_uart);
+
+  /* Both stacks start, although one power-up uses only one: which one is known
+   * only from the first frame, keys follow it at once, and how long bt_enable
+   * takes against the 512-byte ring (44 ms of bytes) has not been measured. The
+   * unused one is quiet: no advert without MODE_BLE / PAIR, no USB until
+   * MODE_USB. If one fails, the command that needs it shows the error LED. */
+  (void)knd_ble_init();
+  (void)knd_usb_init();
 
 #if defined(CONFIG_KND_BRINGUP)
   /* Bring-up: 3 blinks = alive, then counters once a second over RTT. */
@@ -102,6 +142,12 @@ int main(void) {
 
   for (;;) {
     knd_comms_poll(&core, k_uptime_get_32());
+    switch (knd_ble_poll()) {
+      case KND_BLE_EV_PAIRED: op_led(NULL, KND_LED_CONNECTED); break;
+      case KND_BLE_EV_CLOSED: knd_comms_ble_closed(&core); break;
+      default: break;
+    }
+    led_run(k_uptime_get_32());
 #if defined(CONFIG_KND_BRINGUP)
     const uint32_t now = k_uptime_get_32();
     if (now - last_print >= 1000U) {

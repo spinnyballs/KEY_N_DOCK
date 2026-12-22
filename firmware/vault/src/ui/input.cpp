@@ -18,19 +18,31 @@ std::size_t ButtonDecoder::update(bool up, bool down, bool enter, std::uint32_t 
   for (int i = 0; i < 3; ++i) {
     Key& k = k_[i];
     if (lv[i] && !k.down) {
-      k = Key{true, false, false, now_ms};
+      if (k.eaten && now_ms - k.up_at < kBounceMs) k.down = true;
+      else k = Key{true, false, false, now_ms, 0U};
     } else if (!lv[i] && k.down) {
       k.down = false;
+      k.up_at = now_ms;
       if (!k.eaten && now_ms - k.since >= kDebounceMs && n < 2U) out[n++] = kShort[i];
     }
   }
-  // Up + Down together = Back, once, and neither counts on its own.
-  if (k_[0].down && k_[1].down && !chord_) {
-    chord_ = true;
-    k_[0].eaten = k_[1].eaten = true;
-    if (n < 2U) out[n++] = Btn::kBack;
+  // Up + Down together = Back, once, and neither counts on its own. It ends
+  // when either is released; a contact that bounces then doesn't start another.
+  const bool both = k_[0].down && k_[1].down;
+  if (chord_ && !both) {
+    chord_ = false;
+    chord_end_seen_ = true;
+    chord_end_ = now_ms;
+  } else if (both && !chord_) {
+    if (chord_end_seen_ && now_ms - chord_end_ < kBounceMs) {
+      chord_ = true;
+      k_[0].eaten = k_[1].eaten = true;
+    } else if (now_ms - k_[0].since >= kChordMs && now_ms - k_[1].since >= kChordMs) {
+      chord_ = true;
+      k_[0].eaten = k_[1].eaten = true;
+      if (n < 2U) out[n++] = Btn::kBack;
+    }
   }
-  if (!k_[0].down && !k_[1].down) chord_ = false;
   for (int i = 0; i < 3; ++i) {
     Key& k = k_[i];
     if (k.down && !k.eaten && !k.long_sent && now_ms - k.since >= kLongMs) {
@@ -75,42 +87,6 @@ bool PinEntry::press(Btn b) noexcept {
   return n_ == len_;
 }
 
-// ------------------------------------------------------------------ text
-
-void SplitPicker::start() noexcept {
-  std::memset(text_, 0, sizeof(text_));
-  n_ = 0;
-  lo_ = 0;
-  hi_ = std::strlen(kCharset);
-}
-
-bool SplitPicker::press(Btn b) noexcept {
-  const std::size_t all = std::strlen(kCharset);
-  if (b == Btn::kEnter) return n_ > 0U;
-  if (b == Btn::kBack) {
-    if (hi_ - lo_ != all) {  // mid-choice: start the character over
-      lo_ = 0;
-      hi_ = all;
-    } else if (n_ > 0U) {
-      text_[--n_] = '\0';
-    }
-    return false;
-  }
-  if (b == Btn::kUp) {
-    hi_ = mid();
-  } else if (b == Btn::kDown) {
-    lo_ = mid();
-  } else {
-    return false;
-  }
-  if (hi_ - lo_ == 1U) {
-    if (n_ < kMaxLen) text_[n_++] = kCharset[lo_];
-    lo_ = 0;
-    hi_ = all;
-  }
-  return false;
-}
-
 // ------------------------------------------------------------------ generator
 
 namespace {
@@ -133,10 +109,10 @@ bool uniform(knd::hal::ITrng& trng, std::uint32_t n, std::uint32_t& out) noexcep
 
 const char* recipe_name(Recipe r) noexcept {
   switch (r) {
-    case Recipe::kFull20: return "20 FULL";
-    case Recipe::kAlnum16: return "16 ALNUM";
-    case Recipe::kPassphrase: return "PHRASE";
-    case Recipe::kPin6: return "PIN 6";
+    case Recipe::kFull20: return "20 ABC1!#";
+    case Recipe::kAlnum16: return "16 ABC123";
+    case Recipe::kPassphrase: return "5 WORDS";
+    case Recipe::kPin6: return "6 DIGITS";
   }
   return "?";
 }

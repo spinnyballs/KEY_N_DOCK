@@ -161,6 +161,7 @@ struct Bench {
         if (d[i] == 0xAEU) module_lit = false;
       }
     } else if (d[0] == Ssd1306::kCtrlData) {
+      if (fail_data) return false;
       module_data += n - 1U;
       if (module_data >= Ssd1306::kFrameBytes) {
         module_data -= Ssd1306::kFrameBytes;
@@ -193,6 +194,7 @@ struct Bench {
   std::size_t module_data = 0;
   int module_frames = 0;
   bool module_lit = false;
+  bool fail_data = false;  // the module NACKs the picture
   int module_power_cuts = 0;
 
   // The clock chip on I2C1: a plain register file (it does not count), enough
@@ -739,6 +741,57 @@ void display_sleeps_the_module_when_jp_koled_keeps_it_powered() {
   CHECK_EQ(b.rule_breaks(), 0);
 }
 
+// A password shown in the new-password preview must not stay in RAM once the
+// display is off: not as text, and not as the picture made from it.
+bool holds(const knd::stm32::KeyDisplay& d, const void* what, std::size_t len) {
+  const auto* p = reinterpret_cast<const unsigned char*>(&d);
+  for (std::size_t i = 0; i + len <= sizeof(d); ++i) {
+    if (std::memcmp(p + i, what, len) == 0) return true;
+  }
+  return false;
+}
+
+void display_forgets_the_picture_when_it_goes_off(bool by_suspend, bool panel_fails) {
+  Bench b(Jumper::kOwn);
+  OledPort port({b.gpio, b.clock, b.shared, b.own});
+  Ssd1306 oled(port);
+  knd::stm32::KeyDisplay display(port, oled);
+  CHECK(display.init());
+
+  const char secret[] = "xK7#mQ2v";
+  const knd::ui::Screen s = screen(secret);
+  knd::ui::Framebuffer fb;
+  knd::ui::render(s, fb);
+  // The densest 32 bytes of the picture, as a fingerprint of it.
+  std::size_t at = 0;
+  int best = -1;
+  for (std::size_t i = 0; i + 32U <= knd::ui::kPanelBytes; ++i) {
+    int n = 0;
+    for (std::size_t j = 0; j < 32U; ++j) n += fb.panel()[i + j] != 0U ? 1 : 0;
+    if (n > best) { best = n; at = i; }
+  }
+  CHECK(best >= 8);
+
+  if (panel_fails) b.fail_data = true;  // drawn in RAM, but the panel did not take it
+  display.show(s, true);
+  CHECK(holds(display, secret, sizeof(secret) - 1U));
+  CHECK(holds(display, fb.panel() + at, 32U));
+
+  if (by_suspend) display.suspend();
+  else display.show(s, false);  // main() still hands over the app's screen
+  CHECK(!holds(display, secret, sizeof(secret) - 1U));
+  CHECK(!holds(display, fb.panel() + at, 32U));
+  b.fail_data = false;
+
+  // The same screen again: it has to be drawn anew, not taken for "no change".
+  if (by_suspend) display.resume();
+  const int frames = b.module_frames;
+  display.show(s, true);
+  CHECK(b.module_lit);
+  CHECK(b.module_frames > frames);
+  CHECK_EQ(b.rule_breaks(), 0);
+}
+
 }  // namespace
 
 int main() {
@@ -766,5 +819,9 @@ int main() {
   display_comes_back_after_sleep(Jumper::kShared);
   display_comes_back_after_sleep(Jumper::kOwn);
   display_sleeps_the_module_when_jp_koled_keeps_it_powered();
+  for (const bool by_suspend : {false, true}) {
+    display_forgets_the_picture_when_it_goes_off(by_suspend, false);
+    display_forgets_the_picture_when_it_goes_off(by_suspend, true);
+  }
   return check::finish("vault_test_key_oled");
 }
