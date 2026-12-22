@@ -51,7 +51,51 @@ Sizes on 2026-12-11: Vault 62.0 KB of the 120 KB firmware area (pages 0..59), 22
 
 Flashing is `firmware\tools\knd_flash.ps1 <key|comms|dock> <bringup|app|app-dev|app-release|recover> [-Probe cmsis-dap|stlink|jlink] [-Dock reva|pico] [-Rtt]`, and the RTT console is `firmware\tools\knd_rtt.ps1 <key|comms>`. The raw OpenOCD commands below are what these scripts run.
 
-The cloud container can also build the Key and Dock images: `apt-get install gcc-arm-none-eabi libnewlib-arm-none-eabi libstdc++-arm-none-eabi-newlib`, plus a Pico SDK clone from GitHub (GCC 13 there, 15.2 on the laptop). The Comms image needs the nRF Connect SDK, so it builds on the laptop only.
+The cloud container can also build the Key and Dock images: `apt-get install gcc-arm-none-eabi libnewlib-arm-none-eabi libstdc++-arm-none-eabi-newlib`, plus a Pico SDK clone from GitHub (GCC 13 there, 15.2 on the laptop). The Comms image needs the nRF Connect SDK, next.
+
+### Comms image and Bluetooth simulation on Linux
+
+Tried on Ubuntu 24.04 (2026-12-22). About 1.5 GB for the SDK with only the modules the Comms image and the simulation use, plus the compiler.
+
+```bash
+apt-get install git curl wget xz-utils cmake ninja-build device-tree-compiler gperf python3-venv   # as root, like /opt below
+
+# Compiler: Zephyr SDK 1.0.1, minimal bundle + Arm toolchain
+cd /opt
+curl -LO https://github.com/zephyrproject-rtos/sdk-ng/releases/download/v1.0.1/zephyr-sdk-1.0.1_linux-x86_64_minimal.tar.xz
+tar xf zephyr-sdk-1.0.1_linux-x86_64_minimal.tar.xz
+./zephyr-sdk-1.0.1/setup.sh -t arm-zephyr-eabi
+
+# nRF Connect SDK v3.4.3
+mkdir ~/ncs && cd ~/ncs
+python3 -m venv .venv && . .venv/bin/activate && pip install west
+git clone --depth 1 -b v3.4.3 https://github.com/nrfconnect/sdk-nrf nrf
+west init -l nrf
+west config manifest.project-filter -- '-.*,+zephyr,+nrfxlib,+hal_nordic,+cmsis,+cmsis_6,+mbedtls,+oberon-psa-crypto,+tf-psa-crypto,+segger,+picolibc,+zcbor,+bsim,+babblesim_.*,+nrf_hw_models'
+west config manifest.group-filter -- +babblesim
+west update --narrow -o=--depth=1
+pip install -r zephyr/scripts/requirements-base.txt
+
+# In every new shell
+. ~/ncs/.venv/bin/activate
+export ZEPHYR_BASE=~/ncs/zephyr ZEPHYR_TOOLCHAIN_VARIANT=zephyr ZEPHYR_SDK_INSTALL_DIR=/opt/zephyr-sdk-1.0.1
+
+# Build, from the SDK folder (<repo> = this repo, <build> = any folder outside firmware/comms)
+cd ~/ncs && west build --no-sysbuild -b knd_comms_reva <repo>/firmware/comms/zephyr -d <build>
+```
+
+`setup.sh -h` is not help: it installs the host tools, which this build does not need. `-?` is help.
+
+The simulation runs the real Bluetooth code of the Comms image against simulated phones on the PC. It needs a 32-bit PC compiler and BabbleSim, which the `west update` above has already fetched:
+
+```bash
+apt-get install gcc-multilib libc6-dev-i386 libfftw3-dev
+make -C ~/ncs/tools/bsim everything
+export BSIM_OUT_PATH=~/ncs/tools/bsim          # in every new shell
+<repo>/firmware/comms/sim/build.sh && <repo>/firmware/comms/sim/run_all.sh
+```
+
+What it shows is in [firmware/comms/sim/README.md](../firmware/comms/sim/README.md).
 
 ## 3. Flashing (when the boards arrive)
 
