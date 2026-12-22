@@ -1,6 +1,6 @@
 # Final Dock: boards, case and cradle, draft v0.1 (#13, #15)
 
-Status: **draft for review, 2026-12-22.** Nothing ordered, boards not drawn yet. Roshan chose the D-pad and the chip on 2026-12-22 (section 1).
+Status: **draft for review, 2026-12-22.** Nothing ordered. Both boards are drawn and routed in JLC EDA since 2026-12-22 (rule check 0 errors), not reviewed yet. Roshan chose the D-pad and the chip on 2026-12-22 (section 1).
 
 | What | Where |
 | :--- | :--- |
@@ -83,4 +83,4 @@ What the model checks (`out/report.json`, `out/mesh_check.json`): no part touche
 - How the D-pad feels: print the shell front, the cross and the middle button first.
 - Real sizes to measure before printing: your OLED module (glass and pin positions), the microSD card's end position in the Molex socket, the height of the coin cell holder.
 - `check_jlc3dp_dfm.py` from the skill box has not been run on these STLs. Thinnest walls: 0.6 mm above the magnets (on purpose), 0.9 to 1.0 mm at the finger dip, the cable plug recess and the window edge.
-- Both boards still have to be drawn and routed: rules and progress in [`hardware/dock_pcb_final/jlceda/PROGRESS.md`](../hardware/dock_pcb_final/jlceda/PROGRESS.md).
+- Both boards are drawn and routed; what differs from this draft and what is open before an order: [`hardware/dock_pcb_final/jlceda/PROGRESS.md`](../hardware/dock_pcb_final/jlceda/PROGRESS.md).

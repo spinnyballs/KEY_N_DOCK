@@ -40,9 +40,12 @@ The specs come from `../make_spec.py`; change the circuit there, never in the JS
 | Schematic drawn, netlist equals the spec | 72 parts, 244 of 244 pins, 0 differences | 21 parts, 66 of 66 pins, 0 differences |
 | Outline, holes, fixed parts | done, all on the case's points except the `J102` mouth (change 4) | done, all on the case's points |
 | Placement | 72 parts, 0 breaches, editor pads within 0.002 mm of the model | 21 parts, 0 breaches, within 0.002 mm |
-| Routing, planes | - | - |
-| Rule check | - | - |
-| Exports and pictures | - | - |
+| Routing, planes | done, 174 vias, ground on layer 2, 3.3 V on layer 3, ground poured on both outer layers | done, 29 vias, ground poured on both sides |
+| Rule check | 0 errors | 0 errors |
+| Nets, read from the Gerber (`gerber_nets.py`) | 48 nets joined, none touch, 244 pads on the right net | 16 nets joined, none touch, 66 pads on the right net |
+| Exports and pictures | `../exports/dock_main/`, 68 parts to fit | `../exports/dock_ui/`, 20 parts to fit |
+
+**Nothing is ordered.** Order the parts before the boards.
 
 ## Changes against the draft
 
@@ -59,13 +62,26 @@ The specs come from `../make_spec.py`; change the circuit there, never in the JS
 5. **`J103` sits 0.17 mm further from the front edge** (body 1.12 to 6.72 mm instead of 1.0 to 6.5 mm): the pads stick out 1.1 mm behind the body and must stay 0.2 mm inside the board.
 
 6. **`C_IO7` (100 nF for `VREG_VIN`, pin 49) sits 3.3 mm from its pin.** The place right at the pin belongs to `C_VIN` (4.7 uF, 0.5 mm away), as in Raspberry Pi's drawing, which has no second capacitor there.
-   `C_DV2` (pin 23) is 2.0 mm away because the crystal's resistor sits between; `C_IO4` (pin 30) 1.6 mm. All other 100 nF are 0.5 to 0.6 mm from their pins.
+   `C_IO4` (pin 30) is 1.6 mm away. All other 100 nF are 0.5 to 0.6 mm from their pins.
+7. **The editor's autorouter did not finish the main board** (it hung at 20 % twice, the corner under the chip was too tight for it). The critical tracks, supply pins and the exits of the chip are drawn by hand (`hand_copper.py`),
+   the 25 long signal nets by our own small router (`grid_route.py`, both boards). To make room, chip and capacitors moved 0.4 mm up and the crystal is turned by 90 degrees, 2.0 to 2.3 mm from its pins.
+8. **The footprints of `Q101` and `D101` bring their own thin white outline and arrow.** They cannot be switched off for one board; nothing else is printed within 4.2 mm of the lenses. If the bench shows stray light, cover them with black marker or use a copy of the footprint without print.
+9. **17 small parts on the main board and `SW201` have no printed name** (no room for readable text): `../exports/*_placement_*.png` show every name.
+10. **The CPL from the editor also lists the parts not to fit;** `export_dock.py` takes them out so that BOM and CPL agree.
+
+## Open before an order
+
+- Case model: take over the new `J102` position (change 4).
+- `BT101` (under the main board) and `J201` (back of the front board) are soldered by hand, but BOM and CPL list them. Take them out in the order form, or pay for two-sided assembly.
+- Look at every part's rotation in JLC's order viewer, above all `L101` (its marked end), `U101`, `U104`, `U106`, `D102`, `Q101`, `D101`.
+- Not checked at the source: the Molex 503398 drawing, the limits of `QSPI_IOVDD` in the RP2350 datasheet, which way round JLC loads the coil `L101`.
+- `docs/pin_connections_netlist.md` still has pins 4, 5 and 6 of `U106` mixed up (change 1).
 
 ## Placement (`place_model.py`), 2026-12-22
 
-- **Main:** chip and regulator lower right, coil 23 mm from the IR receiver; IR receiver parts on their own below `Q101`; clock upper left beside the coin cell's plus pad; power right of the USB socket. Everything on top except `BT101`.
+- **Main:** chip and regulator lower right, coil 23 mm and crystal 26 mm from the IR receiver; IR receiver parts on their own below `Q101`; clock upper left beside the coin cell's plus pad; power right of the USB socket. Everything on top except `BT101`.
 - **Both clock positions fit:** `U104` (7.6, 28.6) and `U107` (13.6, 28.6), 2.8 mm of free board between the two bodies. Supply capacitor to its pin: `C_U104` 0.85 mm, `C_U107` 0.79 mm, `C_VBAT` 1.76 mm to `U107` pin 6.
-  At least 35 mm from the coil, 41 mm from the crystal, 30 mm from `U103`.
+  At least 34 mm from the coil, 39 mm from the crystal, 30 mm from `U103`.
 - **Front:** button resistors and capacitors under the screen module (0.95 mm high, limit 1.0), `J201` on the back, all else on the front. `SW203`'s ground pads come 2.85 mm from the centre of the lower right hole (a screw head is 2.3 mm).
 - Checked: bodies at least 0.25 mm apart, pads 0.2 mm, body over a neighbour's pad 0.15 mm, pads 0.2 mm from the edge, 3.2 mm round the main board's holes, all height limits of `placement.json`.
 - Pictures: `../exports/dock_main_placement_top.png`, `..._bottom.png`, `dock_ui_placement_top.png`, `..._bottom.png`.
@@ -100,5 +116,10 @@ The specs come from `../make_spec.py`; change the circuit there, never in the JS
 `place_fixed.json` fixed parts · `geo_dump.js` real pads of a board · `fp_read.py` reads and draws the footprints inside an `.epcb2` · `fixed_check.py` compares with `../placement.json` ·
 `place_model.py` positions, checks and pictures of the placement (writes the input for `pcb_place.js`, compares with `geo_dump.js`) ·
 `sch_groups.json` + `run_sch.py` + `sch_build_groups.js` draw a schematic with one frame per circuit block (`run_sch.py <session> dock_main|dock_ui`) ·
-`sch_check_dock.py` marks the parts not to fit and compares pin by pin · `sync_to_repo.sh` copies project and exports into the repo.
+`sch_check_dock.py` marks the parts not to fit and compares pin by pin · `sync_to_repo.sh` copies project and exports into the repo ·
+`hand_copper.py` critical tracks and one via per ground / 3.3 V pad, checked offline · `grid_route.py` routes the rest · `route_cfg.json` + `route_dock.py` draw it all in the editor, pour the planes and run the rule check ·
+`gerber_nets.py` proves every connection from the Gerber alone (tested with a removed via and a deliberate short, it found both) · `labels_dock_*.json` labels for `label_place.py` ·
+`export_dock.py <session>` runs all checks and writes Gerber, BOM, CPL, PDF and board pictures.
+Order of work: `place_model.py`, `hand_copper.py`, `grid_route.py`, `route_dock.py`, `label_place.py` + `pcb_draw.js`, `export_dock.py`, `sync_to_repo.sh`.
+After drawing, the rule check may show a few false "No Connection" lines at tracks that exist: close the editor session, open it again and run `route_dock.py ... pour`.
 The online library drops a request now and then ("Unexpected end of JSON input"); the scripts try again.

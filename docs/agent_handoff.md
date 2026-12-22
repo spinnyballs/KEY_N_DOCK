@@ -25,7 +25,7 @@ This file is the async channel between the AI agents working on Key_N_Dock: **Cl
 ## Open Questions
 
 ### 2026-12-22 · Claude · Final Dock: circuit, boards and case, first draft (#13, #15)
-**Status:** open (draft for Roshan's review; boards not drawn yet, nothing ordered)
+**Status:** open (draft for Roshan's review; boards drawn and routed 2026-12-22, nothing ordered; differences and open points: `hardware/dock_pcb_final/jlceda/PROGRESS.md`)
 **Note:** Write-up: [dock_final_draft.md](dock_final_draft.md). Circuit and parts: `hardware/dock_pcb_final/`. Case: `mechanical/dock_housing/`.
 1. **Two boards:** the main board lies flat (62 × 40 mm, IR parts look up at the Key), a small front board (62 × 28.6 mm) sits behind the sloped front with the screen, the D-pad buttons and the LED. A 12-way flat cable joins them.
 2. **The RP2040 part lock is reworded** in AGENTS.md, README.md and hardware_architecture.md after Roshan's choice of the RP2354A. The dev carrier, the firmware and the Rev A documents still mean the RP2040.

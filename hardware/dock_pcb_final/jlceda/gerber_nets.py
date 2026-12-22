@@ -40,16 +40,16 @@ at = lambda x, y: (min(h - 1, max(0, int((H - (y - y0)) * PX))), min(w - 1, max(
 def ring(L, x, y, r):
     """copper around a drilled hole: the hole itself may be open in the drawing"""
     return {int(L[at(x + r * np.cos(a), y + r * np.sin(a))]) for a in np.linspace(0, 6.2832, 16, endpoint=False)} - {-1}
-n = 0
+holes = {}
 for name, d in txt.items():
     if not name.upper().endswith(".DRL") or "NPTH" in name.upper(): continue
     for f in gp.drill(d):
         m = re.match(r'<circle cx="([-\d.]+)" cy="([-\d.]+)" r="([-\d.]+)"', f)
         if m: x, y, r = map(float, m.groups())
         else: q = [float(v) for v in re.findall(r"[-\d.]+", f.split('"')[1])]; x, y, r = (q[0] + q[2]) / 2, (q[1] + q[3]) / 2, float(re.search(r'width="([\d.]+)', f).group(1)) / 2
-        got = [v for L in layers.values() for v in ring(L, x, y, r + .04)]; n += 1
+        got = [v for L in layers.values() for v in ring(L, x, y, r + .04)]; holes[round(x, 2), round(y, 2)] = r
         for v in got[1:]: par[find(v)] = find(got[0])
-print(n, "plated holes")
+print(len(holes), "plated holes")
 want = {f"{p['des']}.{k}": v or "" for p in spec["parts"] for k, v in p.get("nets", {}).items()}; have = {}; nets = {}; off = []
 for name, net, layer, x, y, sh, rot, hole in cu["pads"]:
     have.setdefault(name, set()).add(net or ""); L = [layer] if layer in (1, 2) else [1, 2]; ids = {int(layers[l][at(x, y)]) for l in L} - {-1}
