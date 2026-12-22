@@ -31,8 +31,8 @@ and `CE` on `VOUT` come along. It stops if a carrier part is neither used, dropp
 ## Open points
 
 1. **USB-C sits 0.35 mm nearer the antenna end than the housing draft** (board y 11.35 instead of 11.00). At 11.00 a shell pad of the real connector is
-   0.07 mm from the corner notch, and JLC EDA reports a spacing error there. The draft used a simplified connector outline. The housing's USB opening and sled cut-out must move by the same 0.35 mm, or the notch must start 0.35 mm lower.
-2. **No reverse-battery protection.** A reversed AAA puts about -1.5 V on `TPS61099` `VIN`, which allows -0.3 V. A recessed + contact in the housing would block it without a part.
+   0.07 mm from the corner notch, and JLC EDA reports a spacing error there. The draft used a simplified connector outline. **Decided 2026-12-22 (Roshan): the housing moves with it.** CAD not rebuilt yet, see `docs/key_housing_draft.md` section 4.
+2. **No reverse-battery protection.** A reversed AAA puts about -1.5 V on `TPS61099` `VIN`, which allows -0.3 V. **Decided 2026-12-22 (Roshan): a recessed + contact in the housing.** No part on the board.
 3. The OVP trip point waits for the bench (`R_OVP1A` 5.1k gives 5.73 V; 4.7k `C25900` would give 5.48 V, same footprint).
 4. Whether the AAA still feeds the Vault with USB plugged in waits for the bench measurement.
 5. Battery wire pads are 3.0 x 3.5 mm (draft: 3.0 x 2.5). They use the library part `BTC-3531-BN01` only for its pad; it is marked not for the BOM. Its solder paste opening is still there and should be closed before ordering.
