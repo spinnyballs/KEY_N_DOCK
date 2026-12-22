@@ -16,7 +16,7 @@
 //     has no supply (it can pull SDA/SCL down through its protection diodes),
 //     and I2C1 is restarted once the rail is back.
 // The same bench also checks the Key's clock adapter (stm32::RtcClock and the
-// boot order in devices.cpp) with an RV-3028, with the PCF8563 adapter board,
+// boot order in devices.cpp) with an RV-3028, with the RX8900 adapter board,
 // and with no clock chip at all.
 
 #include <cstddef>
@@ -25,9 +25,9 @@
 
 #include "check.hpp"
 #include "devices.hpp"
-#include "knd/drivers/pcf8563.hpp"
 #include "knd/drivers/rtc_chip.hpp"
 #include "knd/drivers/rv3028.hpp"
+#include "knd/drivers/rx8900.hpp"
 #include "knd/drivers/ssd1306.hpp"
 #include "knd/vault/board_rev_a.hpp"
 #include "knd/vault/oled_port.hpp"
@@ -36,9 +36,9 @@
 
 namespace {
 namespace board = knd::board;
-using knd::drv::Pcf8563;
 using knd::drv::RtcChip;
 using knd::drv::Rv3028;
+using knd::drv::Rx8900;
 using knd::drv::Ssd1306;
 using knd::hal::PinId;
 using knd::hal::PinMode;
@@ -92,9 +92,9 @@ struct Bench {
     Bench& b_;
   };
 
-  // What sits on the U11 pads: the RV-3028, the PCF8563 adapter board wired
+  // What sits on the U11 pads: the RV-3028, the RX8900 adapter board wired
   // onto them, or nothing (the dev boards are built without a clock for now).
-  enum class Clock { kRv3028, kPcf8563, kNone };
+  enum class Clock { kRv3028, kRx8900, kNone };
 
   explicit Bench(Jumper where, bool jp_koled_closed = false) : jumper(where), jp_koled(jp_koled_closed) {
     board::apply_safe_pin_state(gpio);
@@ -110,17 +110,14 @@ struct Bench {
     if (chip == Clock::kRv3028) {
       rtc_regs[Rv3028::kRegId] = 0x30;
       rtc_regs[Rv3028::kRegStatus] = Rv3028::kStatusPorf;
-    } else if (chip == Clock::kPcf8563) {
-      rtc_regs[Pcf8563::kRegCtrl1] = Pcf8563::kCtrl1TestC;
-      rtc_regs[Pcf8563::kRegSeconds] = Pcf8563::kSecondsVl;
-      for (int i = 0; i < 4; ++i) rtc_regs[Pcf8563::kRegMinuteAlarm + i] = Pcf8563::kAlarmOff;
-      rtc_regs[Pcf8563::kRegClkout] = Pcf8563::kClkoutFe;
-      rtc_regs[Pcf8563::kRegTimerCtrl] = Pcf8563::kTimerOff;
+    } else if (chip == Clock::kRx8900) {
+      rtc_regs[Rx8900::kRegFlag] = Rx8900::kFlagVlf | Rx8900::kFlagVdet;
+      rtc_regs[Rx8900::kRegControl] = Rx8900::kCtrlCsel2s;
     }
   }
   // 0 = no chip (address 0 is never a clock).
   std::uint8_t rtc_addr() const {
-    return clock_chip == Clock::kRv3028 ? Rv3028::kAddr : clock_chip == Clock::kPcf8563 ? Pcf8563::kAddr : 0U;
+    return clock_chip == Clock::kRv3028 ? Rv3028::kAddr : clock_chip == Clock::kRx8900 ? Rx8900::kAddr : 0U;
   }
 
   // KOLED_VCC: through Q_OLED (PB0 driven LOW) or through a closed JP_KOLED.
@@ -249,7 +246,12 @@ bool SimPort::write(std::uint8_t addr, const std::uint8_t* d, std::size_t n) noe
   if (!usable()) return false;
   if (addr == Ssd1306::kAddr && b_.jumper == side_) return b_.module_write(d, n);
   if (side_ != Jumper::kShared || addr == 0U || addr != b_.rtc_addr() || n == 0U) return false;
-  for (std::size_t i = 1; i < n; ++i) b_.rtc_regs[(d[0] + i - 1U) & 0xFFU] = d[i];
+  for (std::size_t i = 1; i < n; ++i) {
+    const std::size_t reg = (d[0] + i - 1U) & 0xFFU;
+    // The RX8900's flags: writing 0 clears one, writing 1 leaves it as it is.
+    const bool flags = b_.clock_chip == Bench::Clock::kRx8900 && reg == Rx8900::kRegFlag;
+    b_.rtc_regs[reg] = flags ? static_cast<std::uint8_t>(b_.rtc_regs[reg] & d[i]) : d[i];
+  }
   ++b_.rtc_transfers;
   return true;
 }
@@ -556,11 +558,11 @@ void at_boot_the_oled_supply_is_up_before_the_rtc_is_asked(Jumper where) {
   CHECK_EQ(b.rule_breaks(), 0);
 }
 
-void at_boot_a_pcf8563_adapter_is_found_and_set_up(Jumper where) {
-  // The adapter board on the U11 pads answers at 0x51, not 0x52. Same rule
+void at_boot_an_rx8900_adapter_is_found_and_set_up(Jumper where) {
+  // The adapter board on the U11 pads answers at 0x32, not 0x52. Same rule
   // for the bus: OLED supply first.
   Bench b(where);
-  b.fit(Bench::Clock::kPcf8563);
+  b.fit(Bench::Clock::kRx8900);
   OledPort port({b.gpio, b.clock, b.shared, b.own});
   Ssd1306 oled(port);
   knd::stm32::KeyDisplay display(port, oled);
@@ -569,10 +571,10 @@ void at_boot_a_pcf8563_adapter_is_found_and_set_up(Jumper where) {
   const knd::stm32::BootChips chips = knd::stm32::start_display_and_rtc(display, rtc);
   CHECK(chips.oled_ok);
   CHECK(chips.rtc_ok);
-  CHECK(chips.rtc_kind == RtcChip::Kind::kPcf8563);
+  CHECK(chips.rtc_kind == RtcChip::Kind::kRx8900);
   CHECK(chips.rtc_wrote);
-  CHECK((b.rtc_regs[Pcf8563::kRegClkout] & Pcf8563::kClkoutFe) == 0U);  // 32 kHz output off
-  CHECK((b.rtc_regs[Pcf8563::kRegSeconds] & Pcf8563::kSecondsVl) == 0U); // calendar started
+  CHECK_EQ(b.rtc_regs[Rx8900::kRegBackup], Rx8900::kKeyBackup);
+  CHECK((b.rtc_regs[Rx8900::kRegFlag] & Rx8900::kFlagVlf) == 0U);  // calendar started
   CHECK_EQ(b.dark_shared_bus, 0);
   CHECK_EQ(b.rule_breaks(), 0);
 }
@@ -636,8 +638,8 @@ void key_clock_counts_seconds_before_the_time_is_set(Bench::Clock chip) {
   knd::stm32::RtcClock clock(rtc);
   std::uint64_t t = 0;
   CHECK(!clock.now(t));
-  if (chip == Bench::Clock::kPcf8563) {
-    CHECK_EQ(clock.seconds(), Pcf8563::kUnixMin);  // counting from 2000-01-01
+  if (chip == Bench::Clock::kRx8900) {
+    CHECK_EQ(clock.seconds(), Rx8900::kUnixMin);  // counting from 2000-01-01
   } else {
     b.rtc_regs[Rv3028::kRegUnix0] = 42U;           // the RV-3028 counts up from 0
     CHECK_EQ(clock.seconds(), 42U);
@@ -808,13 +810,13 @@ int main() {
   at_boot_the_oled_supply_is_up_before_the_rtc_is_asked(Jumper::kShared);
   at_boot_the_oled_supply_is_up_before_the_rtc_is_asked(Jumper::kOwn);
   at_boot_without_a_module_the_rtc_is_still_configured();
-  at_boot_a_pcf8563_adapter_is_found_and_set_up(Jumper::kShared);
-  at_boot_a_pcf8563_adapter_is_found_and_set_up(Jumper::kOwn);
+  at_boot_an_rx8900_adapter_is_found_and_set_up(Jumper::kShared);
+  at_boot_an_rx8900_adapter_is_found_and_set_up(Jumper::kOwn);
   at_boot_with_no_clock_chip_the_key_knows();
   key_clock_is_unknown_until_it_is_set(Bench::Clock::kRv3028);
-  key_clock_is_unknown_until_it_is_set(Bench::Clock::kPcf8563);
+  key_clock_is_unknown_until_it_is_set(Bench::Clock::kRx8900);
   key_clock_counts_seconds_before_the_time_is_set(Bench::Clock::kRv3028);
-  key_clock_counts_seconds_before_the_time_is_set(Bench::Clock::kPcf8563);
+  key_clock_counts_seconds_before_the_time_is_set(Bench::Clock::kRx8900);
   after_sleep_the_own_bus_is_attached_again();
   display_comes_back_after_sleep(Jumper::kShared);
   display_comes_back_after_sleep(Jumper::kOwn);

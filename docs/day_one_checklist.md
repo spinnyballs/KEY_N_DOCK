@@ -110,8 +110,8 @@ The image runs a self-test at reset and shows **SELFTEST PASS** or **n FAILED** 
 | `vdda` | 3.2–3.4 V via VREFINT | boost / LDO / LM66100 path (stage 1) |
 | `aaa` | PA6 800–1650 mV (skipped on USB-only) | R_ADC/C_ADC, J_AAA polarity |
 | `trng` | two random blocks differ | HSI48 clock |
-| `rtc_cfg` | The clock chip is found and has its settings; the line names it. RV-3028 at 0x52: EEPROM = BSM level, trickle ON 3 kΩ, CLKOUT off (written if not; the line shows clkout `0x40`). PCF8563 adapter at 0x51: CLKOUT off (clkout `0x00`), written at every boot. | I2C pull-ups, U11. **With U11 empty and no adapter wired on (how the boards are built for now, 2026-12-19) this line and `rtc_tick` fail, as expected.** Adapter: the five wires, `R1`/`D1` (see bring-up §4.2a) |
-| `rtc_tick` | The seconds count advances 1 s | RV-3028: the crystal inside it. Adapter: crystal `Y1` and `C1`, flux left around them |
+| `rtc_cfg` | The clock chip is found and has its settings; the line names it. RV-3028 at 0x52: EEPROM = BSM level, trickle ON 3 kΩ, CLKOUT off (written if not; the line shows clkout `0x40`). RX8900 adapter at 0x32: ext `0x02`, ctrl `0x40`, backup `0x08`, written whenever the chip lost its supply. | I2C pull-ups, U11. **With U11 empty and no adapter wired on (how the boards are built for now, 2026-12-19) this line and `rtc_tick` fail, as expected.** Adapter: the five wires, `R1`/`D1` (see bring-up §4.2a) |
+| `rtc_tick` | The seconds count advances 1 s | RV-3028: the crystal inside it. RX8900: the same, inside the chip |
 | `atecc` | wake, revision, serial 01 23…, lock state shown | U12 orientation; never locked by this image |
 | `oled` | SSD1306 at 0x3C; the line names the bus it was found on (I2C1 shared, or I2C2 on `PB13`/`PB14`) | module pin order; both `JP_OI2C` shunts on the same side; `JP_KOLED` or `Q_OLED` (PB0 is driven LOW while the OLED is in use) |
 | `buttons` | none stuck | ESD resistor/cap, switch orientation |

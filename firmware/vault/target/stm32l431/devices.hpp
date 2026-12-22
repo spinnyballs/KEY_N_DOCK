@@ -1,6 +1,6 @@
 #pragma once
 // Vault HAL adapters for the I2C chips on the Key (U11 RV-3028-C7 or the
-// PCF8563 adapter board on its pads, U12 ATECC608B, J_KOLED SSD1306), built
+// RX8900 adapter board on its pads, U12 ATECC608B, J_KOLED SSD1306), built
 // on the shared drivers in knd/drivers/.
 #include <cstdint>
 
@@ -13,8 +13,8 @@
 
 namespace knd::stm32 {
 
-// U11: UTC from the clock chip that is fitted (drv::RtcChip: RV-3028, or the
-// PCF8563 adapter). now() fails when there is no chip and after the chip lost
+// U11: UTC from the clock chip that is fitted (drv::RtcChip: RX8900 or
+// RV-3028). now() fails when there is no chip and after the chip lost
 // its supply, until the Dock sets the time again; the app then shows no TOTP
 // codes ("time unknown": Soft Lock, never Hard Wipe).
 class RtcClock final : public hal::IRtc {

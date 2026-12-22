@@ -44,9 +44,9 @@ constexpr std::uint8_t kJedecCap = 0x16;  // W25Q32 4 MB
 constexpr std::uint32_t kScratch = kStagingDataAddr + (kStagingDataSectors - 1U) * kSector;
 
 rp2040::I2c0 g_i2c;
-rp2040::Rtc g_rtc(g_i2c);  // U104: RV-3028 (0x52) or the PCF8563 adapter board on its pads (0x51)
+rp2040::Rtc g_rtc(g_i2c);  // U104: RV-3028 (0x52) or the RX8900 adapter board on its pads (0x32)
 using RtcKind = drv::RtcChip::Kind;
-constexpr const char* kNoRtc = "no clock chip at 0x52 (RV-3028) or 0x51 (PCF8563 adapter)";
+constexpr const char* kNoRtc = "no clock chip at 0x52 (RV-3028) or 0x32 (RX8900)";
 rp2040::Display g_disp(g_i2c);
 rp2040::NorFlash g_flash;
 rp2040::SdStore g_sd;
@@ -161,16 +161,19 @@ bool selftest() {
 
   bool wrote = false;
   bool cfg = g_rtc.chip().begin(wrote);
-  if (g_rtc.chip().kind() == RtcKind::kPcf8563) {
-    std::uint8_t ctrl[2] = {}, clk = 0xFF;
-    cfg = cfg && g_i2c.read_reg(drv::Pcf8563::kAddr, drv::Pcf8563::kRegCtrl1, ctrl, 2U) &&
-          g_i2c.read_reg(drv::Pcf8563::kAddr, drv::Pcf8563::kRegClkout, &clk, 1U) &&
-          (clk & drv::Pcf8563::kClkoutFe) == 0U;
+  // An RX8900 that just got its supply takes up to 3 s to start its oscillator.
+  for (int i = 0; i < 35 && !cfg && g_rtc.chip().kind() == RtcKind::kRx8900; ++i) {
+    sleep_ms(100);
+    cfg = g_rtc.chip().begin(wrote);
+  }
+  if (g_rtc.chip().kind() == RtcKind::kRx8900) {
+    std::uint8_t c[3] = {}, bk = 0;
+    cfg = cfg && g_i2c.read_reg(drv::Rx8900::kAddr, drv::Rx8900::kRegExtension, c, sizeof(c)) &&
+          g_i2c.read_reg(drv::Rx8900::kAddr, drv::Rx8900::kRegBackup, &bk, 1U);
     // On the Dock the adapter's SJ1 link stays open (it would charge the CR2032).
-    std::snprintf(d, sizeof(d), "PCF8563: ctrl1 0x%02x clkout 0x%02x%s, keep SJ1 open",
-                  ctrl[0] & drv::Pcf8563::kCtrl1Used, clk & (drv::Pcf8563::kClkoutFe | drv::Pcf8563::kClkoutFdMask),
+    std::snprintf(d, sizeof(d), "RX8900: ext 0x%02x ctrl 0x%02x backup 0x%02x%s, adapter: keep SJ1 open", c[0], c[2], bk,
                   wrote ? " (written now)" : "");
-    t.result("rtc_cfg", cfg, cfg ? d : "PCF8563 at 0x51 does not take its settings");
+    t.result("rtc_cfg", cfg, cfg ? d : "RX8900 at 0x32 does not take its settings");
   } else if (g_rtc.chip().kind() == RtcKind::kRv3028) {
     std::uint8_t bk = 0, ck = 0;
     cfg = cfg && rtc_dock_config(bk, ck);
@@ -184,10 +187,7 @@ bool selftest() {
   bool tick = g_rtc.chip().read_unix(a);
   sleep_ms(1100);
   tick = tick && g_rtc.chip().read_unix(b) && (b - a == 1U || b - a == 2U);
-  t.result("rtc_tick", tick,
-           tick ? "counts seconds"
-                : g_rtc.chip().kind() == RtcKind::kPcf8563 ? "not counting: check crystal Y1 and C1 on the adapter"
-                                                           : "seconds counter not running");
+  t.result("rtc_tick", tick, tick ? "counts seconds" : "seconds counter not running");
   bool lost = true;
   (void)g_rtc.chip().power_lost(lost);
   std::snprintf(d, sizeof(d), "%s", lost ? "clock not set: set it with TIME <unix> in the product image" : "set");
@@ -274,11 +274,11 @@ void c_i2c(const Args&) {
   for (std::uint8_t addr = 0x08; addr < 0x78; ++addr) {
     if (g_i2c.probe(addr)) {
       OUTF("  0x%02x  %s", addr,
-           addr == 0x3C ? "SSD1306 OLED" : addr == 0x52 ? "RV-3028 RTC" : addr == 0x51 ? "PCF8563 RTC (adapter board)" : "?");
+           addr == 0x3C ? "SSD1306 OLED" : addr == 0x52 ? "RV-3028 RTC" : addr == 0x32 ? "RX8900 RTC" : "?");
       ++n;
     }
   }
-  OUTF("%d device(s); expect 0x3C and the clock at 0x52 (RV-3028) or 0x51 (PCF8563 adapter)", n);
+  OUTF("%d device(s); expect 0x3C and the clock at 0x52 (RV-3028) or 0x32 (RX8900)", n);
 }
 
 void c_rtc(const Args& a) {
@@ -289,55 +289,45 @@ void c_rtc(const Args& a) {
       return;
     }
     out(g_rtc.chip().set_unix(t) ? "OK"
-        : g_rtc.chip().kind() == RtcKind::kPcf8563 ? "ERR (the PCF8563 takes 946684800..4102444799, years 2000-2099)"
-                                                   : "ERR");
+        : g_rtc.chip().kind() == RtcKind::kRx8900 ? "ERR (the RX8900 takes 946684800..4102444799, years 2000-2099)"
+                                                  : "ERR");
     return;
   }
   if (a.is(1, "fix")) {
     bool wrote = false;
     if (!g_rtc.chip().begin(wrote)) {
       out(g_rtc.chip().kind() == RtcKind::kNone ? kNoRtc : "ERR");
-    } else if (g_rtc.chip().kind() == RtcKind::kPcf8563) {
-      out(wrote ? "OK PCF8563 settings written (CLKOUT off, timer and alarms off; calendar restarted if it was lost)"
+    } else if (g_rtc.chip().kind() == RtcKind::kRx8900) {
+      out(wrote ? "OK RX8900 settings written (supply detector off, timer off; calendar restarted if it was lost)"
                 : "OK already correct");
     } else {
       out(wrote ? "OK EEPROM written (BSM level, trickle OFF, CLKOUT off)" : "OK already correct");
     }
     return;
   }
-  if (a.is(1, "clkout")) {
-    // PCF8563 adapter only: 32.768 kHz at TP_CLK for measuring the crystal
-    // (open-drain, needs R2 fitted there). Off again at the next boot.
-    std::uint32_t v = 0;
-    if (!a.u32(2, v) || g_rtc.chip().kind() != RtcKind::kPcf8563) {
-      out("ERR rtc clkout <0|1> (PCF8563 adapter only: the RV-3028's CLKOUT pin is not connected on the Dock)");
-      return;
-    }
-    out(g_rtc.chip().set_clkout(v != 0U) ? (v != 0U ? "OK CLKOUT on, 32.768 kHz at TP_CLK (needs R2 10k)" : "OK CLKOUT off")
-                                         : "ERR");
-    return;
-  }
   std::uint32_t t = 0;
   bool lost = true;
   const bool time_ok = g_rtc.chip().read_unix(t);  // also looks for the chip
-  if (g_rtc.chip().kind() == RtcKind::kPcf8563) {
-    std::uint8_t r[16] = {};
-    if (!g_i2c.read_reg(drv::Pcf8563::kAddr, drv::Pcf8563::kRegCtrl1, r, sizeof(r))) {
-      out("ERR PCF8563 at 0x51 stopped answering");
+  if (g_rtc.chip().kind() == RtcKind::kRx8900) {
+    std::uint8_t r[16] = {}, x[2] = {};  // x: temperature, backup function
+    if (!g_i2c.read_reg(drv::Rx8900::kAddr, drv::Rx8900::kRegSeconds, r, sizeof(r)) ||
+        !g_i2c.read_reg(drv::Rx8900::kAddr, drv::Rx8900::kRegTemp, x, sizeof(x))) {
+      out("ERR RX8900 at 0x32 stopped answering");
       return;
     }
     (void)g_rtc.chip().power_lost(lost);
-    const bool vl = (r[drv::Pcf8563::kRegSeconds] & drv::Pcf8563::kSecondsVl) != 0U;
+    const std::uint8_t f = r[drv::Rx8900::kRegFlag];
     if (time_ok) {
-      OUTF("PCF8563  unix %lu  time %s", static_cast<unsigned long>(t), lost ? "NOT SET (rtc set, or TIME in the product image)" : "set");
+      OUTF("RX8900  unix %lu  time %s", static_cast<unsigned long>(t), lost ? "NOT SET (rtc set, or TIME in the product image)" : "set");
     } else {
-      OUTF("PCF8563  no time: %s", vl ? "VL flag set, supply was lost (rtc fix restarts it)" : "registers hold no date (rtc fix)");
+      OUTF("RX8900  no time: %s", (f & drv::Rx8900::kFlagVlf) != 0U ? "VLF flag set, supply was lost (rtc fix restarts it)"
+                                                                    : "never set up, or no date (rtc fix)");
     }
-    OUTF("ctrl1 0x%02x ctrl2 0x%02x  VL %d  clkout 0x%02x (FE %d)  timer 0x%02x", r[0] & drv::Pcf8563::kCtrl1Used,
-         r[1] & drv::Pcf8563::kCtrl2Used, vl ? 1 : 0, r[drv::Pcf8563::kRegClkout] & 0x83U,
-         (r[drv::Pcf8563::kRegClkout] & drv::Pcf8563::kClkoutFe) ? 1 : 0, r[drv::Pcf8563::kRegTimerCtrl] & 0x83U);
-    OUTF("raw time %02x %02x %02x %02x %02x %02x %02x (sec min hour day wd month year)", r[2], r[3], r[4], r[5], r[6],
-         r[7], r[8]);
+    OUTF("flags 0x%02x (VLF %d, VDET %d)  ext 0x%02x ctrl 0x%02x  backup 0x%02x  mark 0x%02x  temp %d C", f,
+         (f & drv::Rx8900::kFlagVlf) ? 1 : 0, (f & drv::Rx8900::kFlagVdet) ? 1 : 0, r[drv::Rx8900::kRegExtension],
+         r[drv::Rx8900::kRegControl], x[1], r[drv::Rx8900::kRegMark], drv::Rx8900::celsius(x[0]));
+    OUTF("raw time %02x %02x %02x %02x %02x %02x %02x (sec min hour wd day month year)", r[0], r[1], r[2], r[3], r[4],
+         r[5], r[6]);
     return;
   }
   std::uint8_t bk = 0, ck = 0;
@@ -544,8 +534,8 @@ const bringup::Command kCmds[] = {
     {"info", ": board, flash, boot result", c_info},
     {"led", "<0|1>: LED_D", c_led},
     {"btn", "[s]: show buttons and SD card detect live", c_btn},
-    {"i2c", ": scan I2C0 (expect 3C and 52, or 51 with the PCF8563 adapter)", c_i2c},
-    {"rtc", "[set <unix>|fix|clkout <0|1>]: clock chip (RV-3028: trickle must be OFF; or PCF8563 adapter)", c_rtc},
+    {"i2c", ": scan I2C0 (expect 3C and 52, or 32 with an RX8900)", c_i2c},
+    {"rtc", "[set <unix>|fix]: clock chip (RV-3028: trickle must be OFF; or RX8900)", c_rtc},
     {"oled", ": init + text", c_oled},
     {"flash", "[test [force]]: QSPI JEDEC id / erase-program-verify", c_flash},
     {"sd", "[test|bench <KB>]: list / write-read-verify KNDTEST.BIN", c_sd},

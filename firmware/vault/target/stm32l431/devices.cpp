@@ -15,7 +15,7 @@ bool RtcClock::now(std::uint64_t& unix_s) noexcept {
 }
 
 bool RtcClock::set(std::uint64_t unix_s) noexcept {
-  // The RV-3028 counter is 32-bit (year 2106); the PCF8563 calendar ends in
+  // The RV-3028 counter is 32-bit (year 2106); the RX8900 calendar ends in
   // 2099 and refuses later times itself.
   if (unix_s > 0xFFFFFFFFULL) return false;
   return rtc_.set_unix(static_cast<std::uint32_t>(unix_s));
