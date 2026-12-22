@@ -47,6 +47,8 @@ constexpr std::uint8_t kOpCounter = 0x24U;
 constexpr std::uint8_t kOpCheckMac = 0x28U;
 constexpr std::uint8_t kOpInfo = 0x30U;
 constexpr std::uint8_t kOpGenKey = 0x40U;
+constexpr std::uint8_t kOpEcdh = 0x43U;
+constexpr std::uint8_t kOpVerify = 0x45U;
 constexpr std::uint8_t kOpPrivWrite = 0x46U;
 constexpr std::uint8_t kOpSha = 0x47U;
 constexpr std::uint8_t kOpAes = 0x51U;
@@ -309,6 +311,20 @@ Bytes write_payload(const Bytes& tk, std::uint8_t p1, std::uint16_t addr, const 
 Bytes check_mac_response(const Bytes& key, const Bytes& tk, const Bytes& sn, const Bytes& od) {
   return sha(cat({key, tk, Bytes(od.begin(), od.begin() + 4), Bytes(8, 0U), Bytes(od.begin() + 4, od.begin() + 7),
                   {sn[8]}, Bytes(od.begin() + 7, od.begin() + 11), {sn[0], sn[1]}, Bytes(od.begin() + 11, od.end())}));
+}
+
+// GenDig over a NoMac slot: the four bytes of OtherData stand where opcode, mode and KeyID would (CAL atcah_gen_dig).
+Bytes gendig_no_mac_tempkey(const Bytes& key, const Bytes& other, const Bytes& sn, const Bytes& tk) {
+  return sha(cat({key, other, {sn[8], sn[0], sn[1]}, Bytes(25, 0U), tk}));
+}
+// GenDig over a counter, KeyID 0 or 1.
+Bytes gendig_counter_tempkey(std::uint8_t id, std::uint32_t value, const Bytes& sn, const Bytes& tk) {
+  return sha(cat({Bytes(32, 0U), {kOpGenDig, 0x04U, id, 0x00U, sn[8], sn[0], sn[1], 0x00U}, le32(value), Bytes(20, 0U), tk}));
+}
+// The response for a CheckMac whose blocks are `block1` and `block2`, as the 77 data bytes of the command.
+Bytes check_mac_body(const Bytes& block1, const Bytes& block2, const Bytes& sn) {
+  const Bytes od(13, 0U);
+  return cat({Bytes(32, 0U), check_mac_response(block1, block2, sn, od), od});
 }
 
 // A recorded proof of the key in an owner slot: Nonce (random), CheckMac.
@@ -1429,6 +1445,189 @@ void test_spare_defects() {
   }
 }
 
+// The proofs without the owner key, and the other ways past a rule of the plan that the spare test looks for.
+void test_ways_without_the_key() {
+  const Bytes zero(32, 0U);
+  const Bytes num_in = seq(0x00U, 20U);
+  const Bytes other = seq(0x40U, 4U);
+  auto opens = [&](Provisioned& p, std::uint16_t slot) {
+    if (p.h.st(kOpNonce, 0x00U, 0x0000U, num_in) != kOk) return false;
+    return p.h.st(kOpGenDig, 0x02U, slot) == kOk;
+  };
+  // TempKey is the key (block 1), and in modes 03 and 07 the challenge too. As CAL computes it, the host knows
+  // the right response every time: 00, and nothing opens. The same when TempKey is a GenDig over the NoMac slot
+  // itself and Nonce mode 0x8000 gave its value away; that GenDig wants a random nonce, so 06 and 07 don't fit.
+  struct Way {
+    std::uint8_t mode;
+    bool gendig;
+  };
+  const Way ways[] = {{0x02U, false}, {0x03U, false}, {0x06U, false}, {0x07U, false},
+                      {0x02U, true},  {0x03U, true},  {0x06U, true},  {0x07U, true}};
+  auto fake = [&](Provisioned& p, const Way& w, std::uint16_t slot) {
+    const bool random = w.gendig || (w.mode & 0x04U) == 0U;
+    Bytes tk = seq(0x20U, 32U);
+    const Reply n = random ? p.h.run(kOpNonce, 0x00U, 0x0000U, num_in) : p.h.run(kOpNonce, 0x03U, 0x0000U, tk);
+    if (random) tk = nonce_tempkey(n.data, num_in);
+    if (w.gendig) {
+      if (p.h.st(kOpGenDig, 0x02U, slot, other) != kOk) return kNoAnswer;
+      const Reply out = p.h.run(kOpNonce, 0x00U, 0x8000U, num_in);
+      if (out.data.size() != 32U) return kNoAnswer;
+      tk = out.data;
+    }
+    return p.h.st(kOpCheckMac, w.mode, slot, check_mac_body(tk, (w.mode & 0x01U) != 0U ? tk : zero, p.sn));
+  };
+  for (unsigned hole = 0; hole < 5U; ++hole) {
+    for (const Way& w : ways) {
+      for (unsigned pair = 0; pair < 2U; ++pair) {
+        Provisioned p(70U);
+        SimAtecc608::Defects& d = p.chip.defects;
+        d.auth_by_tempkey = hole == 1U || hole == 2U;
+        d.tempkey_proof_wants_random = hole == 2U;
+        d.auth_by_tempkey_twice = hole == 3U;
+        d.auth_by_gendig_tempkey = hole == 4U;
+        const bool refused = (w.mode & 0x04U) != 0U && (w.gendig || hole == 2U);
+        CHECK_EQ(fake(p, w, static_cast<std::uint16_t>(4U + pair)), refused ? kExec : kOk);
+        const bool open = !refused && (hole == 1U || hole == 2U || (hole == 3U && (w.mode & 0x01U) != 0U) ||
+                                       (hole == 4U && w.gendig));
+        CHECK_EQ(opens(p, pair == 0U ? 7U : 1U), open);
+      }
+    }
+  }
+  // A GenDig over a NoMac slot leaves its mark until the next nonce: MAC and an encrypted write want no such
+  // TempKey, CheckMac takes it (or not: a knob). This is the proof with Counter 1 in it.
+  for (bool refuses : {false, true}) {
+    Provisioned p(71U);
+    p.chip.checkmac_refuses_no_mac_tempkey = refuses;
+    p.chip.nvm.counter[1] = 9U;
+    const Reply n = p.h.run(kOpNonce, 0x00U, 0x0000U, num_in);
+    CHECK_EQ(p.h.st(kOpGenDig, 0x02U, 0x0004U, other), kOk);
+    CHECK_EQ(p.h.st(kOpGenDig, 0x04U, 0x0001U), kOk);
+    const Bytes tk = gendig_counter_tempkey(
+        1U, 9U, p.sn, gendig_no_mac_tempkey(p.owner, other, p.sn, nonce_tempkey(n.data, num_in)));
+    CHECK_EQ(p.h.st(kOpCheckMac, 0x01U, 0x0004U, check_mac_body(p.owner, tk, p.sn)), refuses ? kExec : kOk);
+    CHECK_EQ(opens(p, 7U), !refuses);
+    CHECK_EQ(p.h.st(kOpNonce, 0x00U, 0x0000U, num_in), kOk);
+    CHECK_EQ(p.h.st(kOpGenDig, 0x02U, 0x0004U, other), kOk);
+    CHECK_EQ(p.h.st(kOpGenDig, 0x04U, 0x0001U), kOk);
+    CHECK_EQ(p.h.st(kOpMac, 0x01U, 0x0002U), kExec);
+  }
+  // Verify in Stored mode: refused, or it opens keys.
+  for (bool on : {false, true}) {
+    Provisioned p(72U);
+    p.chip.defects.verify_authorises = on;
+    CHECK_EQ(p.h.st(kOpNonce, 0x03U, 0x0000U, seq(0x00U, 32U)), kOk);
+    CHECK_EQ(p.h.st(kOpVerify, 0x00U, 0x0004U, Bytes(64, 0x11U)), on ? kOk : kExec);
+    CHECK_EQ(opens(p, 7U), on);
+  }
+  // ECDH with the private key 1 in TempKey: the x of the point goes back into TempKey.
+  for (bool random : {false, true}) {
+    Provisioned p(73U);
+    p.chip.ecdh_tempkey_random = random;
+    Bytes one(32, 0U);
+    one[31] = 1U;
+    const Bytes point = seq(0x10U, 64U);
+    CHECK_EQ(p.h.st(kOpEcdh, 0x09U, 0x0000U, point), kExec);
+    CHECK_EQ(p.h.st(kOpNonce, 0x03U, 0x0000U, one), kOk);
+    CHECK_EQ(p.h.st(kOpEcdh, 0x09U, 0x0000U, point), kOk);
+    const Bytes body = check_mac_body(p.owner, Bytes(point.begin(), point.begin() + 32), p.sn);
+    CHECK_EQ(p.h.st(kOpCheckMac, random ? 0x01U : 0x05U, 0x0004U, body), random ? kOk : kExec);
+  }
+  // MAC with KeyID 0x0014: no slot, or slot 4 without its NoMac.
+  for (bool on : {false, true}) {
+    Provisioned p(74U);
+    p.chip.defects.high_key_id_skips_no_mac = on;
+    const Reply n = p.h.run(kOpNonce, 0x00U, 0x0000U, num_in);
+    const Reply mac = p.h.run(kOpMac, 0x01U, 0x0014U);
+    CHECK_EQ(mac.status, on ? kOk : kParse);
+    if (on) {
+      CHECK(same(mac.data, check_mac_response(p.owner, nonce_tempkey(n.data, num_in), p.sn,
+                                              cat({{kOpMac, 0x01U, 0x14U, 0x00U}, Bytes(9, 0U)}))));
+    }
+    CHECK_EQ(p.h.st(kOpNonce, 0x00U, 0x0000U, num_in), kOk);
+    CHECK_EQ(p.h.st(kOpMac, 0x01U, 0x0004U), kExec);
+  }
+  // A refused GenDig uses TempKey up, or leaves the nonce there with the mark of the slot on it.
+  const Bytes plain = match_block(32U);
+  auto sealed_with_nonce = [&](Provisioned& p, std::uint8_t p1) {
+    const Reply n = p.h.run(kOpNonce, 0x00U, 0x0000U, num_in);
+    CHECK_EQ(p.h.st(kOpGenDig, 0x02U, 0x0007U), kExec);
+    return p.h.st(kOpWrite, p1, 0x0018U, write_payload(nonce_tempkey(n.data, num_in), p1, 0x0018U, p.sn, plain));
+  };
+  for (bool on : {false, true}) {
+    Provisioned p(75U);
+    p.chip.defects.refused_gendig_marks = on;
+    CHECK_EQ(sealed_with_nonce(p, 0xC2U), on ? kOk : kExec);
+    // Zone byte 82: no encrypted write, so nothing the slot takes.
+    Provisioned q(75U);
+    q.chip.defects.zone_82_is_clear = on;
+    CHECK_EQ(q.h.st(kOpWrite, 0x82U, 0x0018U, cat({plain, Bytes(32, 0x55U)})) == kOk, on);
+    CHECK_EQ(q.h.st(kOpWrite, 0x82U, 0x0018U, plain) == kOk, false);
+    // KDF over slot 7 into TempKey: a value the host knows, but no GenDig.
+    Provisioned r(75U);
+    r.chip.defects.kdf_from_slot_marks = on;
+    const Bytes msg = seq(0x60U, 16U);
+    CHECK_EQ(r.h.st(kOpKdf, 0x02U, 0x0007U, cat({le32(0x10000001U), msg})), kOk);
+    const Reply out = r.h.run(kOpNonce, 0x00U, 0x8000U, num_in);
+    CHECK_EQ(out.data.size(), 32U);
+    if (out.data.size() == 32U) {
+      CHECK_EQ(r.h.st(kOpWrite, 0xC2U, 0x0018U, write_payload(out.data, 0xC2U, 0x0018U, r.sn, plain)), on ? kOk : kExec);
+    }
+  }
+  // clear_writes_taken for some slots only.
+  {
+    Provisioned p(76U);
+    p.chip.defects.clear_writes_taken = true;
+    p.chip.defects.clear_write_slots = 0x0004U;
+    CHECK_EQ(p.h.st(kOpWrite, 0x82U, 0x0010U, plain), kOk);
+    CHECK(p.h.st(kOpWrite, 0x82U, 0x0018U, plain) != kOk);
+  }
+  // The random numbers after a sleep: always new, or the first one is always the same.
+  for (int how = 0; how < 3; ++how) {
+    Provisioned p(77U);
+    p.chip.defects.random_restarts = how == 1;
+    p.chip.defects.random_restarts_mode_01 = how == 2;
+    for (std::uint8_t mode : {std::uint8_t{0x00U}, std::uint8_t{0x01U}}) {
+      CHECK(p.h.sleep());
+      const Bytes first = p.h.run(kOpNonce, mode, 0x0000U, num_in).data;
+      const Bytes second = p.h.run(kOpNonce, mode, 0x0000U, num_in).data;
+      CHECK(p.h.sleep());
+      const Bytes third = p.h.run(kOpNonce, mode, 0x0000U, num_in).data;
+      CHECK_EQ(first.size(), 32U);
+      CHECK(!same(first, second));
+      CHECK_EQ(same(first, third), how == 1 || (how == 2 && mode == 0x01U));
+    }
+  }
+  // Refusals in another way.
+  for (bool on : {false, true}) {
+    Provisioned p(78U);
+    p.chip.defects.c2_without_mac_parse = on;
+    p.chip.defects.derive_key_parse = on;
+    p.chip.defects.no_mac_tempkey_no_hmac = on;
+    CHECK_EQ(p.h.st(kOpWrite, 0xC2U, 0x0018U, plain), on ? kParse : kExec);
+    CHECK_EQ(p.h.st(kOpDeriveKey, 0x00U, 0x0003U), on ? kParse : kExec);
+    CHECK_EQ(p.h.st(kOpNonce, 0x00U, 0x0000U, num_in), kOk);
+    CHECK_EQ(p.h.st(kOpGenDig, 0x02U, 0x0004U, other), kOk);
+    CHECK_EQ(p.h.hmac_start(0xFFFFU), on ? kExec : kOk);
+    Provisioned q(78U);
+    q.chip.defects.gendig_tempkey_no_hmac = on;
+    CHECK_EQ(q.h.st(kOpNonce, 0x00U, 0x0000U, num_in), kOk);
+    CHECK_EQ(q.h.hmac_start(0xFFFFU), kOk);
+    CHECK_EQ(q.h.st(kOpNonce, 0x00U, 0x0000U, num_in), kOk);
+    CHECK_EQ(q.h.st(kOpGenDig, 0x02U, 0x0004U, other), kOk);
+    CHECK_EQ(q.h.hmac_start(0xFFFFU), on ? kExec : kOk);
+  }
+  // A write that is cut damages its own slot, or another one as well.
+  for (bool on : {false, true}) {
+    Provisioned p(79U);
+    if (on) p.chip.defects.torn_write_hits_slot = 2;
+    const Bytes before(p.chip.nvm.data[2], p.chip.nvm.data[2] + 32);
+    p.h.bus.cut_at = p.h.bus.commands + 6;  // the Write of raise_match
+    p.h.bus.cut_mode = SimAteccBus::Cut::kTorn;
+    CHECK_EQ(p.raise_match(64U), kNoAnswer);
+    CHECK_EQ(same(before, Bytes(p.chip.nvm.data[2], p.chip.nvm.data[2] + 32)), !on);
+  }
+}
+
 void test_power_cuts() {
   // kBefore: the command did not run; the bus is dead until revive().
   {
@@ -1627,6 +1826,7 @@ int main() {
   test_attacks_p14();
   test_options();
   test_spare_defects();
+  test_ways_without_the_key();
   test_power_cuts();
   test_provision();
   return check::finish("shared_test_sim_atecc608");
