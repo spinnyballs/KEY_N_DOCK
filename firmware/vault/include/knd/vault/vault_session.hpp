@@ -69,6 +69,7 @@ class VaultSession {
 
   // Strike is persisted BEFORE the PIN is checked; if that write fails the
   // attempt is refused (kLowBattery / kFlashError) and the PIN is not tried.
+  // It is taken back if the secure element then gives no answer.
   // A secure element that is silent (kBinderError) or has no tries left
   // (kChipLimit) is noticed before the strike: that costs nothing.
   // A right PIN gives the element its 10 tries again, see limit_refilled().
@@ -124,7 +125,7 @@ class VaultSession {
   [[nodiscard]] Status delete_entry(std::uint16_t slot) noexcept;
 
   // Erases both vault banks and the strike log, and locks. Irreversible.
-  // From an unlocked vault the secure element is handed back first (best
+  // From an unlocked vault the secure element is handed back afterwards (best
   // effort). A wipe after 10 strikes can't do that: the next new vault then
   // needs the old 24 words once.
   // The full Hard Wipe also calls DeviceConfig::erase_all() and sends
@@ -142,7 +143,8 @@ class VaultSession {
   // `root` = the restored vault's owner root. The secure element must answer
   // to it, be free, or belong to the vault that is open now; it is handed over
   // on the way. Otherwise kChipBound / kChipSetup / kBinderError, and the live
-  // vault and this session stay as they were.
+  // vault and this session stay as they were; so they do on kLowBattery. After
+  // any later failure the live vault is still there, locked, with its chip.
   [[nodiscard]] Status finish_restore(const KeyBlock& image_keys, const std::uint8_t mvk[32],
                                       std::uint32_t image_generation, const std::uint8_t* pin,
                                       std::size_t pin_len, const std::uint8_t root[32]) noexcept;

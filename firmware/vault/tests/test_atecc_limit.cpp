@@ -326,6 +326,7 @@ enum class Fault {
   kLostAnswer,  // reads fail from here until the next command
   kCutBefore,   // the power goes before this transfer ...
   kCutAfter,    // ... or right after it did its work
+  kCutInWrite,  // ... or while the chip writes a slot: a mix of old and new
 };
 
 // Just enough of a chip for the good path: slots 2, 3, 4, Counter 0, busy
@@ -334,15 +335,15 @@ class FakeSe final : public knd::drv::II2c {
  public:
   std::uint8_t bind_secret[32];
   std::uint8_t match_slot[32];
-  std::uint8_t owner_slot[32];
+  std::uint8_t owner_slot[2][32];  // slots 4 and 5
   std::uint8_t cfg[128];
   std::uint32_t count = 0;
 
   Fault fault = Fault::kNone;
   long fault_at = -1;
   long transfers = 0;
-  bool damage_owner_writes = false;  // every Write to slot 4 arrives damaged
-  bool lose_owner_answers = false;   // every Write to slot 4 loses its answer
+  bool damage_owner_writes = false;  // every Write to slots 4 and 5 arrives damaged
+  bool lose_owner_answers = false;   // every Write to slots 4 and 5 loses its answer
   bool dead = false;
   int hmac_starts = 0;
   int watchdog_bites = 0;
@@ -350,7 +351,7 @@ class FakeSe final : public knd::drv::II2c {
   explicit FakeSe(std::uint32_t c = 0, std::uint32_t match = 32U) : count(c) {
     std::memcpy(bind_secret, range(0x33, 32).data(), 32);
     AteccLimit::encode_match(match, match_slot);
-    AteccLimit::owner_key(nullptr, kSn, owner_slot);
+    for (auto& slot : owner_slot) AteccLimit::owner_key(nullptr, kSn, slot);
     std::memset(cfg, 0, sizeof(cfg));
     std::memcpy(cfg, kSn, 4);
     std::memcpy(cfg + 8, kSn + 4, 5);
@@ -369,11 +370,12 @@ class FakeSe final : public knd::drv::II2c {
     return AteccLimit::decode_match(match_slot, m) ? m : 0U;
   }
   std::uint32_t tries() const { return match() > count ? match() - count : 0U; }
-  bool owned_by(const std::uint8_t* root) const {
+  bool has_key(std::size_t i, const std::uint8_t* root) const {
     std::uint8_t k[32];
     AteccLimit::owner_key(root, kSn, k);
-    return std::memcmp(k, owner_slot, 32) == 0;
+    return std::memcmp(k, owner_slot[i], 32) == 0;
   }
+  bool owned_by(const std::uint8_t* root) const { return has_key(0, root) && has_key(1, root); }
   bool awake() const { return awake_; }
 
   bool write(std::uint8_t addr, const std::uint8_t* d, std::size_t n) noexcept override {
@@ -427,10 +429,11 @@ class FakeSe final : public knd::drv::II2c {
     if (awake_ && now_us_ < busy_until_us_) return Fault::kNone;
     const Fault f = transfers++ == fault_at ? fault : Fault::kNone;
     if (f == Fault::kCutBefore) dead = true;
+    torn_ = f == Fault::kCutInWrite;
     return f;
   }
   bool after(Fault f, bool result) {
-    if (f == Fault::kCutAfter) dead = true;
+    if (f == Fault::kCutAfter || f == Fault::kCutInWrite) dead = true;
     return result && !dead;
   }
   void reply(const Bytes& payload) {
@@ -477,13 +480,20 @@ class FakeSe final : public knd::drv::II2c {
       if (count >= match()) return reply({0x0F});
       ++count;
       sha_on_ = true;
+      message_.clear();
       return reply({0x00});
     }
-    if (op == 0x47U && p1 == 0xC2U && sha_on_ && lo == in.size()) {
+    if (op == 0x47U && p1 == 0x01U && sha_on_ && lo == 64U && in.size() == 64U) {
+      takes(36);
+      message_.insert(message_.end(), in.begin(), in.end());
+      return reply({0x00});
+    }
+    if (op == 0x47U && p1 == 0xC2U && sha_on_ && lo == in.size() && lo < 64U) {
       takes(36);
       sha_on_ = false;
+      message_.insert(message_.end(), in.begin(), in.end());
       Bytes h(32);
-      crypto::hmac_sha256(bind_secret, 32, in.data(), in.size(), h.data());
+      crypto::hmac_sha256(bind_secret, 32, message_.data(), message_.size(), h.data());
       return reply(h);
     }
     if (op == 0x16U && p1 == 0U && in.size() == 20U) {
@@ -494,30 +504,38 @@ class FakeSe final : public knd::drv::II2c {
       gendig_slot_ = -1;
       return reply(rnd);
     }
-    if (op == 0x15U && p1 == 0x02U && lo == 4U && temp_ok_) {
+    if (op == 0x15U && p1 == 0x02U && (lo == 4U || lo == 5U) && temp_ok_) {
       takes(25);
-      temp_ = sha({Bytes(owner_slot, owner_slot + 32), command_tail(op, p1, lo, hi), temp_});
-      gendig_slot_ = 4;
+      const std::uint8_t* key = owner_slot[lo - 4U];
+      temp_ = sha({Bytes(key, key + 32), command_tail(op, p1, lo, hi), temp_});
+      gendig_slot_ = lo;
       return reply({0x00});
     }
-    if (op == 0x12U && p1 == 0xC2U && hi == 0U && (lo == 0x18U || lo == 0x20U) && in.size() == 64U) {
+    if (op == 0x12U && p1 == 0xC2U && hi == 0U && in.size() == 64U && (lo == 0x18U || lo == 0x20U || lo == 0x28U)) {
       takes(45);
-      if (lo == 0x20U && lose_owner_answers) lost_ = true;
-      if (lo == 0x20U && damage_owner_writes) return reply({0xFF});
-      if (!temp_ok_ || gendig_slot_ != 4) return reply({0x0F});
+      const bool owner = lo != 0x18U;
+      if (owner && lose_owner_answers) lost_ = true;
+      if (owner && damage_owner_writes) return reply({0xFF});
+      if (!temp_ok_ || gendig_slot_ != (lo == 0x20U ? 5 : 4)) return reply({0x0F});  // SlotConfig.WriteKey
       temp_ok_ = false;
       Bytes plain(32);
       for (std::size_t i = 0; i < 32U; ++i) plain[i] = static_cast<std::uint8_t>(in[i] ^ temp_[i]);
       if (sha({temp_, command_tail(op, p1, lo, hi), plain}) != Bytes(in.begin() + 32, in.end())) return reply({0x0F});
-      std::memcpy(lo == 0x18U ? match_slot : owner_slot, plain.data(), 32);
+      std::uint8_t* slot = !owner ? match_slot : lo == 0x20U ? owner_slot[0] : owner_slot[1];
+      if (torn_) {
+        // Neither the old value nor the new one.
+        for (std::size_t i = 0; i < 32U; ++i) slot[i] = static_cast<std::uint8_t>(slot[i] ^ (plain[i] << 1) ^ i);
+        return;
+      }
+      std::memcpy(slot, plain.data(), 32);
       return reply({0x00});
     }
     reply({0x03});
   }
 
-  bool awake_ = false, temp_ok_ = false, sha_on_ = false, lost_ = false;
+  bool awake_ = false, temp_ok_ = false, sha_on_ = false, lost_ = false, torn_ = false;
   std::uint64_t now_us_ = 0, woke_us_ = 0, busy_until_us_ = 0;
-  Bytes reply_, temp_;
+  Bytes reply_, temp_, message_;
   std::size_t pos_ = 0;
   int gendig_slot_ = -1;
   int nonces_ = 0;
@@ -526,27 +544,38 @@ class FakeSe final : public knd::drv::II2c {
 const Bytes kRootA = range(0x60, 32);
 const Bytes kRootB = range(0x61, 32);
 
+// What bind() has to return: HMAC over "KND-BIND-v1", zeros up to 192 bytes,
+// and the input.
+Bytes bind_ref(const std::uint8_t secret[32], const Bytes& in) {
+  Bytes m = {'K', 'N', 'D', '-', 'B', 'I', 'N', 'D', '-', 'v', '1'};
+  m.resize(192, 0);
+  m.insert(m.end(), in.begin(), in.end());
+  Bytes h(32);
+  crypto::hmac_sha256(secret, 32, m.data(), m.size(), h.data());
+  return h;
+}
+
 struct Rig {
   FakeSe chip;
   Atecc608 se{chip};
   AteccLimit limit{se};
   explicit Rig(std::uint32_t count = 0, std::uint32_t match = 32U, const std::uint8_t* owner = nullptr)
       : chip(count, match) {
-    AteccLimit::owner_key(owner, kSn, chip.owner_slot);
+    for (auto& slot : chip.owner_slot) AteccLimit::owner_key(owner, kSn, slot);
   }
 };
 
 void test_bind_and_tries() {
   Rig r(22U);
   const Bytes in = range(0x05, 32);
-  std::uint8_t out[32], ref[32];
+  std::uint8_t out[32];
   std::uint32_t n = 99;
-  crypto::hmac_sha256(r.chip.bind_secret, 32, in.data(), 32, ref);
+  const Bytes ref = bind_ref(r.chip.bind_secret, in);
   for (std::uint32_t left = 10U; left > 0U; --left) {
     CHECK(r.limit.tries_left(n));
     CHECK_EQ(n, left);
     CHECK(r.limit.bind(in.data(), out));
-    CHECK_MEM(out, ref, 32);
+    CHECK_MEM(out, ref.data(), 32);
     CHECK(!r.chip.awake());
   }
   CHECK(r.limit.tries_left(n));
@@ -623,11 +652,19 @@ void test_owner_changes() {
   CHECK(r.limit.adopt(kRootB.data()) == SeStatus::kOk);
   CHECK(r.chip.owned_by(kRootB.data()));
 
-  // The write runs, but its answer never arrives, in either round.
+  // The write runs, but its answer never arrives, in either round: no claim
+  // about the owner, and the same call puts things right later.
   Rig lost;
   lost.chip.lose_owner_answers = true;
+  CHECK(lost.limit.adopt(kRootA.data()) == SeStatus::kNoAnswer);
+  lost.chip.lose_owner_answers = false;
   CHECK(lost.limit.adopt(kRootA.data()) == SeStatus::kOk);
   CHECK(lost.chip.owned_by(kRootA.data()));
+  lost.chip.lose_owner_answers = true;
+  CHECK(lost.limit.release(kRootA.data()) == SeStatus::kNoAnswer);
+  lost.chip.lose_owner_answers = false;
+  CHECK(lost.limit.release(kRootA.data()) == SeStatus::kOk);
+  CHECK(lost.chip.owned_by(nullptr));
   // The write never gets through undamaged: that is the bus, not an owner.
   Rig noisy;
   noisy.chip.damage_owner_writes = true;
@@ -664,13 +701,25 @@ void test_settle_and_setup() {
     u.chip.cfg[i] = plan::kUnlocked;
     CHECK(u.limit.check_setup() == SeStatus::kNotConfigured);
   }
+  // One wrong bit that matters: slot 2 without LimitedUse, KdfIvLoc not off,
+  // KdfIvStr, a reserved byte, slot 5's KeyConfig.
+  const struct { std::size_t at; std::uint8_t bit; } wrong[] = {{24U, 0x20U}, {72U, 0x10U}, {73U, 1U}, {83U, 1U},
+                                                                {106U, 0x40U}};
+  for (const auto& w : wrong) {
+    Rig u;
+    u.chip.cfg[w.at] = static_cast<std::uint8_t>(u.chip.cfg[w.at] ^ w.bit);
+    CHECK(u.limit.check_setup() == SeStatus::kNotConfigured);
+  }
+  // UserExtra, UserExtraAdd: a stranger may set them after the lock. The chip
+  // stays a good one.
   Rig u;
-  u.chip.cfg[24] ^= 0x20U;  // slot 2 without LimitedUse
-  CHECK(u.limit.check_setup() == SeStatus::kNotConfigured);
+  u.chip.cfg[84] = 0x55U;
+  u.chip.cfg[85] = 0x61U;
+  CHECK(u.limit.check_setup() == SeStatus::kOk);
 }
 
 constexpr Fault kBusFaults[] = {Fault::kNack, Fault::kBitFlip, Fault::kLostAnswer};
-constexpr Fault kCuts[] = {Fault::kCutBefore, Fault::kCutAfter};
+constexpr Fault kCuts[] = {Fault::kCutBefore, Fault::kCutAfter, Fault::kCutInWrite};
 
 // Runs `op` once per transfer it makes and per fault, each time on a new chip.
 template <typename Make, typename Op, typename Verify, std::size_t N>
@@ -736,10 +785,9 @@ void test_one_bus_fault() {
 }
 
 void test_bind_never_repeats() {
-  std::uint8_t ref[32];
   const Bytes in = range(0x05, 32);
   const auto make = [] { return Rig(22U, 32U); };
-  crypto::hmac_sha256(make().chip.bind_secret, 32, in.data(), 32, ref);
+  const Bytes ref = bind_ref(make().chip.bind_secret, in);
   struct Result {
     bool ok;
     std::uint8_t out[32];
@@ -753,7 +801,7 @@ void test_bind_never_repeats() {
   const auto verify = [&](Rig& r, const Result& res) {
     CHECK(r.chip.hmac_starts <= 1);
     CHECK(r.chip.count <= 23U);
-    CHECK(res.ok ? std::memcmp(res.out, ref, 32) == 0 && r.chip.count == 23U : all_zero(res.out, 32));
+    CHECK(res.ok ? std::memcmp(res.out, ref.data(), 32) == 0 && r.chip.count == 23U : all_zero(res.out, 32));
   };
   sweep(kBusFaults, make, op, verify);
   sweep(kCuts, make, op, verify);
@@ -761,32 +809,59 @@ void test_bind_never_repeats() {
 
 void test_power_cuts() {
   // Wherever the power goes: settle() at the next boot leaves ten tries or
-  // fewer, and the owner (old or new) gets exactly ten again.
+  // fewer, and the owner (old or new) gets exactly ten again. A match value
+  // written half reads as no tries; only a refill can write it again.
   const auto recovered = [](Rig& r, const std::uint8_t* root) {
-    r.chip.revive();
+    std::uint32_t m = 0;
+    const bool torn = !AteccLimit::decode_match(r.chip.match_slot, m);
     CHECK(r.chip.tries() <= 41U);
-    CHECK(r.limit.settle() == SeStatus::kOk);
+    CHECK(r.limit.settle() == (torn ? SeStatus::kNotConfigured : SeStatus::kOk));
     CHECK(r.chip.tries() <= 10U);
     CHECK(r.limit.refill(root) == SeStatus::kOk);
     CHECK_EQ(r.chip.tries(), 10U);
   };
   const auto make = [] { return Rig(23U, 32U, kRootA.data()); };
+  int torn_keys = 0;
   sweep(kCuts, make, [](Rig& r) { return r.limit.refill(kRootA.data()); },
-        [&](Rig& r, SeStatus) { recovered(r, kRootA.data()); });
+        [&](Rig& r, SeStatus) {
+          r.chip.revive();
+          recovered(r, kRootA.data());
+        });
+  // A hand-over: at every moment slot 4 has an owner's key only if slot 5 has
+  // it too, and both the owner and (where the cut left the chip free) the next
+  // owner can go on from there. That includes a key slot nobody can read.
+  const auto cut_hand_over = [&](Rig& r) {
+    r.chip.revive();
+    if (r.chip.has_key(0, kRootA.data())) CHECK(r.chip.has_key(1, kRootA.data()));
+    if (!r.chip.has_key(0, nullptr) && !r.chip.has_key(0, kRootA.data())) {
+      ++torn_keys;
+      CHECK(r.chip.has_key(1, kRootA.data()));
+      CHECK(r.limit.refill(kRootA.data()) == SeStatus::kRefused);
+      CHECK(r.limit.refill(nullptr) == SeStatus::kRefused);
+    } else {
+      recovered(r, r.chip.has_key(0, nullptr) ? nullptr : kRootA.data());
+    }
+  };
+  for (const bool then_adopt : {false, true}) {
+    const auto go_on = [&](Rig& r, SeStatus) {
+      cut_hand_over(r);
+      const std::uint8_t* const next = then_adopt ? kRootA.data() : nullptr;
+      CHECK((then_adopt ? r.limit.adopt(kRootA.data()) : r.limit.release(kRootA.data())) == SeStatus::kOk);
+      CHECK(r.chip.owned_by(next));
+      CHECK_EQ(r.chip.tries(), 10U);
+    };
+    sweep(kCuts, make, [](Rig& r) { return r.limit.release(kRootA.data()); }, go_on);
+    sweep(kCuts, [] { return Rig(23U, 32U); }, [](Rig& r) { return r.limit.adopt(kRootA.data()); }, go_on);
+  }
+  CHECK_EQ(torn_keys, 4);  // slot 4, once per hand-over and way to go on
+  // Whatever a cut hand-over left in slot 5, a chip with the factory key in
+  // slot 4 is free, and the next owner clears it.
   sweep(kCuts, make, [](Rig& r) { return r.limit.release(kRootA.data()); },
         [&](Rig& r, SeStatus) {
-          const bool done = r.chip.owned_by(nullptr);
-          CHECK(done || r.chip.owned_by(kRootA.data()));
-          recovered(r, done ? nullptr : kRootA.data());
-          CHECK(r.limit.release(kRootA.data()) == SeStatus::kOk);  // safe to repeat
-          CHECK(r.chip.owned_by(nullptr));
-        });
-  sweep(kCuts, [] { return Rig(23U, 32U); }, [](Rig& r) { return r.limit.adopt(kRootA.data()); },
-        [&](Rig& r, SeStatus) {
-          recovered(r, r.chip.owned_by(nullptr) ? nullptr : kRootA.data());
-          CHECK(r.limit.adopt(kRootA.data()) == SeStatus::kOk);
-          CHECK(r.chip.owned_by(kRootA.data()));
-          CHECK_EQ(r.chip.tries(), 10U);
+          r.chip.revive();
+          const bool is_free = r.chip.has_key(0, nullptr);
+          CHECK(r.limit.adopt(kRootB.data()) == (is_free ? SeStatus::kOk : SeStatus::kRefused));
+          CHECK(!is_free || r.chip.owned_by(kRootB.data()));
         });
 }
 

@@ -606,24 +606,34 @@ void open_vault_hands_the_chip_over() {
   CHECK(k.session.unlocked());
   CHECK(chip_owned_by(k, kOldWords));
 
-  // A failed commit (low battery) can be tried again: the chip is free by then.
+  // A low battery is noticed before the chip changes hands.
   k.batt.mv = 1000;
   CHECK(k.rx.commit(k.session, kPinNew, sizeof(kPinNew)) == Status::kLowBattery);
+  CHECK(k.session.unlocked());
+  CHECK(chip_owned_by(k, kOldWords));
+  k.batt.mv = 1300;
+  // A commit that fails later gives the chip back to the old vault, which is
+  // still the live one: no vault stays behind with a free chip.
+  k.flash.ops_until_cut = 5;
+  CHECK(k.rx.commit(k.session, kPinNew, sizeof(kPinNew)) == Status::kFlashError);
+  k.flash.reboot();
   CHECK(!k.session.unlocked());
   std::uint8_t sub[32];
   CHECK(k.session.derive_subkey("x", sub) == Status::kLocked);
-  k.batt.mv = 1300;
+  CHECK(chip_owned_by(k, kOldWords));
+  CHECK_EQ(k.binder.tries(), 10U);
+  // With that vault open again, the Restore can be repeated.
+  CHECK(k.session.unlock(kPinB, sizeof(kPinB)) == Status::kOk);
   CHECK(k.rx.commit(k.session, kPinNew, sizeof(kPinNew)) == Status::kOk);
   check_all_good(k, src.backup_key);
 
-  // Given up instead: the old vault takes the chip back at its next unlock.
+  // Given up instead: the old vault goes on as before.
   Key g(0xD3ULL, 0x33);
   CHECK(g.session.provision(kPinB, sizeof(kPinB), kOldWords, 64) == Status::kOk);
   receive(g, src);
-  g.batt.mv = 1000;
-  CHECK(g.rx.commit(g.session, kPinNew, sizeof(kPinNew)) == Status::kLowBattery);
-  g.batt.mv = 1300;
-  CHECK(g.binder.owned_by(nullptr));
+  g.flash.ops_until_cut = 0;
+  CHECK(g.rx.commit(g.session, kPinNew, sizeof(kPinNew)) == Status::kFlashError);
+  g.flash.reboot();
   g.reboot();
   CHECK(g.session.unlock(kPinB, sizeof(kPinB)) == Status::kOk);
   check_all_good(g, kOldWords);

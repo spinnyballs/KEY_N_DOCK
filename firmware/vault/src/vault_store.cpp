@@ -29,18 +29,19 @@ Status VaultStore::load() noexcept {
   }
   header_ = rec;
   provisioned_ = true;
+  if (battery_ok()) log_.drop_older();
   return Status::kOk;
 }
 
 Status VaultStore::commit_header(std::uint32_t new_live_map, const KeyBlock& keys,
-                                 std::uint32_t min_generation) noexcept {
+                                 std::uint32_t min_generation, bool alone) noexcept {
   HeaderRecord rec{};
   std::memset(&rec, 0, sizeof(rec));
   rec.format_version = kFormatVersion;
   rec.record_bytes = sizeof(HeaderRecord);
   rec.live_map = new_live_map;
   rec.keys = keys;
-  if (!log_.append(reinterpret_cast<std::uint8_t*>(&rec), min_generation)) return Status::kFlashError;
+  if (!log_.append(reinterpret_cast<std::uint8_t*>(&rec), min_generation, alone)) return Status::kFlashError;
   header_ = rec;  // append() filled magic, generation (seq) and crc
   provisioned_ = true;
   return Status::kOk;
@@ -55,7 +56,7 @@ Status VaultStore::format(const KeyBlock& keys) noexcept {
 Status VaultStore::update_keys(const KeyBlock& keys) noexcept {
   if (!provisioned_) return Status::kNotProvisioned;
   if (!battery_ok()) return Status::kLowBattery;
-  return commit_header(header_.live_map, keys);
+  return commit_header(header_.live_map, keys, 0U, true);
 }
 
 std::uint32_t VaultStore::slot_addr(std::uint16_t slot) const noexcept {
@@ -207,7 +208,7 @@ Status VaultStore::commit_restore(const KeyBlock& keys, std::uint32_t min_genera
   if (!battery_ok()) return Status::kLowBattery;
   const std::uint32_t old_map = provisioned_ ? header_.live_map : 0U;
   const std::uint32_t new_map = (~old_map) & kDataPagesMask;
-  const Status st = commit_header(new_map, keys, min_generation);
+  const Status st = commit_header(new_map, keys, min_generation, true);
   if (st != Status::kOk) return st;
   // Scrub the replaced vault's pages (they are the new staging copies).
   for (std::uint32_t p = 1; p < kPagesPerBank; ++p) {

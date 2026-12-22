@@ -46,6 +46,7 @@ class Atecc608 {
   static constexpr std::uint8_t kOpKdf = 0x56U;
 
   // SHA modes (ATECC608).
+  static constexpr std::uint8_t kShaUpdate = 0x01U;  // param2 = length, whole 64 B blocks
   static constexpr std::uint8_t kShaHmacStart = 0x04U;
   static constexpr std::uint8_t kShaHmacEnd608 = 0x02U;
   static constexpr std::uint8_t kShaTargetOutOnly = 0xC0U;
@@ -81,11 +82,14 @@ class Atecc608 {
 
   [[nodiscard]] bool info(std::uint8_t revision[4]) noexcept;
   // Before the config zone is locked this returns a fixed test pattern
-  // (0xFF00FF00...); callers must not use it as entropy.
+  // (FF FF 00 00 FF FF ...); callers must not use it as entropy.
   [[nodiscard]] bool random(std::uint8_t out[32]) noexcept;
   [[nodiscard]] bool read_config32(std::uint8_t block, std::uint8_t out[32]) noexcept;
   [[nodiscard]] bool serial_number(std::uint8_t sn[9]) noexcept;
-  // HMAC-SHA256(key = slot `slot`, message = msg[0..len)), len <= 64.
+  // HMAC-SHA256(key = slot `slot`, message = msg[0..len)). One start, one
+  // update per whole 64 B, one finalize with the 0 to 63 bytes left. All of it
+  // must fit into one watchdog period (0.7 s): len <= kMaxHmacBytes.
+  static constexpr std::size_t kMaxHmacBytes = 256U;
   [[nodiscard]] bool hmac(std::uint8_t slot, const std::uint8_t* msg, std::size_t len,
                           std::uint8_t out[32]) noexcept;
 

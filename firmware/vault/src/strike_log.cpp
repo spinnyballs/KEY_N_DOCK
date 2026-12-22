@@ -62,6 +62,8 @@ Status StrikeLog::load(bool vault_present) noexcept {
     }
     if (v == kSuccessMarker) {
       outstanding_ = 0;
+    } else if (v == kVoidMarker) {
+      if (outstanding_ > 0U) --outstanding_;
     } else {
       ++outstanding_;  // 0 = strike; anything else = torn write, count it
     }
@@ -129,6 +131,13 @@ Status StrikeLog::record_strike() noexcept {
     // Mirror what load() would count: one page holds at most 255 entries.
     outstanding_ = (before + 1U > kDwordsPerPage - 1U) ? kDwordsPerPage - 1U : before + 1U;
   }
+  return s;
+}
+
+Status StrikeLog::void_strike() noexcept {
+  if (outstanding_ == 0U) return Status::kOk;
+  const Status s = append(kVoidMarker);
+  if (s == Status::kOk) --outstanding_;
   return s;
 }
 

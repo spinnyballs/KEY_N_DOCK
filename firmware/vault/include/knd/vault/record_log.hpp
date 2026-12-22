@@ -30,8 +30,12 @@ class RecordLog {
 
   // Appends `rec` (record_bytes long). Overwrites rec's seq (= newest + 1, or
   // `min_seq` if that is larger), magic and crc fields in place. Read-back
-  // verified.
-  [[nodiscard]] bool append(std::uint8_t* rec, std::uint32_t min_seq = 0U) noexcept;
+  // verified. `alone`: writes to the other page and then erases this one, so
+  // that no older record stays readable (best effort, see drop_older()).
+  [[nodiscard]] bool append(std::uint8_t* rec, std::uint32_t min_seq = 0U, bool alone = false) noexcept;
+
+  // After load(): finishes an append(alone) that lost power before its erase.
+  void drop_older() noexcept;
 
   // Erases both pages (wipe).
   [[nodiscard]] bool erase_all() noexcept;
@@ -48,6 +52,7 @@ class RecordLog {
   std::size_t record_bytes_;
   std::uint32_t magic_;
   std::size_t per_page_;
+  int live_page_ = -1;  // page slot (0/1) of the newest valid record
   // Write cursor after load(): page slot (0/1) and next index.
   int cur_page_ = -1;
   std::size_t next_index_ = 0;

@@ -8,10 +8,18 @@
 //   match  Slot 3. Slot 2 works while count < match. A multiple of 32 (chip
 //          rule), so an exact window needs both: match first, then raise the
 //          count to match - 10 (the chip won't count past the match).
-//   K_cm   Slot 4. Authorises writes to slots 3 and 4.
+//   K_cm   Slots 4 and 5, the same key twice.
 //            factory: SHA256("KND-ATECC-FACTORY-v1" || serial)   (public)
 //            owned:   HMAC(root, "KND-ATECC-OWNER-v1" || serial)
 //          `root` comes from the 24 words (VaultSession::derive_owner_root).
+//          Slot 4 authorises writes to slots 3 and 5, slot 5 writes to slot 4.
+//          The owner is whoever's key is in slot 4.
+//
+// A hand-over writes one key slot at a time, authorised by the other one, and
+// never the one that authorises the next step last: adopt() writes slot 5,
+// then 4; release() slot 4, then 5. So a write that loses power half way (a
+// key nobody knows) can always be repeated, and slot 4 holds an owner's key
+// only if slot 5 does too: no factory key is left behind as a back door.
 //
 // All methods leave the chip asleep.
 
@@ -45,6 +53,12 @@ class AteccLimit final : public hal::IHardwareBinder {
   hal::SeStatus release(const std::uint8_t root[32]) noexcept override;
 
   // ---- pure helpers, shared with the bring-up image and the tests
+  // What bind() has slot 2 hash: a label padded with zeros to 192 B, then the
+  // 32 B input. The length is the point. KDF is a second command that can use
+  // slot 2 as an HMAC key, maybe without counting, but on 128 B at most; so it
+  // can't produce this value.
+  static constexpr std::size_t kBindMessageBytes = 224U;
+  static void bind_message(const std::uint8_t in[32], std::uint8_t msg[kBindMessageBytes]) noexcept;
   // Smallest multiple of 32 that leaves at least kWindowCounts.
   static constexpr std::uint32_t next_match(std::uint32_t count) noexcept {
     return (count + kWindowCounts + kMatchStep - 1U) & ~(kMatchStep - 1U);
@@ -63,10 +77,13 @@ class AteccLimit final : public hal::IHardwareBinder {
                          std::uint8_t mac[32]) noexcept;
 
  private:
-  // One encrypted write to block 0 of `slot`, authorised by `key` (slot 4).
-  hal::SeStatus write_owned(std::uint8_t slot, const std::uint8_t plain[32], const std::uint8_t key[32],
-                            const std::uint8_t sn[9]) noexcept;
-  hal::SeStatus change_owner(const std::uint8_t* from, const std::uint8_t* to) noexcept;
+  // One encrypted write to block 0 of `slot`, authorised by `key`, which must
+  // be in `key_slot`. Chip awake.
+  hal::SeStatus write_owned(std::uint8_t slot, const std::uint8_t plain[32], std::uint8_t key_slot,
+                            const std::uint8_t key[32], const std::uint8_t sn[9]) noexcept;
+  // Puts the owner key of `to` into `slot` (4 or 5), authorised by the other
+  // one, which must hold that of `from`. Repeating it does no harm.
+  hal::SeStatus write_key(std::uint8_t slot, const std::uint8_t* to, const std::uint8_t* from) noexcept;
   // Raises the count to `target`, restarting the watchdog on the way.
   hal::SeStatus raise_count(std::uint32_t count, std::uint32_t target) noexcept;
 

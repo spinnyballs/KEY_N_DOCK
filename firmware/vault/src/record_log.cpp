@@ -82,6 +82,7 @@ bool RecordLog::load(std::uint8_t* out) noexcept {
   std::uint8_t tmp[kMaxRecord];
   bool found = false;
   cur_page_ = -1;
+  live_page_ = -1;
   next_index_ = 0;
   latest_seq_ = 0;
   for (int p = 0; p < 2; ++p) {
@@ -106,14 +107,15 @@ bool RecordLog::load(std::uint8_t* out) noexcept {
       }
     }
   }
+  live_page_ = cur_page_;
   crypto::wipe(tmp, sizeof(tmp));
   scanned_ = true;
   return found;
 }
 
-bool RecordLog::append(std::uint8_t* rec, std::uint32_t min_seq) noexcept {
+bool RecordLog::append(std::uint8_t* rec, std::uint32_t min_seq, bool alone) noexcept {
   if (!scanned_) load(nullptr);
-  const bool had_record = cur_page_ >= 0;
+  const bool had_record = live_page_ >= 0;
   std::uint32_t seq = had_record ? latest_seq_ + 1U : 1U;
   if (seq < min_seq) seq = min_seq;
   wr32(rec, magic_);
@@ -122,9 +124,10 @@ bool RecordLog::append(std::uint8_t* rec, std::uint32_t min_seq) noexcept {
 
   int page = cur_page_;
   std::size_t index = next_index_;
-  if (!had_record || index >= per_page_) {
-    // Start the other page. It only holds records older than the current one.
-    page = had_record ? 1 - cur_page_ : 0;
+  if (!had_record || index >= per_page_ || alone) {
+    // Start the page without the newest record. After a failed append() that
+    // can be the one the cursor is in.
+    page = had_record ? 1 - live_page_ : 0;
     index = 0;
     if (!flash_.erase_page(pages_[page])) return false;
   }
@@ -136,13 +139,29 @@ bool RecordLog::append(std::uint8_t* rec, std::uint32_t min_seq) noexcept {
     return false;
   }
   latest_seq_ = seq;
+  const int old = live_page_;
+  live_page_ = page;
+  if (alone && old >= 0) (void)flash_.erase_page(pages_[old]);
   return true;
+}
+
+void RecordLog::drop_older() noexcept {
+  // Only in the one state that such a cut leaves: a page with just the newest
+  // record, and older ones in the other page.
+  if (!scanned_ || live_page_ < 0 || next_index_ != 1U) return;
+  std::uint8_t tmp[kMaxRecord];
+  const std::uint32_t other = pages_[1 - live_page_];
+  bool older = false;
+  for (std::size_t i = 0; i < per_page_ && !older; ++i) older = slot_valid(other, i, tmp);
+  crypto::wipe(tmp, sizeof(tmp));
+  if (older) (void)flash_.erase_page(other);
 }
 
 bool RecordLog::erase_all() noexcept {
   const bool a = flash_.erase_page(pages_[0]);
   const bool b = flash_.erase_page(pages_[1]);
   cur_page_ = -1;
+  live_page_ = -1;
   next_index_ = 0;
   latest_seq_ = 0;
   scanned_ = true;

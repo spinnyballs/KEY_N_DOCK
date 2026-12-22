@@ -1853,7 +1853,7 @@ class SimAteccBus final : public knd::drv::II2c {
 };
 
 // A chip as it leaves bring-up E4: planned config, both zones locked, slot 2 = `bind_secret`, slot 3 = match 32,
-// slot 4 = the factory key, counter 0 = 0. The planned config bytes are written out again here as plain numbers.
+// slots 4 and 5 = the factory key, counter 0 = 0. The planned config bytes are written out again here as plain numbers.
 inline void sim_provision(SimAtecc608& chip, const std::uint8_t bind_secret[32]) {
   using atecc_detail::put_le16;
   std::uint8_t* c = chip.nvm.config;
@@ -1863,8 +1863,11 @@ inline void sim_provision(SimAtecc608& chip, const std::uint8_t bind_secret[32])
   }
   put_le16(c + 20U + 2U * 2U, 0x8FAFU);   // slot 2: HMAC key, LimitedUse, never writable
   put_le16(c + 20U + 2U * 3U, 0x440FU);   // slot 3: match value, clear read, encrypted write under slot 4
-  put_le16(c + 20U + 2U * 4U, 0x448FU);   // slot 4: owner key, secret, encrypted write under itself
-  put_le16(c + 96U + 2U * 4U, 0x005CU);   // slot 4: ReqRandom
+  put_le16(c + 20U + 2U * 4U, 0x458FU);   // slot 4: owner key, secret, encrypted write under slot 5
+  put_le16(c + 20U + 2U * 5U, 0x448FU);   // slot 5: owner key again, encrypted write under slot 4
+  put_le16(c + 96U + 2U * 4U, 0x005CU);   // slots 4 and 5: ReqRandom
+  put_le16(c + 96U + 2U * 5U, 0x005CU);
+  c[72] = 0xF0U;                          // KdfIvLoc: special HKDF rule off
   c[18] = 0x31U;                          // CountMatch on, match slot 3
   put_le16(c + 90, 0x6802U);              // ChipOptions: IO protection key slot 6, KDF output stays in the chip
   std::uint8_t sn[9];
@@ -1890,8 +1893,10 @@ inline void sim_provision(SimAtecc608& chip, const std::uint8_t bind_secret[32])
   std::uint8_t fin[sizeof(kLabel) - 1U + 9U];
   std::memcpy(fin, kLabel, sizeof(kLabel) - 1U);
   std::memcpy(fin + sizeof(kLabel) - 1U, sn, 9U);
-  std::memset(chip.nvm.data[4], 0, 36U);
-  knd::crypto::sha256(fin, sizeof(fin), chip.nvm.data[4]);
+  for (const unsigned s : {4U, 5U}) {
+    std::memset(chip.nvm.data[s], 0, 36U);
+    knd::crypto::sha256(fin, sizeof(fin), chip.nvm.data[s]);
+  }
   std::memset(chip.nvm.otp, 0, sizeof(chip.nvm.otp));
   chip.nvm.counter[0] = 0U;
   chip.nvm.counter[1] = 0U;

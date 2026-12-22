@@ -140,9 +140,12 @@ void apply_plan(std::uint8_t* c) {
   }
   put16(c, 24U, 0x8FAFU);
   put16(c, 26U, 0x440FU);
-  put16(c, 28U, 0x448FU);
+  put16(c, 28U, 0x458FU);
+  put16(c, 30U, 0x448FU);
   put16(c, 104U, 0x005CU);
+  put16(c, 106U, 0x005CU);
   c[18] = 0x31U;
+  c[72] = 0xF0U;
   put16(c, 90U, 0x6802U);
 }
 
@@ -556,14 +559,14 @@ void test_config_data_and_locks() {
   }
   img = h.config();
   CHECK(same(img, planned));
-  CHECK_EQ(crc(img), 0x92DCU);
+  CHECK_EQ(crc(img), 0x35ADU);
   CHECK_EQ(h.st(kOpUpdateExtra, 0x00U, 0x0012U), kExec);  // UpdateExtra waits for the config lock (GUESS)
   CHECK_EQ(h.st(kOpCounter, 0x01U, 0x0000U), kExec);      // so does Counter(increment) (GUESS)
   CHECK_EQ(h.st(kOpRead, 0x82U, 0x0010U), kExec);         // no data reads before the locks
   CHECK_EQ(h.st(kOpWrite, 0x82U, 0x0010U, Bytes(32, 0U)), kExec);  // no data writes before the config lock
-  CHECK_EQ(h.lock(0x00U, 0x92DCU), kOk);
+  CHECK_EQ(h.lock(0x00U, 0x35ADU), kOk);
   CHECK(chip.config_locked());
-  CHECK_EQ(h.lock(0x00U, 0x92DCU), kExec);
+  CHECK_EQ(h.lock(0x00U, 0x35ADU), kExec);
   CHECK_EQ(h.st(kOpWrite, 0x00U, 0x0004U, hex("C0000000")), kExec);  // config is permanent now
 
   // UserExtra: once, while it is 0x00. Mode 2 (508 counter decrement) is refused (P7).
@@ -915,8 +918,10 @@ void test_kdf() {
   CHECK_EQ(p.h.st(kOpKdf, 0x42U, 0x0002U, cat({le32((32U << 24) | 2U), m})), kOk);
   CHECK_EQ(p.count(), 3);
   // The KdfIvLoc / KdfIvStr rule: with the factory bytes 72-74 (00 00 00) an HKDF message that starts
-  // 00 00 leaves in clear despite the protection. Byte 72 = 0xF0 turns this off.
+  // 00 00 leaves in clear despite the protection. Byte 72 = 0xF0 (planned) turns this off.
   const Bytes iv = cat({hex("0000"), seq(0x01U, 30U)});
+  CHECK_EQ(p.chip.nvm.config[72], 0xF0U);
+  p.chip.nvm.config[72] = 0x00U;
   r = p.h.run(kOpKdf, 0x52U, 0x0002U, cat({le32((32U << 24) | 3U), iv}));
   CHECK(same(r.data, hmac(kBind, iv)));
   p.chip.nvm.config[72] = 0xF0U;
@@ -1297,8 +1302,12 @@ void test_provision() {
   CHECK_EQ(cfg[26], 0x0FU);
   CHECK_EQ(cfg[27], 0x44U);
   CHECK_EQ(cfg[28], 0x8FU);
-  CHECK_EQ(cfg[29], 0x44U);
+  CHECK_EQ(cfg[29], 0x45U);
+  CHECK_EQ(cfg[30], 0x8FU);
+  CHECK_EQ(cfg[31], 0x44U);
+  CHECK_EQ(cfg[72], 0xF0U);
   CHECK_EQ(cfg[104], 0x5CU);
+  CHECK_EQ(cfg[106], 0x5CU);
   CHECK_EQ(cfg[90], 0x02U);
   CHECK_EQ(cfg[91], 0x68U);
   CHECK_EQ(cfg[86], 0x00U);
@@ -1307,7 +1316,21 @@ void test_provision() {
   CHECK(same(h.read32(0x02U, 0x0018U), match_block(32U)));
   CHECK(same(Bytes(p.chip.nvm.data[2], p.chip.nvm.data[2] + 32), kBind));
   CHECK(same(Bytes(p.chip.nvm.data[4], p.chip.nvm.data[4] + 32), p.owner));
+  CHECK(same(Bytes(p.chip.nvm.data[5], p.chip.nvm.data[5] + 32), p.owner));
   CHECK_EQ(p.count(), 0);
+  // Slots 4 and 5 authorise each other's replacement, never their own; only slot 4 the match value.
+  {
+    Provisioned q(61U);
+    const Bytes k1(32, 0x51U), k2(32, 0x52U);
+    CHECK_EQ(enc_write(q.h, q.owner, 4U, 0x0020U, k1).status, kExec);
+    CHECK_EQ(enc_write(q.h, q.owner, 5U, 0x0028U, k1).status, kExec);
+    CHECK_EQ(enc_write(q.h, q.owner, 5U, 0x0018U, match_block(64U)).status, kExec);
+    CHECK_EQ(enc_write(q.h, q.owner, 4U, 0x0028U, k1).status, kOk);  // slot 5 := k1
+    CHECK_EQ(enc_write(q.h, q.owner, 5U, 0x0020U, k2).status, kExec);
+    CHECK_EQ(enc_write(q.h, k1, 5U, 0x0020U, k2).status, kOk);       // slot 4 := k2, under k1
+    CHECK_EQ(enc_write(q.h, q.owner, 4U, 0x0018U, match_block(64U)).status, kExec);
+    CHECK_EQ(enc_write(q.h, k2, 4U, 0x0018U, match_block(64U)).status, kOk);
+  }
 
   // The same chip built by commands from a factory chip with the same seed: config words, config
   // lock with CRC, every slot byte and OTP, data lock with CRC. Both must end up equal.

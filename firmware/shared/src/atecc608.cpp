@@ -187,9 +187,12 @@ bool Atecc608::serial_number(std::uint8_t sn[9]) noexcept {
 
 bool Atecc608::hmac(std::uint8_t slot, const std::uint8_t* msg, std::size_t len, std::uint8_t out[32]) noexcept {
   last_status_ = kStatusNone;
-  if (len > 64U || slot > 15U) return false;
+  if (len > kMaxHmacBytes || slot > 15U) return false;
   std::uint8_t st = 0;
   if (!command(kOpSha, kShaHmacStart, slot, nullptr, 0U, &st, 1U, kWaitShaMs)) return false;
+  for (; len >= 64U; msg += 64U, len -= 64U) {
+    if (!command(kOpSha, kShaUpdate, 64U, msg, 64U, &st, 1U, kWaitShaMs)) return false;
+  }
   return command(kOpSha, static_cast<std::uint8_t>(kShaHmacEnd608 | kShaTargetOutOnly),
                  static_cast<std::uint16_t>(len), msg, len, out, 32U, kWaitShaMs);
 }

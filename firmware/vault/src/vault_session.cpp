@@ -255,7 +255,11 @@ Status VaultSession::unlock(const std::uint8_t* pin, std::size_t pin_len) noexce
   s = derive_kek_pin(pin, pin_len, kb, kek);
   if (s != Status::kOk) {
     crypto::wipe(kek, sizeof(kek));
-    return s;  // strike stays counted
+    // No answer, so this PIN was neither right nor wrong. Ten of these must
+    // not wipe the vault of someone whose chip is failing. An attacker gains
+    // nothing: the chip counted its try already.
+    (void)strikes_.void_strike();
+    return s;
   }
   const bool ok = unwrap(kek, kb, kPurposePin, kb.pin_wrap, mvk_);
   crypto::wipe(kek, sizeof(kek));
@@ -340,12 +344,19 @@ Status VaultSession::finish_restore(const KeyBlock& image_keys, const std::uint8
   if (pin == nullptr || pin_len == 0U || pin_len > kMaxPinBytes || image_keys.kdf_iterations == 0U) {
     return Status::kInvalidArgument;
   }
+  if (!store_.battery_ok()) return Status::kLowBattery;  // or the commit below fails
   // Before anything else, and with the open vault's key still here: get the
   // secure element. It goes to the factory key first, not straight to the new
   // owner: a power loss before the commit then leaves it free, and the old
   // vault takes it back at its next unlock.
+  std::uint8_t old_root[32];
+  const bool had_vault = unlocked_ && root_from_link(old_root);
   Status s = claim_chip(root, true);
-  if (s != Status::kOk) return s;
+  if (s != Status::kOk) {
+    if (had_vault) (void)own_chip(old_root);  // a release whose answer got lost
+    crypto::wipe(old_root, sizeof(old_root));
+    return s;
+  }
   lock();
   limit_refilled_ = false;
   std::memcpy(mvk_, mvk, sizeof(mvk_));
@@ -359,9 +370,13 @@ Status VaultSession::finish_restore(const KeyBlock& image_keys, const std::uint8
   // and read_entry rejects a slot newer than the header: jump past it.
   if (s == Status::kOk) s = store_.commit_restore(kb, image_generation + 1U);
   if (s != Status::kOk) {
+    // The old vault is still there: don't leave its chip under the public key.
+    if (had_vault) (void)own_chip(old_root);
+    crypto::wipe(old_root, sizeof(old_root));
     lock();
     return s;
   }
+  crypto::wipe(old_root, sizeof(old_root));
   (void)strikes_.record_success();  // fresh counter for the restored vault
   unlocked_ = true;
   (void)own_chip(root);
@@ -389,16 +404,16 @@ Status VaultSession::delete_entry(std::uint16_t slot) noexcept {
 }
 
 Status VaultSession::wipe() noexcept {
-  if (unlocked_) {
-    // The owner asked for this wipe: give the secure element back while the
-    // key to it is still known. If power fails before the erase below, the
-    // vault is still there and its next unlock takes the chip again.
-    std::uint8_t root[32];
-    if (root_from_link(root)) (void)binder_.release(root);
-    crypto::wipe(root, sizeof(root));
-  }
+  // The owner asked for this wipe: keep the key to the secure element until the
+  // vault is gone, then give the element back. Not before: it would answer any
+  // number of PINs while the vault is still there. If power fails in between,
+  // the next new vault needs the old 24 words once.
+  std::uint8_t root[32];
+  const bool linked = unlocked_ && root_from_link(root);
   lock();
   const bool a = store_.wipe();
+  if (a && linked) (void)binder_.release(root);
+  crypto::wipe(root, sizeof(root));
   // Clear the strikes only once the vault erase is verified. If it failed,
   // the strikes stay at the limit and the next boot or unlock wipes again.
   if (!a) return Status::kFlashError;

@@ -15,13 +15,19 @@ constexpr Fixed kFixed[] = {
     {17U, 17U, 0x00U},
     {19U, 19U, 0x00U},  // ChipMode: default clock, 1.3 s watchdog
     {68U, 71U, 0x00U},  // UseLock, VolatileKeyPermission, SecureBoot off
-    {75U, 85U, 0x00U},  // reserved, UserExtra, UserExtraAdd
+    {73U, 83U, 0x00U},  // KdfIvStr, reserved
     {88U, 89U, 0xFFU},  // no single slot is locked
     {92U, 95U, 0x00U},  // X.509 format
 };
 
-int first_fixed_difference(const std::uint8_t* cfg) noexcept {
-  for (const Fixed& f : kFixed) {
+constexpr Fixed kFactoryOnly[] = {
+    {72U, 72U, 0x00U},  // KdfIvLoc, which the plan sets
+    {84U, 85U, 0x00U},  // UserExtra, UserExtraAdd
+};
+
+template <std::size_t N>
+int first_other(const std::uint8_t* cfg, const Fixed (&table)[N]) noexcept {
+  for (const Fixed& f : table) {
     for (std::size_t i = f.first; i <= f.last; ++i) {
       if (cfg[i] != f.value) return static_cast<int>(i);
     }
@@ -38,6 +44,7 @@ void apply(std::uint8_t cfg[kConfigBytes]) noexcept {
     cfg[kOffKeyConfig + 2U * s] = lo(key_config(s));
     cfg[kOffKeyConfig + 2U * s + 1U] = hi(key_config(s));
   }
+  cfg[kOffKdfIvLoc] = kKdfIvOff;
   cfg[kOffChipOptions] = lo(kChipOptions);
   cfg[kOffChipOptions + 1U] = hi(kChipOptions);
 }
@@ -49,7 +56,7 @@ int first_difference(const std::uint8_t cfg[kConfigBytes]) noexcept {
   for (std::size_t i = 0; i < kConfigBytes; ++i) {
     if (cfg[i] != want[i]) return static_cast<int>(i);
   }
-  return first_fixed_difference(cfg);
+  return first_other(cfg, kFixed);
 }
 
 int first_not_factory(const std::uint8_t cfg[kConfigBytes]) noexcept {
@@ -62,7 +69,8 @@ int first_not_factory(const std::uint8_t cfg[kConfigBytes]) noexcept {
       if (cfg[c + i] != (i < 4U ? 0xFFU : 0x00U)) return static_cast<int>(c + i);
     }
   }
-  return first_fixed_difference(cfg);
+  const int at = first_other(cfg, kFactoryOnly);
+  return at != -1 ? at : first_other(cfg, kFixed);
 }
 
 }  // namespace knd::drv::atecc_plan

@@ -1,6 +1,7 @@
 // Vault storage, strike log and key handling, including exhaustive power-cut
 // injection: every flash operation of a write is interrupted in turn and the
 // vault must come back with either the old or the new content, never neither.
+#include <algorithm>
 #include <cstdint>
 #include <cstring>
 #include <vector>
@@ -63,6 +64,72 @@ void record_log_basics() {
   CHECK_EQ(rec[8], 69);
   CHECK_EQ(again.latest_seq(), 70U);
   CHECK_EQ(flash.prog_errors, 0);
+}
+
+// append(alone): no older record stays readable, and there is a valid one at
+// every moment, whatever fails.
+void record_log_alone() {
+  constexpr std::uint32_t kMagic = 0x47464E4BU;
+  const auto newest = [](sim::SimFlash& flash, RecordLog& log) {
+    std::uint8_t rec[64] = {};
+    CHECK(log.load(rec));
+    CHECK_EQ(flash.prog_errors, 0);
+    return static_cast<int>(rec[8]);
+  };
+  const auto records = [](sim::SimFlash& flash) {
+    int n = 0;
+    for (std::uint32_t at = 62U * 2048U; at < 64U * 2048U; at += 64U) {
+      std::uint32_t m = 0;
+      std::memcpy(&m, flash.mem.data() + at, 4);
+      if (m == kMagic) ++n;
+    }
+    return n;
+  };
+  const auto append = [](RecordLog& log, int v, bool alone) {
+    std::uint8_t rec[64] = {};
+    rec[8] = static_cast<std::uint8_t>(v);
+    return log.append(rec, 0U, alone);
+  };
+  for (const int before : {0, 1, 5, 32, 40}) {  // 32 records fill a page
+    int cuts = 0;
+    for (long cut = -1; cut < 12; ++cut) {
+      for (const bool power_loss : {false, true}) {
+        sim::SimFlash flash;
+        RecordLog log(flash, 62, 63, 64, kMagic);
+        for (int i = 1; i <= before; ++i) CHECK(append(log, i, false));
+        flash.ops_until_cut = cut;
+        const bool ok = append(log, 100, true);
+        const bool hit = flash.dead;
+        cuts += hit ? 1 : 0;
+        flash.reboot();
+        RecordLog fresh(flash, 62, 63, 64, kMagic);
+        RecordLog& next = power_loss ? fresh : log;  // or one operation failed and the Key runs on
+        if (power_loss && (before > 0 || ok)) {
+          CHECK_EQ(newest(flash, next), ok ? 100 : before);
+          next.drop_older();
+          if (ok) CHECK_EQ(records(flash), 1);
+        }
+        if (!hit) CHECK_EQ(records(flash), 1);
+        // Again, with a second failure on the way: still never without a record.
+        flash.ops_until_cut = 1;
+        CHECK(!append(next, 101, true));
+        flash.reboot();
+        if (before > 0 || ok) {
+          RecordLog look(flash, 62, 63, 64, kMagic);
+          CHECK_EQ(newest(flash, look), ok ? 100 : before);
+        }
+        CHECK(append(next, 102, true));
+        CHECK_EQ(records(flash), 1);
+        CHECK(append(next, 103, false));
+        RecordLog last(flash, 62, 63, 64, kMagic);
+        CHECK_EQ(newest(flash, last), 103);
+        CHECK_EQ(records(flash), 2);
+        last.drop_older();  // the state of every day: nothing to finish
+        CHECK_EQ(records(flash), 2);
+      }
+    }
+    CHECK(cuts > 4);
+  }
 }
 
 void provision_and_roundtrip() {
@@ -311,6 +378,38 @@ void strike_log_power_cuts() {
   }
 }
 
+// void_strike() takes back one strike, never more, and a power cut in it
+// never lowers the count further.
+void strike_log_void() {
+  for (int pre = 0; pre < 260; ++pre) {
+    for (long cut = -1; cut < 12; ++cut) {
+      if (cut >= 0 && pre < 240) continue;
+      sim::SimFlash flash;
+      sim::SimBattery batt;
+      StrikeLog log(flash, batt);
+      CHECK(log.load(false) == Status::kOk);
+      for (int i = 0; i < pre; ++i) {  // three failed tries at most, many voided ones
+        CHECK(log.record_strike() == Status::kOk);
+        if (i % 90 > 2) CHECK(log.void_strike() == Status::kOk);
+      }
+      const std::uint32_t before = log.outstanding();
+      CHECK(before <= 9U);
+      flash.ops_until_cut = cut;
+      const Status s = log.void_strike();
+      flash.reboot();
+      StrikeLog after(flash, batt);
+      CHECK(after.load(true) == Status::kOk);
+      const std::uint32_t want = before == 0U ? 0U : before - 1U;
+      CHECK(after.outstanding() >= want && after.outstanding() <= before + 1U);
+      if (s == Status::kOk) {
+        CHECK_EQ(after.outstanding(), want);
+        CHECK_EQ(log.outstanding(), want);
+      }
+      CHECK_EQ(flash.prog_errors, 0);
+    }
+  }
+}
+
 // Power cut at every flash operation of an entry update: after reboot the
 // slot holds either the old or the new entry, and other slots are intact.
 void vault_power_cuts() {
@@ -511,11 +610,18 @@ void no_strike_when_the_chip_is_silent() {
   CHECK(b.session.unlock(kPin, sizeof(kPin)) == Status::kOk);
   check_all_good(b, backup_key);
 
-  // bind() fails although the chip has tries left: the strike stays.
+  // bind() fails although the chip has tries left: nobody checked that PIN, so
+  // it is no strike, and a failing chip never wipes the vault.
+  CHECK(b.session.unlock(kWrongPin, sizeof(kWrongPin)) == Status::kWrongPin);
   b.binder.fail = true;
-  CHECK(b.session.unlock(kPin, sizeof(kPin)) == Status::kBinderError);
-  CHECK_EQ(b.strikes.outstanding(), 1U);
-  CHECK(!b.session.unlocked() && !b.session.limit_refilled());
+  for (int i = 0; i < 300; ++i) {
+    CHECK(b.session.unlock(kPin, sizeof(kPin)) == Status::kBinderError);
+    CHECK_EQ(b.strikes.outstanding(), 1U);
+    CHECK(!b.session.unlocked() && !b.session.limit_refilled());
+  }
+  b.binder.fail = false;
+  CHECK(b.session.unlock(kPin, sizeof(kPin)) == Status::kOk);
+  check_all_good(b, backup_key);
 }
 
 void provision_needs_a_free_chip() {
@@ -573,7 +679,16 @@ void wipes_and_the_chip() {
   CHECK(r.binder.owned_by(nullptr));
   CHECK(r.session.provision(kPin, sizeof(kPin), backup_key, kFastKdf) == Status::kOk);
   check_all_good(r, backup_key);
-  // ... but not from a locked one.
+  // ... but not before the vault is gone: a chip under the public key would
+  // answer any number of PINs.
+  r.flash.ops_until_cut = 1;
+  CHECK(r.session.wipe() == Status::kFlashError);
+  CHECK(owned(r, backup_key));
+  r.flash.reboot();
+  CHECK(r.session.wipe() == Status::kWiped);
+  CHECK(r.session.release_chip(backup_key) == Status::kOk);
+  // Not from a locked one either.
+  CHECK(r.session.provision(kPin, sizeof(kPin), backup_key, kFastKdf) == Status::kOk);
   r.session.lock();
   CHECK(r.session.wipe() == Status::kWiped);
   CHECK(owned(r, backup_key));
@@ -783,9 +898,20 @@ void faults_in_unlock() {
               [&](Rig& r, Status, bool) { check_vault_heals(r, kPin, sizeof(kPin)); });
 }
 
+// Is this PIN wrap anywhere in the vault's flash?
+bool wrap_in_flash(const Rig& r, const WrappedKey& w) {
+  const auto* at = reinterpret_cast<const std::uint8_t*>(&w);
+  return std::search(r.flash.mem.begin(), r.flash.mem.end(), at, at + sizeof(w)) != r.flash.mem.end();
+}
+
 void faults_in_change_pin() {
   Rig base;
   make_vault(base);
+  for (std::uint16_t i = 0; i < 12; ++i) {  // older headers in both header pages
+    CHECK(base.session.write_entry(20, make_entry("x", "y")) == Status::kOk);
+  }
+  const WrappedKey old_wrap = base.store.header().keys.pin_wrap;
+  CHECK(wrap_in_flash(base, old_wrap));
   int old_pin = 0, new_pin = 0;
   with_faults("change_pin", base,
               [](Rig& r) {
@@ -800,6 +926,9 @@ void faults_in_change_pin() {
                 const bool is_old = o.session.unlock(kPin, sizeof(kPin)) == Status::kOk;
                 if (s == Status::kOk) CHECK(!is_old);
                 ++(is_old ? old_pin : new_pin);
+                // Once the new PIN counts, a flash dump is no use to someone
+                // who knows only the old one.
+                CHECK_EQ(wrap_in_flash(o, old_wrap), is_old);
                 if (is_old) check_vault_heals(r, kPin, sizeof(kPin));
                 else check_vault_heals(r, kNewPin, sizeof(kNewPin));
                 CHECK(entry_ok(r));
@@ -819,6 +948,7 @@ void faults_in_wipe() {
               [&](Rig& r, Status s, bool hit) {
                 if (!hit) CHECK(s == Status::kWiped);
                 if (r.store.provisioned()) {
+                  CHECK(owned(r, backup_key));  // never a vault with a free chip
                   check_vault_heals(r, kPin, sizeof(kPin));
                 } else {
                   // Handed back, or (chip silent) the old words are needed.
@@ -944,11 +1074,13 @@ void attacker_gets_ten_answers() {
 
 int main() {
   record_log_basics();
+  record_log_alone();
   provision_and_roundtrip();
   tamper_detection();
   strike_log_and_wipe();
   strike_log_rotation();
   strike_log_power_cuts();
+  strike_log_void();
   strike_log_fails_closed();
   vault_power_cuts();
   change_pin_and_trng_failure();

@@ -80,10 +80,14 @@ class VaultStore {
   bool provisioned() const noexcept { return provisioned_; }
   const HeaderRecord& header() const noexcept { return header_; }
 
+  // Enough charge for a flash write? Every commit asks this itself.
+  [[nodiscard]] bool battery_ok() noexcept;
+
   // Erases both banks and writes the first header (generation 1).
   [[nodiscard]] Status format(const KeyBlock& keys) noexcept;
 
-  // Replaces the key block (PIN change) with one header commit.
+  // Replaces the key block (PIN change) with one header commit, and erases the
+  // older headers: they hold the MVK wrapped under the old PIN.
   [[nodiscard]] Status update_keys(const KeyBlock& keys) noexcept;
 
   // Decrypts one slot. kEmpty if unused, kAuthFailed on tamper/corruption.
@@ -122,10 +126,10 @@ class VaultStore {
 
  private:
   std::uint32_t data_page_index(std::uint32_t page_in_bank, bool bank_b) const noexcept;
-  bool battery_ok() noexcept;
   bool page_blank(std::uint32_t page) noexcept;
+  // `alone`: erases the older headers too (they hold wraps of older PINs).
   Status commit_header(std::uint32_t new_live_map, const KeyBlock& keys,
-                       std::uint32_t min_generation = 0U) noexcept;
+                       std::uint32_t min_generation = 0U, bool alone = false) noexcept;
 
   hal::IFlash& flash_;
   hal::IBattery& battery_;

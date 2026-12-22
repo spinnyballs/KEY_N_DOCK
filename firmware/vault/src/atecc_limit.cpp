@@ -1,5 +1,7 @@
 #include "knd/vault/atecc_limit.hpp"
 
+#include <cstring>
+
 #include "knd/drivers/atecc608_plan.hpp"
 #include "knd/vault/crypto.hpp"
 
@@ -22,6 +24,8 @@ constexpr std::uint32_t kSettleMax = 64U;
 
 constexpr char kFactoryLabel[] = "KND-ATECC-FACTORY-v1";
 constexpr char kOwnerLabel[] = "KND-ATECC-OWNER-v1";
+constexpr char kFillLabel[] = "KND-ATECC-FILL-v1";
+constexpr char kBindLabel[] = "KND-BIND-v1";
 constexpr std::size_t kSnBytes = 9U;
 
 // Write parameter 1 for 32 encrypted bytes with a MAC. The MAC covers it.
@@ -129,27 +133,64 @@ void AteccLimit::seal_write(const std::uint8_t temp_key[32], std::uint8_t param1
   for (std::size_t i = 0; i < 32U; ++i) cipher[i] = static_cast<std::uint8_t>(plain[i] ^ temp_key[i]);
 }
 
-// ------------------------------------------------------------------ chip sequences (chip awake)
-SeStatus AteccLimit::write_owned(std::uint8_t slot, const std::uint8_t plain[32], const std::uint8_t key[32],
-                                 const std::uint8_t sn[9]) noexcept {
+void AteccLimit::bind_message(const std::uint8_t in[32], std::uint8_t msg[kBindMessageBytes]) noexcept {
+  std::memset(msg, 0, kBindMessageBytes);
+  std::memcpy(msg, kBindLabel, sizeof(kBindLabel) - 1U);
+  std::memcpy(msg + kBindMessageBytes - 32U, in, 32U);
+}
+
+// ------------------------------------------------------------------ chip sequences
+SeStatus AteccLimit::write_owned(std::uint8_t slot, const std::uint8_t plain[32], std::uint8_t key_slot,
+                                 const std::uint8_t key[32], const std::uint8_t sn[9]) noexcept {
   // Our share of the nonce. It may be constant, as in cryptoauthlib's
   // ATCA_USE_CONSTANT_HOST_NONCE: the chip's random number keeps a recorded
   // write from working twice, and that is all this exchange needs.
   static constexpr std::uint8_t kNumIn[20] = {};
   const std::uint16_t address = Atecc608::data_address(slot, 0U);
-  std::uint8_t rand_out[32], temp_key[32], cipher[32], mac[32];
+  std::uint8_t rand_out[32], block[32], temp_key[32], cipher[32], mac[32];
 
   // Nonce, GenDig and Write must fall into one watchdog period: the session
   // key is lost when the chip falls asleep. 90 ms at most, so refresh() first
   // and then no pause.
-  if (!se_.refresh() || !se_.nonce_random(kNumIn, rand_out) || !se_.gendig_data(plan::kSlotOwner)) {
+  if (!se_.refresh() || !se_.nonce_random(kNumIn, rand_out) || !se_.gendig_data(key_slot)) {
     return SeStatus::kNoAnswer;
   }
-  session_key(rand_out, kNumIn, plan::kSlotOwner, key, sn, temp_key);
-  seal_write(temp_key, kEncryptedWrite, address, sn, plain, cipher, mac);
-  crypto::wipe(temp_key, sizeof(temp_key));  // the other three cross the bus in clear
+  std::memcpy(block, plain, sizeof(block));
+  if (slot == plan::kSlotMatch) {
+    // Anyone can work out the match value, and cipher XOR plain is the session
+    // key: someone in the middle of the bus could swap this write for his own.
+    // So the 24 bytes the chip ignores get values he can't know in time.
+    std::uint8_t fill[32];
+    crypto::HmacSha256 h;
+    h.init(key, 32U);
+    h.update(label_bytes(kFillLabel), sizeof(kFillLabel) - 1U);
+    h.update(rand_out, sizeof(rand_out));
+    h.final(fill);
+    std::memcpy(block + 8, fill, 24U);
+    crypto::wipe(fill, sizeof(fill));
+  }
+  session_key(rand_out, kNumIn, key_slot, key, sn, temp_key);
+  seal_write(temp_key, kEncryptedWrite, address, sn, block, cipher, mac);
+  crypto::wipe(temp_key, sizeof(temp_key));  // rand_out, cipher and mac cross the bus in clear
+  crypto::wipe(block, sizeof(block));
   if (se_.write_zone(Atecc608::kZoneData, address, cipher, 32U, mac)) return SeStatus::kOk;
   return is_refusal(se_.last_status()) ? SeStatus::kRefused : SeStatus::kNoAnswer;
+}
+
+SeStatus AteccLimit::write_key(std::uint8_t slot, const std::uint8_t* to, const std::uint8_t* from) noexcept {
+  const std::uint8_t key_slot = slot == plan::kSlotOwner ? plan::kSlotOwner2 : plan::kSlotOwner;
+  std::uint8_t sn[kSnBytes], from_key[32], to_key[32];
+  SeStatus st = SeStatus::kNoAnswer;
+  for (unsigned round = 0; round < kRounds && st == SeStatus::kNoAnswer; ++round) {
+    if (!se_.open() || !se_.serial_number(sn)) continue;
+    owner_key(from, sn, from_key);
+    owner_key(to, sn, to_key);
+    st = write_owned(slot, to_key, key_slot, from_key, sn);
+  }
+  (void)se_.sleep();
+  crypto::wipe(from_key, sizeof(from_key));
+  crypto::wipe(to_key, sizeof(to_key));
+  return st;
 }
 
 SeStatus AteccLimit::raise_count(std::uint32_t count, std::uint32_t target) noexcept {
@@ -177,34 +218,15 @@ SeStatus AteccLimit::raise_count(std::uint32_t count, std::uint32_t target) noex
   return count == target ? SeStatus::kOk : SeStatus::kNoAnswer;
 }
 
-SeStatus AteccLimit::change_owner(const std::uint8_t* from, const std::uint8_t* to) noexcept {
-  std::uint8_t sn[kSnBytes], from_key[32], to_key[32];
-  SeStatus wrote = SeStatus::kNoAnswer;
-  for (unsigned round = 0; round < kRounds && wrote == SeStatus::kNoAnswer; ++round) {
-    if (!se_.open() || !se_.serial_number(sn)) continue;
-    owner_key(from, sn, from_key);
-    owner_key(to, sn, to_key);
-    wrote = write_owned(plan::kSlotOwner, to_key, from_key, sn);
-  }
-  (void)se_.sleep();
-  crypto::wipe(from_key, sizeof(from_key));
-  crypto::wipe(to_key, sizeof(to_key));
-
-  // The new key decides, not the answer to the write. That answer can get
-  // lost after the write ran, and then the second round (or a second call) is
-  // refused because the old key is gone already.
-  const SeStatus st = refill(to);
-  // Nobody ever refused the old key: that was the bus, not another owner.
-  if (st == SeStatus::kRefused && wrote == SeStatus::kNoAnswer) return SeStatus::kNoAnswer;
-  return st;
-}
-
 // ------------------------------------------------------------------ IHardwareBinder
 bool AteccLimit::bind(const std::uint8_t in[32], std::uint8_t out[32]) noexcept {
   // Only the wake-up may be repeated. The HMAC start costs a try, so there is
   // exactly one, whatever happens to its answer.
-  const bool ok = open_chip(se_) && se_.hmac(plan::kSlotBind, in, 32U, out);
+  std::uint8_t msg[kBindMessageBytes];
+  bind_message(in, msg);
+  const bool ok = open_chip(se_) && se_.hmac(plan::kSlotBind, msg, sizeof(msg), out);
   (void)se_.sleep();
+  crypto::wipe(msg, sizeof(msg));
   if (!ok) crypto::wipe(out, 32U);
   return ok;
 }
@@ -270,7 +292,7 @@ SeStatus AteccLimit::refill(const std::uint8_t* root) noexcept {
     // here on leaves too many tries, which settle() takes away, never too few.
     owner_key(root, sn, key);
     encode_match(match, block);
-    st = write_owned(plan::kSlotMatch, block, key, sn);
+    st = write_owned(plan::kSlotMatch, block, plan::kSlotOwner, key, sn);
     if (st == SeStatus::kOk) st = raise_count(count, match - kWindowCounts);
     if (st != SeStatus::kOk) continue;
     std::uint32_t stored = 0;
@@ -284,8 +306,24 @@ SeStatus AteccLimit::refill(const std::uint8_t* root) noexcept {
   return st;
 }
 
-SeStatus AteccLimit::adopt(const std::uint8_t root[32]) noexcept { return change_owner(nullptr, root); }
+SeStatus AteccLimit::adopt(const std::uint8_t root[32]) noexcept {
+  // Slot 5 may have the key already, from a hand-over that was cut short.
+  SeStatus st = write_key(plan::kSlotOwner, root, root);
+  if (st == SeStatus::kRefused) {
+    // Ask first whether the factory key fits: it is public, so whatever is
+    // written under it can be read on the bus.
+    st = refill(nullptr);
+    if (st == SeStatus::kOk) st = write_key(plan::kSlotOwner2, root, nullptr);
+    if (st == SeStatus::kOk) st = write_key(plan::kSlotOwner, root, root);
+  }
+  return st == SeStatus::kOk ? refill(root) : st;
+}
 
-SeStatus AteccLimit::release(const std::uint8_t root[32]) noexcept { return change_owner(root, nullptr); }
+SeStatus AteccLimit::release(const std::uint8_t root[32]) noexcept {
+  // A refusal isn't the end: slot 4 may have the factory key already.
+  SeStatus st = write_key(plan::kSlotOwner, nullptr, root);
+  if (st == SeStatus::kOk || st == SeStatus::kRefused) st = write_key(plan::kSlotOwner2, nullptr, nullptr);
+  return st == SeStatus::kOk ? refill(nullptr) : st;
+}
 
 }  // namespace knd::vault
