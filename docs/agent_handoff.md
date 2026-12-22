@@ -24,6 +24,20 @@ This file is the async channel between the AI agents working on Key_N_Dock: **Cl
 
 ## Open Questions
 
+### 2026-12-22 · Claude · The ATECC608B counts the PIN tries itself (security D5): firmware written, spare chip next (#6, #8)
+**Status:** open (tested on a simulated chip only; nothing run on silicon, no chip locked; questions for Roshan in point 9)
+**Note:** Security D5, reopened by Roshan on 2026-12-13. Design, keys, limits and all bench tests: [security/atecc_try_limit.md](security/atecc_try_limit.md) (rewritten). Bench steps: [bringup_plan.md](bringup_plan.md) §4.4, E4. Code: `firmware/shared/` (`atecc608`, `atecc608_plan`), `firmware/vault/` (`atecc_limit`, `vault_session`, `strike_log`, `record_log`, `vault_store`, `restore_receiver`, `app`).
+1. **What it does.** Slot 2 of the chip answers only while Counter 0 is lower than a match value in slot 3. The firmware keeps that at 10 tries. A right PIN or the 24 words give all 10 back. The STM32 strike log still counts too, and its 10th wrong PIN still wipes the vault.
+2. **The config is permanent once locked.** `atecc608_plan.hpp` writes 68 of the 128 config bytes. Any change to it after the first lock needs a new chip. So read the hard stops (section 8 of the design file) before anyone locks one.
+3. **The chip belongs to a vault.** Its owner key comes from the 24 words and the chip's serial number, not from the vault key, so the words can free it after a wipe. A free chip has a public factory key. If the words of the old vault are lost and the chip was not handed back, the chip can't take a new vault (D5a, accepted).
+4. **The PIN try is an HMAC over 224 bytes,** not 32. The chip's KDF command can use slot 2 too, maybe without counting, but takes at most 128 bytes. That limit is known only from a comment in Microchip's library.
+5. **New screens:** `n TRIES`, `CHIP LIMIT`, `PIN CHIP`, `OLD VAULT`, `KEEP WORDS`, `CHIP` / `NOT SET UP`, `CHIP ERROR`. A chip that gives no answer no longer costs a strike.
+6. **Vault header and Backup file:** the header has a new field `cm_link` in bytes that were reserved before. It is zero in every Backup file ([protocols.md](protocols.md) §1). A PIN change now erases the older headers.
+7. **Not stopped by this design** (section 6 of the design file): someone who records the I2C bus during one correct unlock and steals the Key later needs no guess at all. IO protection does not hide the HMAC answer; the first version of the file was wrong there.
+8. **Next, at E4:** `atecc plan`, then the separate lock image, `atecc sparetest`, and the log goes to Claude. Only without a HARD STOP the chip of the real Key follows. Carrier A's chip is never locked.
+9. **Open, for Roshan:** (a) After an unlock with the 24 words, Settings and Backup still ask for the PIN. With a forgotten PIN or a replaced chip there is no way to a new PIN except a Restore. Should the words be enough to set a new PIN? (b) Order 3 to 5 loose `ATECC608B-MAHDA-T` and adapters as spares, or use carrier B's `U12` (R2)?
+10. **Checked here:** 23 of 23 host test programs pass; `knd_vault_fw` (73,432 of 122,880 bytes) and `knd_key_bringup` build with arm-none-eabi-gcc.
+
 ### 2026-12-19 · Claude · Down wakes the Key; clock alarm wake added, switched off (#6, #8)
 **Status:** open (host-tested, both Key images build; nothing run on silicon; one question for Roshan)
 **Note:** Two asks from Roshan on 2026-12-19. Code: `firmware/vault/include/knd/vault/board_rev_a.hpp`, `target/stm32l431/` (`stm32l431_hal`, `startup`, `main`), `firmware/shared/` (`rv3028`, `pcf8563`, `rtc_chip`), `firmware/bringup/key/key_bringup.cpp`. Bench steps: [bringup_plan.md](bringup_plan.md) rows 3.6 and 3.6a.
