@@ -130,7 +130,8 @@ elseif(KND_TARGET STREQUAL "host")
 endif()
 
 if(KND_BUILD_HOST_TESTS)
-  foreach(t test_crypto test_storage test_totp test_comms test_ir_backup test_restore test_app)
+  foreach(t test_crypto test_storage test_totp test_comms test_ir_backup test_restore test_app
+            test_atecc_limit)
     add_executable(vault_${t} tests/${t}.cpp)
     target_include_directories(vault_${t} PRIVATE tests)
     target_link_libraries(vault_${t} PRIVATE knd_vault_core)
