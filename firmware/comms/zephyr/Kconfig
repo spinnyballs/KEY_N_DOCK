@@ -9,4 +9,22 @@ config KND_BRINGUP
 	  power-up. Never prints keystrokes, passkeys or payloads. Not for
 	  production: the product image keeps printk and the console off.
 
+config KND_FLASH_TEST
+	bool "Bring-up: try to write the protected program flash"
+	depends on KND_BRINGUP
+	help
+	  At power-up, after the program flash was made read-only
+	  (src/lockdown.c), writes one word to an unused protected page and
+	  prints over RTT whether that was blocked. A blocked write may stop
+	  the chip with a fault, so this image is for this one test.
+
+config KND_RELEASE
+	bool "Release image for real Keys: locks the debug port"
+	help
+	  Built with -DEXTRA_CONF_FILE=release.conf. The first boot closes the
+	  SWD debug port (UICR.APPROTECT, and CONFIG_NRF_APPROTECT_LOCK on
+	  newer chips). Only a full erase (knd_flash.ps1 comms recover) opens
+	  it again. The build stops if printk, console, RTT, logging, a shell
+	  or the bring-up options are on.
+
 source "Kconfig.zephyr"
