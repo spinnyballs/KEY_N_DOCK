@@ -10,21 +10,36 @@ namespace knd::vault {
 bool TrngHealth::feed(const std::uint8_t* data, std::size_t len) noexcept {
   for (std::size_t i = 0; i < len && fault_ == Fault::kNone; ++i) {
     const std::uint8_t b = data[i];
-    run_ = (run_ > 0U && b == last_) ? run_ + 1U : 1U;
-    last_ = b;
+    run_ = (run_ > 0U && b == static_cast<std::uint8_t>(last8_)) ? run_ + 1U : 1U;
+    last8_ = last8_ << 8 | b;
+
+    // The first 8 bytes of these 1024 once more: the TRNG goes round in a circle.
+    const bool came_back = in_cycle_ >= sizeof(mark_) && last8_ == mark_;
+    ++in_cycle_;
+    if (in_cycle_ == sizeof(mark_)) mark_ = last8_;
+    if (in_cycle_ == kCycleBytes) in_cycle_ = 0U;
+
     if (in_window_ == 0U) {
       first_ = b;
       same_ = 0U;
       ones_ = 0U;
+      changed_ = 0U;
     }
     if (b == first_) ++same_;
     for (std::uint32_t v = b; v != 0U; v >>= 1) ones_ += v & 1U;
-    if (++in_window_ == kWindowBytes) in_window_ = 0U;
+    ++in_window_;
+    // At the end of each word but the first: compare it with the one before.
+    if (in_window_ >= 8U && in_window_ % 4U == 0U) changed_ |= static_cast<std::uint32_t>(last8_ ^ last8_ >> 32);
+    if (in_window_ == kWindowBytes) in_window_ = 0U;
 
     if (run_ >= kRepeatLimit) {
       fault_ = Fault::kRepeated;
+    } else if (came_back) {
+      fault_ = Fault::kCycle;
     } else if (same_ >= kSameLimit) {
       fault_ = Fault::kProportion;
+    } else if (in_window_ == 0U && changed_ != 0xFFFFFFFFU) {
+      fault_ = Fault::kStuckBit;
     } else if (in_window_ == 0U &&
                (ones_ >= kWindowBytes * 4U + kOnesOff || ones_ <= kWindowBytes * 4U - kOnesOff)) {
       fault_ = Fault::kBiased;
@@ -76,18 +91,22 @@ bool MixedTrng::read_second(std::uint8_t out[32]) noexcept {
 }
 
 bool MixedTrng::begin() noexcept {
-  if (state_ != State::kNew) return state_ == State::kReady;
-  for (int round = 0; round < kSelfTestRounds; ++round) {
-    fault_ = TrngHealth::Fault::kNone;
-    health_ = TrngHealth{};
-    if (self_test_and_seed()) {
-      state_ = State::kReady;
-      return true;
-    }
-    if (fault_ != TrngHealth::Fault::kHardware) break;
+  for (int round = 0; round < kSelfTestRounds && (state_ == State::kNew || state_ == State::kRetry); ++round) {
+    try_to_start();
   }
-  give_up();
-  return false;
+  return state_ == State::kReady;
+}
+
+void MixedTrng::try_to_start() noexcept {
+  fault_ = TrngHealth::Fault::kNone;
+  health_ = TrngHealth{};
+  if (self_test_and_seed()) {
+    state_ = State::kReady;
+  } else if (fault_ == TrngHealth::Fault::kHardware) {
+    state_ = State::kRetry;
+  } else {
+    give_up();
+  }
 }
 
 bool MixedTrng::self_test_and_seed() noexcept {
@@ -130,6 +149,7 @@ void MixedTrng::step(const char label[4], const std::uint8_t* data, std::size_t 
 }
 
 bool MixedTrng::fill(std::uint8_t* out, std::size_t len) noexcept {
+  if (state_ == State::kRetry) try_to_start();
   if (state_ != State::kReady) {
     crypto::wipe(out, len);
     return false;

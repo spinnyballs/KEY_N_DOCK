@@ -202,8 +202,11 @@ int main() {
 
   // All random numbers: STM32 TRNG + ATECC608B + UID, after a self-test. If
   // that fails, everything that needs a new number says so and stops (setup,
-  // new passwords, pairing, saving). The pool is in RAM, which STOP2 keeps.
-  static stm32::AteccEntropy atecc_random(atecc);
+  // new passwords, pairing, saving). For an error of the TRNG itself (fault 1)
+  // the next request tries again; if its 48 MHz clock did not start at all,
+  // that helps after the next STOP2, which starts the clock afresh.
+  // The pool is in RAM, which STOP2 keeps.
+  static stm32::AteccEntropy atecc_random(i2c, clock);
   static vault::MixedTrng trng(hw_trng, atecc_random, stm32::read_chip_uid().b);
   [[maybe_unused]] const bool rng_ok = trng.begin();
   KND_LOG("RNG self-test %s (fault %u), ATECC608B random counts: %s\r\n", rng_ok ? "ok" : "FAILED",

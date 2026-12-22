@@ -36,9 +36,15 @@
 #include <algorithm>
 #include <bitset>
 #include <cstdint>
+#include <cstdlib>
 #include <cstring>
+#include <memory>
+#include <new>
 #include <string>
 #include <vector>
+#if defined(__unix__)
+#include <pthread.h>
+#endif
 
 #include "check.hpp"
 #include "entropy_atecc.hpp"
@@ -51,6 +57,13 @@
 #include "knd/vault/vault_session.hpp"
 #include "knd/vault/vault_store.hpp"
 #include "sim_hal.hpp"
+#include "sim_io.hpp"
+
+#if defined(__unix__)
+// For no_secrets_left_on_the_stack(): ASan would otherwise move the locals to
+// a stack of its own, where that test does not look.
+extern "C" const char* __asan_default_options() { return "detect_stack_use_after_return=0"; }
+#endif
 
 using knd::vault::MixedTrng;
 using knd::vault::TrngHealth;
@@ -111,6 +124,8 @@ class FakeTrng final : public knd::hal::ITrng {
   long good_bytes = -1;     // >= 0: reports an error once this many bytes are out
   int calls = 0;
   std::size_t given = 0;
+  std::uint32_t stuck = 0;     // these bits of every 32-bit word (first byte = bits 0-7) ...
+  std::uint32_t stuck_to = 0;  // ... always have this value
   Stream good;
   Stream coin;
 
@@ -124,7 +139,8 @@ class FakeTrng final : public knd::hal::ITrng {
     for (std::size_t i = 0; i < len; ++i) {
       if (good_bytes == 0) return false;
       if (good_bytes > 0) --good_bytes;
-      out[i] = byte();
+      const unsigned at = 8U * (given % 4U);
+      out[i] = static_cast<std::uint8_t>((byte() & ~(stuck >> at)) | ((stuck_to & stuck) >> at));
       ++given;
     }
     return true;
@@ -185,22 +201,45 @@ Bytes take(knd::hal::ITrng& rng, std::size_t n) {
   return b;
 }
 
-// Whether `needle` is anywhere in the memory of `obj` (what a RAM dump shows).
-bool in_ram_of(const MixedTrng& obj, const Bytes& needle) {
+// What a RAM dump of `obj` shows.
+Bytes ram_of(const MixedTrng& obj) {
   const auto* p = reinterpret_cast<const std::uint8_t*>(&obj);
-  return std::search(p, p + sizeof(obj), needle.begin(), needle.end()) != p + sizeof(obj);
+  return Bytes(p, p + sizeof(obj));
+}
+
+bool contains(const Bytes& ram, const Bytes& needle) {
+  return std::search(ram.begin(), ram.end(), needle.begin(), needle.end()) != ram.end();
+}
+
+bool in_ram_of(const MixedTrng& obj, const Bytes& needle) { return contains(ram_of(obj), needle); }
+
+// The formulas of entropy.hpp once more, for a test that plays the attacker.
+Bytes step_of(const std::uint8_t pool[32], const char* label, std::uint64_t n, const Bytes& data) {
+  Bytes m(label, label + 4);
+  for (int i = 0; i < 8; ++i) m.push_back(static_cast<std::uint8_t>(n >> (8 * i)));
+  m.insert(m.end(), data.begin(), data.end());
+  Bytes out(32);
+  knd::crypto::hmac_sha256(pool, 32, m.data(), m.size(), out.data());
+  return out;
+}
+
+Bytes next_bytes(Stream s, std::size_t n) {  // a copy: the stream itself does not move
+  Bytes b;
+  while (b.size() < n) b.push_back(s.next());
+  return b;
 }
 
 // ------------------------------------------------------------------ health tests
 // A window of 512 bytes with exactly 2048 ones and no byte more than 8 times:
-// the 70 byte values with four ones, in a cycle.
+// the 70 byte values with four ones, over and over, each time in a new order.
 Bytes balanced_window() {
   Bytes four;
   for (unsigned v = 0; v < 256U; ++v) {
     if (std::bitset<8>(v).count() == 4U) four.push_back(static_cast<std::uint8_t>(v));
   }
+  static constexpr std::size_t kStep[8] = {1, 3, 9, 11, 13, 17, 19, 23};  // none shares a factor with 70
   Bytes w;
-  for (std::size_t i = 0; i < 512U; ++i) w.push_back(four[i % four.size()]);
+  for (std::size_t i = 0; i < 512U; ++i) w.push_back(four[i * kStep[i / 70U] % 70U]);
   return w;
 }
 
@@ -253,6 +292,38 @@ void health_limits() {
     }
   }
 
+  // Stuck bit: each of the 32 bits of a word has to change at least once in a
+  // window, at the first or the last word if need be. Also in a later window.
+  const Bytes random = next_bytes(Stream("test trng", 3), 1024);
+  CHECK(feed(random) == Fault::kNone);
+  for (unsigned bit = 0; bit < 32U; ++bit) {
+    for (const std::size_t window : {0U, 1U}) {
+      for (const std::size_t changes_at : {0U, 127U, 128U}) {  // 128 = in no word of this window
+        for (const unsigned value : {0U, 1U}) {
+          w = random;
+          for (std::size_t word = 0; word < 128U; ++word) {
+            std::uint8_t& b = w[window * 512U + word * 4U + bit / 8U];
+            const unsigned v = word == changes_at ? value ^ 1U : value;
+            b = static_cast<std::uint8_t>((b & ~(1U << bit % 8U)) | v << bit % 8U);
+          }
+          CHECK(feed(w) == (changes_at < 128U ? Fault::kNone : Fault::kStuckBit));
+        }
+      }
+    }
+  }
+
+  // Cycle: the first 8 bytes of each 1024 must not come back within these.
+  for (const std::size_t at : {9U, 20U, 500U, 509U, 1015U, 1016U}) {
+    w = random;
+    std::copy_n(w.begin(), 7, w.begin() + static_cast<long>(at));
+    CHECK(feed(w) == Fault::kNone);
+    w[at + 7U] = w[7];
+    CHECK(feed(w) == Fault::kCycle);
+    const Bytes before = next_bytes(Stream("test trng", 5), 1024);
+    w.insert(w.begin(), before.begin(), before.end());  // the same in the second 1024
+    CHECK(feed(w) == Fault::kCycle);
+  }
+
   // A healthy source never trips it (4 MB here; the chance per window is far
   // below 2^-70), and the counters start afresh in each window.
   Stream s("test trng", 9);
@@ -266,11 +337,12 @@ void health_limits() {
 }
 
 // ------------------------------------------------------------------ start-up
+// Bytes that fail the health tests: no numbers until the next reset.
 void expect_dead(FakeTrng& hw, Fault why) {
   FakeSecond se;
   MixedTrng rng(hw, se, kUid);
   CHECK(!rng.begin());
-  CHECK(rng.fault() == why);
+  CHECK_EQ(static_cast<int>(rng.fault()), static_cast<int>(why));
   CHECK(!rng.second_source_ok());
   CHECK_EQ(se.calls, 0);
   for (const std::size_t n : kLengths) {
@@ -280,8 +352,7 @@ void expect_dead(FakeTrng& hw, Fault why) {
   }
   // Final until the next reset, even if the TRNG looks fine again.
   hw.mode = FakeTrng::Mode::kGood;
-  hw.fail_calls = 0;
-  hw.good_bytes = -1;
+  hw.stuck = 0;
   Bytes b;
   CHECK(!rng.begin());
   CHECK(!draw(rng, 32, b));
@@ -298,16 +369,36 @@ void self_test_catches_a_bad_trng() {
       {"00", Fault::kRepeated},
       {"ff", Fault::kRepeated},
       {"5a", Fault::kRepeated},
-      {"12ed34cb", Fault::kProportion},                              // one word, over and over
-      {"12ed34cb56a978870f", Fault::kProportion},                    // odd length
-      {"12ed34cb56a97887", Fault::kProportion},                      // two words in turn
-      {"12ed34cb56a978879a65bc43de2100ff", Fault::kProportion},      // four words
+      {"12ed34cb", Fault::kCycle},                                   // one word, over and over
+      {"12ed34cb56a978870f", Fault::kCycle},                         // odd length
+      {"12ed34cb56a97887", Fault::kCycle},                           // two words in turn
+      {"12ed34cb56a978879a65bc43de2100ff", Fault::kCycle},           // four words
+      {"12ed34cb56a978879a65bc43de2100ff0f1e2d3c", Fault::kCycle},   // five words
   };
   for (const Stuck& s : stuck) {
     FakeTrng hw;
     hw.mode = FakeTrng::Mode::kPattern;
     hw.pattern = hex(s.bytes);
     expect_dead(hw, s.why);
+  }
+  // Longer cycles of bytes that look random, up to what fits in the 1 KB.
+  for (const std::size_t n : {40U, 64U, 333U, 512U, 1016U}) {
+    FakeTrng hw;
+    hw.mode = FakeTrng::Mode::kPattern;
+    hw.pattern = next_bytes(Stream("test trng", 4), n);
+    expect_dead(hw, Fault::kCycle);
+  }
+  // One bit or one byte of every word stuck, the rest random.
+  for (unsigned i = 0; i < 32U; ++i) {
+    for (const std::uint32_t to : {0U, ~0U, 0x96C35A0FU}) {
+      FakeTrng hw(static_cast<std::uint8_t>(i));
+      hw.stuck = 1U << i;
+      hw.stuck_to = to;
+      expect_dead(hw, Fault::kStuckBit);
+      if (i % 8U != 0U || to != 0x96C35A0FU) continue;
+      hw.stuck = 0xFFU << i;
+      expect_dead(hw, i == 0U ? Fault::kProportion : Fault::kStuckBit);  // byte 0 also starts each window
+    }
   }
   for (const int percent : {5, 25, 35, 40, 60, 65, 75, 95}) {
     FakeTrng hw;
@@ -343,26 +434,83 @@ void self_test_retries_only_what_the_chip_reports() {
     CHECK(rng.fault() == Fault::kNone);
     CHECK_EQ(hw.given, MixedTrng::kSelfTestBytes);  // a round that failed is thrown away
   }
-  FakeTrng dead;
-  dead.fail_calls = 1000000;
-  expect_dead(dead, Fault::kHardware);
-  FakeTrng dead2;
-  dead2.fail_calls = 1000000;
-  FakeSecond se;
-  MixedTrng rng(dead2, se, kUid);
-  CHECK(!rng.begin());
-  CHECK_EQ(dead2.calls, 3);
-  // Dies in the middle of the test, for good.
-  FakeTrng half;
-  half.good_bytes = 700;
-  expect_dead(half, Fault::kHardware);
   // Bytes that fail the statistics get no second chance.
   FakeTrng flat;
   flat.mode = FakeTrng::Mode::kPattern;
   flat.pattern = {0x00};
-  MixedTrng rng2(flat, se, kUid);
-  CHECK(!rng2.begin());
+  FakeSecond se;
+  MixedTrng rng(flat, se, kUid);
+  CHECK(!rng.begin());
   CHECK(flat.given <= 64U);
+}
+
+// First bytes of a Key with this TRNG, this second source and this UID.
+Bytes first(std::uint8_t hw_seed, FakeSecond se, const std::uint8_t uid[12], std::size_t n) {
+  FakeTrng hw(hw_seed);
+  MixedTrng rng(hw, se, uid);
+  CHECK(rng.begin());
+  return take(rng, n);
+}
+
+void hardware_error_at_boot_is_not_final() {
+  // The TRNG reports an error for longer than begin() tries, for example
+  // because its 48 MHz clock is not running yet.
+  for (const long got : {0L, 700L}) {  // at once, or in the middle of the self-test
+    FakeTrng hw;
+    FakeSecond se;
+    MixedTrng rng(hw, se, kUid);
+    hw.good_bytes = got;
+    CHECK(!rng.begin());
+    CHECK(rng.fault() == Fault::kHardware);
+    // While it lasts: no numbers, and one try for each request, so that many
+    // small requests don't add up. The second source is not read for nothing.
+    for (int i = 0; i < 20; ++i) {
+      const int calls = hw.calls;
+      Bytes b;
+      CHECK(!draw(rng, i < 10 ? 1 : 32, b));
+      CHECK(all_zero(b));
+      CHECK_EQ(hw.calls, calls + 1);
+      CHECK(rng.fault() == Fault::kHardware);
+    }
+    CHECK_EQ(se.calls, 0);
+    // Then it runs: the next request does the whole start first, on new bytes,
+    // and the Key is then in the same state as one that started well at once.
+    hw.good_bytes = -1;
+    hw.good.pos = 0;
+    hw.given = 0;
+    CHECK(take(rng, 1) == first(1, FakeSecond(1), kUid, 1));
+    CHECK_EQ(hw.given, MixedTrng::kSelfTestBytes + MixedTrng::kFreshBytes);
+    CHECK_EQ(se.calls, 2);
+    CHECK(rng.fault() == Fault::kNone);
+    (void)take(rng, 1);
+    CHECK_EQ(hw.given, MixedTrng::kSelfTestBytes + 2U * MixedTrng::kFreshBytes);  // the start is done only once
+    CHECK(rng.begin());
+  }
+  // begin() may be called again too.
+  FakeTrng hw;
+  hw.fail_calls = 3;
+  FakeSecond se;
+  MixedTrng rng(hw, se, kUid);
+  CHECK(!rng.begin());
+  CHECK_EQ(hw.calls, 3);
+  CHECK(rng.begin());
+  // The late start is judged like any other: bad bytes are final there too.
+  for (const char* bad : {"00", "12ed34cb56a978879a65bc43de2100ff0f1e2d3c"}) {
+    FakeTrng hw2;
+    hw2.fail_calls = 3;
+    hw2.mode = FakeTrng::Mode::kPattern;
+    hw2.pattern = hex(bad);
+    MixedTrng rng2(hw2, se, kUid);
+    CHECK(!rng2.begin());
+    Bytes b;
+    CHECK(!draw(rng2, 1, b));
+    CHECK(rng2.fault() != Fault::kNone && rng2.fault() != Fault::kHardware);
+    hw2.mode = FakeTrng::Mode::kGood;
+    const int calls = hw2.calls;
+    CHECK(!draw(rng2, 1, b));
+    CHECK(!rng2.begin());
+    CHECK_EQ(hw2.calls, calls);
+  }
 }
 
 void nothing_before_begin() {
@@ -420,9 +568,14 @@ void mixing_known_answers() {
     Bytes last;
     for (se.good.pos -= k.second ? 32U : 0U; last.size() < 8U;) last.push_back(se.good.next());
     if (k.second) CHECK(!in_ram_of(rng, last));
-    last.clear();
-    for (hw.good.pos -= MixedTrng::kFreshBytes; last.size() < 8U;) last.push_back(hw.good.next());
-    CHECK(!in_ram_of(rng, last));
+    // Of the last TRNG block no more than the 8 + 8 bytes that the health
+    // tests compare with. They are one number each, so look both ways round.
+    hw.good.pos -= MixedTrng::kFreshBytes;
+    last = next_bytes(hw.good, MixedTrng::kFreshBytes);
+    for (int way = 0; way < 2; ++way) {
+      for (auto it = last.begin(); it + 9 <= last.end(); ++it) CHECK(!in_ram_of(rng, Bytes(it, it + 9)));
+      std::reverse(last.begin(), last.end());
+    }
   }
 }
 
@@ -444,14 +597,6 @@ void lengths() {
     if (n >= 64U) CHECK(!std::equal(b.begin(), b.begin() + 32, b.begin() + 32));
   }
   static_assert(MixedTrng::kFreshBytes >= 32U, "never fewer fresh bytes than bytes handed out");
-}
-
-// First bytes of a Key with this TRNG, this second source and this UID.
-Bytes first(std::uint8_t hw_seed, FakeSecond se, const std::uint8_t uid[12], std::size_t n) {
-  FakeTrng hw(hw_seed);
-  MixedTrng rng(hw, se, uid);
-  CHECK(rng.begin());
-  return take(rng, n);
 }
 
 void each_source_counts_by_itself() {
@@ -547,20 +692,168 @@ void small_requests_leave_the_second_source_alone() {
 }
 
 void ratchet() {
-  // Someone with a later RAM dump who can even make both sources repeat what
-  // they gave before still does not get the earlier number back.
+  // Someone with a RAM dump who also knows every byte the TRNG gave tries
+  // each 32 bytes of the dump as the pool and works out the number.
   FakeTrng hw;
   FakeSecond se;
   MixedTrng rng(hw, se, kUid);
   CHECK(rng.begin());
-  for (const std::size_t n : {8U, 32U}) {
-    const std::uint64_t hw0 = hw.good.pos, se0 = se.good.pos;
-    const Bytes before = take(rng, n);
-    hw.good.pos = hw0;
-    se.good.pos = se0 + 32U;  // the very same block would be refused
-    CHECK(take(rng, n) != before);
+  std::uint64_t n = 0;
+  for (int round = 0; round < 3; ++round) {
+    const Bytes fresh = next_bytes(hw.good, MixedTrng::kFreshBytes);
+    const Bytes before = ram_of(rng);
+    const Bytes number = take(rng, 12);
+    const Bytes after = ram_of(rng);
+    ++n;
+    auto finds_it = [&](const Bytes& dump) {
+      for (std::size_t at = 0; at + 32U <= dump.size(); ++at) {
+        const Bytes out = step_of(&dump[at], "out ", n, fresh);
+        if (std::equal(number.begin(), number.end(), out.begin())) return true;
+      }
+      return false;
+    };
+    CHECK(finds_it(before));  // a dump from before the request does give it: the attack itself works
+    CHECK(!finds_it(after));
   }
 }
+
+void nonces_across_a_power_cycle() {
+  // The worst case for a 12-byte nonce, which must never come twice with one
+  // key: a TRNG that gives the same good-looking bytes after each power-up.
+  // Such requests don't read the second source, so the start-up seed alone
+  // has to make the difference.
+  FakeSecond se;
+  Bytes seen;
+  for (int boot = 0; boot < 20; ++boot) {
+    FakeTrng hw;
+    MixedTrng rng(hw, se, kUid);
+    CHECK(rng.begin());
+    for (int i = 0; i < 5; ++i) {
+      const Bytes nonce = take(rng, 12);
+      CHECK(!contains(seen, nonce));
+      seen.insert(seen.end(), nonce.begin(), nonce.end());
+    }
+  }
+}
+
+// ------------------------------------------------------------------ nothing left behind
+void destructor_wipes_the_pool() {
+  const Bytes pool0 = hex("1c947411278bce4425a12792b88f0a546d9e02f7ae29b6746455031a12a0e4ff");  // known answer
+  FakeTrng hw;
+  FakeSecond se = missing();
+  // Memory that outlives the object; read through volatile, because the
+  // compiler may think that nobody looks at it any more.
+  alignas(MixedTrng) static std::uint8_t mem[sizeof(MixedTrng)];
+  auto dump = [] {
+    const volatile std::uint8_t* p = mem;
+    Bytes b;
+    for (std::size_t i = 0; i < sizeof(mem); ++i) b.push_back(std::uint8_t{p[i]});
+    return b;
+  };
+  auto* rng = new (mem) MixedTrng(hw, se, kUid);
+  CHECK(rng->begin());
+  CHECK(contains(dump(), pool0));
+  rng->~MixedTrng();
+  CHECK(!contains(dump(), pool0));
+}
+
+#if defined(__unix__)
+// Runs `job` on a stack of its own that was painted before, and returns that
+// stack afterwards: what the dead frames left behind.
+Bytes stack_after(void (*job)(void*), void* arg) {
+  static constexpr std::size_t kStack = 512U * 1024U;
+  struct Call {
+    void (*job)(void*);
+    void* arg;
+  } call{job, arg};
+  const std::unique_ptr<std::uint8_t, void (*)(void*)> stack(
+      static_cast<std::uint8_t*>(std::aligned_alloc(4096U, kStack)), std::free);
+  std::memset(stack.get(), 0xAA, kStack);
+  pthread_attr_t a;
+  pthread_t t;
+  CHECK_EQ(pthread_attr_init(&a), 0);
+  CHECK_EQ(pthread_attr_setstack(&a, stack.get(), kStack), 0);
+  const int err = pthread_create(
+      &t, &a,
+      [](void* p) -> void* {
+        // Go down some way first: the end of a thread uses the top of its
+        // stack once more and would hide what was there.
+        volatile std::uint8_t gap[64U * 1024U];
+        gap[0] = 0;
+        const Call& c = *static_cast<const Call*>(p);
+        c.job(c.arg);
+        return nullptr;
+      },
+      &call);
+  CHECK_EQ(err, 0);
+  if (err == 0) CHECK_EQ(pthread_join(t, nullptr), 0);
+  (void)pthread_attr_destroy(&a);
+  const volatile std::uint8_t* p = stack.get();
+  Bytes b(kStack);
+  for (std::size_t i = 0; i < kStack; ++i) b[i] = p[i];
+  return b;
+}
+
+bool any_of(const Bytes& ram, const Bytes& secret) {  // 8 bytes in a row from anywhere in it
+  for (auto it = secret.begin(); it + 8 <= secret.end(); ++it) {
+    if (contains(ram, Bytes(it, it + 8))) return true;
+  }
+  return false;
+}
+
+void no_secrets_left_on_the_stack() {
+  // Ready-made bytes, so that the fakes leave nothing on the stack themselves.
+  const Bytes trng = next_bytes(Stream("test trng", 1), MixedTrng::kSelfTestBytes + 2U * MixedTrng::kFreshBytes);
+  const Bytes atecc = next_bytes(Stream("test atecc", 1), 64);
+  static std::uint8_t out[64];
+  struct Key {
+    FakeTrng hw;
+    FakeSecond se;
+    MixedTrng rng{hw, se, kUid};
+    bool ok = false;
+  } key;
+  key.hw.mode = FakeTrng::Mode::kPattern;
+  key.hw.pattern = trng;
+  key.se.mode = FakeSecond::Mode::kPattern;
+  key.se.pattern = Bytes(atecc.begin(), atecc.begin() + 32);
+
+  // The search does find a block that was not wiped.
+  static const std::uint8_t* plant = trng.data();
+  const Bytes control = stack_after([](void*) {
+    volatile std::uint8_t copy[40];
+    for (std::size_t i = 0; i < sizeof(copy); ++i) copy[i] = plant[i];
+  }, nullptr);
+  CHECK(any_of(control, Bytes(trng.begin(), trng.begin() + 40)));
+
+  auto begin = [](void* k) { static_cast<Key*>(k)->ok = static_cast<Key*>(k)->rng.begin(); };
+  auto fill = [](void* k) { static_cast<Key*>(k)->ok = static_cast<Key*>(k)->rng.fill(out, sizeof(out)); };
+  Bytes left = stack_after(begin, &key);
+  CHECK(key.ok);
+  CHECK(key.hw.given == MixedTrng::kSelfTestBytes);
+  CHECK(!any_of(left, Bytes(trng.begin(), trng.begin() + static_cast<long>(MixedTrng::kSelfTestBytes))));
+  CHECK(!any_of(left, key.se.pattern));
+
+  key.se.pattern = Bytes(atecc.begin() + 32, atecc.end());
+  left = stack_after(fill, &key);
+  CHECK(key.ok && key.rng.second_source_ok());
+  CHECK(!any_of(left, Bytes(trng.begin() + static_cast<long>(MixedTrng::kSelfTestBytes), trng.end())));
+  CHECK(!any_of(left, key.se.pattern));
+  CHECK(!any_of(left, Bytes(out, out + sizeof(out))));
+
+  // Also not when the TRNG gives up in the middle of a (late) start.
+  Key late;
+  late.hw.mode = FakeTrng::Mode::kPattern;
+  late.hw.pattern = trng;
+  late.hw.good_bytes = 0;
+  CHECK(!late.rng.begin());
+  late.hw.good_bytes = 700;
+  left = stack_after(fill, &late);
+  CHECK(!late.ok);
+  CHECK(!any_of(left, Bytes(trng.begin(), trng.begin() + 700)));
+}
+#else
+void no_secrets_left_on_the_stack() {}
+#endif
 
 // ------------------------------------------------------------------ TRNG trouble while running
 void trng_error_in_the_middle() {
@@ -585,14 +878,22 @@ void trng_breaks_while_running() {
   // a broken TRNG: no more random numbers until the next reset.
   struct Broken {
     FakeTrng::Mode mode;
-    const char* pattern;
+    Bytes pattern;
     int percent;
+    std::uint32_t stuck;
     int max_calls;  // 1-byte requests until it must have been noticed
+    Fault why;
   };
+  const Bytes some = next_bytes(Stream("test trng", 4), 333);
+  const Bytes five_words(some.begin(), some.begin() + 20);
+  const Bytes one_request(some.begin(), some.begin() + 40);
   const Broken broken[] = {
-      {FakeTrng::Mode::kPattern, "00", 0, 1},
-      {FakeTrng::Mode::kPattern, "12ed34cb56a97887", 0, 26},
-      {FakeTrng::Mode::kBiased, "00", 65, 26},
+      {FakeTrng::Mode::kPattern, {0x00}, 0, 0, 1, Fault::kRepeated},
+      {FakeTrng::Mode::kPattern, five_words, 0, 0, 27, Fault::kStuckBit},  // a bit that is the same in all 5
+      {FakeTrng::Mode::kPattern, one_request, 0, 0, 27, Fault::kCycle},
+      {FakeTrng::Mode::kPattern, some, 0, 0, 35, Fault::kCycle},
+      {FakeTrng::Mode::kBiased, {}, 65, 0, 26, Fault::kBiased},
+      {FakeTrng::Mode::kGood, {}, 0, 0x0000FF00U, 26, Fault::kStuckBit},
   };
   for (const Broken& k : broken) {
     FakeTrng hw;
@@ -601,15 +902,18 @@ void trng_breaks_while_running() {
     CHECK(rng.begin());
     (void)take(rng, 32);
     hw.mode = k.mode;
-    hw.pattern = hex(k.pattern);
+    hw.pattern = k.pattern;
     hw.ones_percent = k.percent;
+    hw.stuck = k.stuck;
+    hw.stuck_to = 0x5A5A5A5AU;
     Bytes b;
     int calls = 1;
     while (calls <= k.max_calls && draw(rng, 1, b)) ++calls;
     CHECK(calls <= k.max_calls);
     CHECK(all_zero(b));
-    CHECK(rng.fault() != Fault::kNone);
+    CHECK_EQ(static_cast<int>(rng.fault()), static_cast<int>(k.why));
     hw.mode = FakeTrng::Mode::kGood;
+    hw.stuck = 0;
     const int se0 = se.calls;
     CHECK(!draw(rng, 32, b));
     CHECK(all_zero(b));
@@ -692,6 +996,10 @@ class SimAteccBus final : public knd::drv::II2c {
   bool locked = true;       // config zone locked: real random numbers
   bool bad_crc = false;
   bool never_done = false;  // NACKs for ever after a command
+  std::uint32_t busy_ms = 0;     // NACKs this long after a command
+  bool dead = false;             // SDA held LOW: every transfer runs into the timeouts of I2c
+  bool dead_after_wake = false;  // the same, from the first command on
+  sim::SimClock clock;
   int status = -1;          // >= 0: answers Random with this status byte
   bool awake = false;
   int transfers = 0;
@@ -704,6 +1012,7 @@ class SimAteccBus final : public knd::drv::II2c {
     ++transfers;
     last_was_sleep = addr == 0x60U && n == 1U && d[0] == 0x01U;
     if (last_was_sleep) ++sleeps;
+    if (stuck()) return false;
     if (addr == 0x00U) {
       if (fitted) {
         awake = true;
@@ -718,6 +1027,8 @@ class SimAteccBus final : public knd::drv::II2c {
     }
     CHECK(n == 8U && d[0] == 0x03U && d[1] == 7U && d[2] == 0x1BU);  // the only command allowed here
     ++randoms;
+    done_at_ = clock.now + busy_ms;
+    if (dead_after_wake) dead = true;
     if (status >= 0) {
       answer({static_cast<std::uint8_t>(status)});
       return true;
@@ -732,7 +1043,9 @@ class SimAteccBus final : public knd::drv::II2c {
   bool read(std::uint8_t addr, std::uint8_t* out, std::size_t n) noexcept override {
     ++transfers;
     last_was_sleep = false;
-    if (addr != 0x60U || !fitted || !awake || (never_done && randoms > 0) || n > reply_.size()) return false;
+    if (stuck()) return false;
+    if (randoms > 0 && (never_done || clock.now < done_at_)) return false;
+    if (addr != 0x60U || !fitted || !awake || n > reply_.size()) return false;
     std::copy_n(reply_.begin(), n, out);
     reply_.erase(reply_.begin(), reply_.begin() + static_cast<long>(n));
     return true;
@@ -741,9 +1054,19 @@ class SimAteccBus final : public knd::drv::II2c {
     ++transfers;
     return false;
   }
-  void delay_us(std::uint32_t) noexcept override {}
+  void delay_us(std::uint32_t us) noexcept override {
+    us_ += us;
+    clock.now += us_ / 1000U;
+    us_ %= 1000U;
+  }
 
  private:
+  // I2c::wait() and then I2c::finish() each give up after 400,000 looks at
+  // the status register, about 60 ms at 80 MHz.
+  bool stuck() {
+    if (dead) clock.now += 120U;
+    return dead;
+  }
   void answer(const Bytes& data) {
     reply_.assign(1, static_cast<std::uint8_t>(data.size() + 3U));
     reply_.insert(reply_.end(), data.begin(), data.end());
@@ -752,6 +1075,8 @@ class SimAteccBus final : public knd::drv::II2c {
     reply_.push_back(static_cast<std::uint8_t>(c >> 8));
   }
   Bytes reply_;
+  std::uint32_t done_at_ = 0;
+  std::uint32_t us_ = 0;
 };
 
 void atecc_adapter_always_ends_with_sleep() {
@@ -768,12 +1093,12 @@ void atecc_adapter_always_ends_with_sleep() {
       {"no answer", [](SimAteccBus& b) { b.never_done = true; }, false},
       {"health test error", [](SimAteccBus& b) { b.status = 0x08; }, false},
       {"execution error", [](SimAteccBus& b) { b.status = 0x0F; }, false},
+      {"slow", [](SimAteccBus& b) { b.busy_ms = 55; }, true},  // the driver allows 60 ms, the datasheet 23
   };
   for (const Case& c : cases) {
     SimAteccBus bus;
     c.set(bus);
-    knd::drv::Atecc608 chip(bus);
-    knd::stm32::AteccEntropy src(chip);
+    knd::stm32::AteccEntropy src(bus, bus.clock);
     std::uint8_t out[32];
     std::memset(out, 0xEE, sizeof(out));
     const bool ok = src.read32(out);
@@ -785,13 +1110,35 @@ void atecc_adapter_always_ends_with_sleep() {
   }
 }
 
+void a_dead_bus_costs_little_time() {
+  for (const bool after_wake : {false, true}) {
+    FakeTrng hw;
+    SimAteccBus bus;
+    (after_wake ? bus.dead_after_wake : bus.dead) = true;
+    knd::stm32::AteccEntropy src(bus, bus.clock);
+    std::uint8_t out[32];
+    const std::uint32_t t0 = bus.clock.now;
+    CHECK(!src.read32(out));
+    CHECK(all_zero(Bytes(out, out + 32)));
+    CHECK(bus.last_was_sleep);  // tried all the same: the bus may have come free
+    CHECK(bus.clock.now - t0 <= 350U);
+    MixedTrng rng(hw, src, kUid);
+    CHECK(rng.begin());
+    CHECK(!rng.second_source_ok());
+    CHECK(bus.clock.now - t0 <= 3U * 350U);
+    // It is asked again each time, so it counts as soon as it works.
+    bus.dead = bus.dead_after_wake = false;
+    (void)take(rng, 32);
+    CHECK(rng.second_source_ok());
+  }
+}
+
 void whole_chain_over_i2c() {
   for (const bool locked : {true, false}) {
     FakeTrng hw;
     SimAteccBus bus;
     bus.locked = locked;
-    knd::drv::Atecc608 chip(bus);
-    knd::stm32::AteccEntropy src(chip);
+    knd::stm32::AteccEntropy src(bus, bus.clock);
     MixedTrng rng(hw, src, kUid);
     CHECK(rng.begin());
     CHECK_EQ(rng.second_source_ok(), locked);
@@ -814,6 +1161,7 @@ int main() {
   health_limits();
   self_test_catches_a_bad_trng();
   self_test_retries_only_what_the_chip_reports();
+  hardware_error_at_boot_is_not_final();
   nothing_before_begin();
   mixing_known_answers();
   lengths();
@@ -821,10 +1169,14 @@ int main() {
   second_source_without_entropy();
   small_requests_leave_the_second_source_alone();
   ratchet();
+  nonces_across_a_power_cycle();
+  destructor_wipes_the_pool();
+  no_secrets_left_on_the_stack();
   trng_error_in_the_middle();
   trng_breaks_while_running();
   a_key_with_a_dead_trng_can_still_be_read();
   atecc_adapter_always_ends_with_sleep();
+  a_dead_bus_costs_little_time();
   whole_chain_over_i2c();
   return check::finish("vault_test_entropy");
 }

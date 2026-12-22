@@ -159,6 +159,7 @@ if(KND_BUILD_HOST_TESTS)
   # source (target/stm32l431/entropy_atecc.hpp) on a simulated I2C bus.
   add_executable(vault_test_entropy tests/test_entropy.cpp)
   target_include_directories(vault_test_entropy PRIVATE tests target/stm32l431)
-  target_link_libraries(vault_test_entropy PRIVATE knd_vault_core knd_drivers)
+  find_package(Threads REQUIRED)  # one test looks at a stack of its own
+  target_link_libraries(vault_test_entropy PRIVATE knd_vault_core knd_drivers Threads::Threads)
   add_test(NAME vault_test_entropy COMMAND vault_test_entropy)
 endif()
