@@ -109,7 +109,8 @@ class VaultSession {
 
   // Will the secure element work for a new vault (nullptr) or for a restored
   // one (its owner root)? Asks for the same owners in the same order as
-  // provision() and finish_restore(), but hands nothing over.
+  // provision() and finish_restore(), but hands nothing over: all it changes
+  // is that an element with an owner it finds has its 10 tries again.
   // kOk, kChipBound, kChipSetup, or kBinderError.
   [[nodiscard]] Status chip_free_for(const std::uint8_t* root_or_null) noexcept;
 

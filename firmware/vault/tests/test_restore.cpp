@@ -521,6 +521,14 @@ void receive(Key& k, const Source& src) {
   CHECK(k.rx.verify(src.backup_key) == Status::kOk);
 }
 
+bool holds(const RestoreReceiver& rx, const std::uint8_t secret[32]) {
+  const auto* p = reinterpret_cast<const std::uint8_t*>(&rx);
+  for (std::size_t i = 0; i + 32U <= sizeof(rx); ++i) {
+    if (std::memcmp(p + i, secret, 32) == 0) return true;
+  }
+  return false;
+}
+
 // The normal way back after 10 wrong PINs: the same vault, the same words.
 void same_vault_after_a_strike_wipe() {
   Source src;
@@ -534,8 +542,12 @@ void same_vault_after_a_strike_wipe() {
   CHECK_MEM(k.rx.owner_root(), root, 32);
   CHECK(k.session.chip_free_for(k.rx.owner_root()) == Status::kOk);
   CHECK(chip_owned_by(k, src.backup_key));
+  CHECK(holds(k.rx, root));
+  k.rx.cancel();  // the root leaves RAM when the Restore is given up ...
+  CHECK(k.rx.owner_root() == nullptr && !holds(k.rx, root));
+  receive(k, src);
   CHECK(k.rx.commit(k.session, kPinNew, sizeof(kPinNew)) == Status::kOk);
-  CHECK(k.rx.owner_root() == nullptr);
+  CHECK(k.rx.owner_root() == nullptr && !holds(k.rx, root));  // ... and when it is done
   check_all_good(k, src.backup_key);
   CHECK(has_password(k, 17, "pw-bank-456"));
   k.reboot();

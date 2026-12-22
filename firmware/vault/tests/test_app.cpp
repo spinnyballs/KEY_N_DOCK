@@ -904,6 +904,7 @@ void app_chip_limit_on_the_lock_screen() {
 void app_chip_limit_in_enter_pin() {
   sim::KeyRig k(21);
   (void)setup_key(k);
+  add_entry(k, "PIN 6", "NO USER", "MAIL");
   use_up_the_chip(k);
   CHECK(k.pick("SETTINGS"));
   CHECK(k.view() == View::kReauth);

@@ -729,6 +729,33 @@ void faults_in_provision() {
   CHECK(kept > 5 && gone > 5);
 }
 
+// One lost answer during the setup: it either works or leaves nothing behind,
+// neither a vault nor a chip that wants the words of a vault that never was.
+void one_glitch_in_provision_is_undone() {
+  int failed = 0;
+  for (const bool after : {false, true}) {
+    for (long n = 0; n < 100; ++n) {
+      Rig r;
+      (void)r.session.begin();
+      r.binder.fault_after = after;
+      r.binder.steps_until_fault = n;
+      const Status s = r.session.provision(kPin, sizeof(kPin), backup_key, kFastKdf);
+      if (r.binder.steps_until_fault >= 0) break;
+      if (s == Status::kOk) {
+        check_all_good(r, backup_key);
+        continue;
+      }
+      ++failed;
+      CHECK(s == Status::kBinderError);
+      CHECK(!r.session.unlocked() && !r.store.provisioned());
+      CHECK(r.binder.owned_by(nullptr));
+      CHECK(r.session.provision(kPin, sizeof(kPin), kOtherWords, kFastKdf) == Status::kOk);
+      check_all_good(r, kOtherWords);
+    }
+  }
+  CHECK(failed > 10);
+}
+
 void faults_in_unlock() {
   Rig base;
   make_vault(base);
@@ -931,6 +958,7 @@ int main() {
   change_pin_costs_no_try();
   vault_without_a_link();
   faults_in_provision();
+  one_glitch_in_provision_is_undone();
   faults_in_unlock();
   faults_in_change_pin();
   faults_in_wipe();
