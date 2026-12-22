@@ -20,6 +20,7 @@ add_library(knd_vault_core STATIC
   src/ir_link.cpp
   src/backup_image.cpp
   src/device_config.cpp
+  src/entropy.cpp
   src/dock_link.cpp
   src/bip39.cpp
   src/restore_receiver.cpp
@@ -147,4 +148,10 @@ if(KND_BUILD_HOST_TESTS)
   target_include_directories(vault_test_key_wake PRIVATE tests target/stm32l431)
   target_link_libraries(vault_test_key_wake PRIVATE knd_vault_core knd_drivers)
   add_test(NAME vault_test_key_wake COMMAND vault_test_key_wake)
+  # Random numbers: TRNG self-test, mixing, and the ATECC608B as the second
+  # source (target/stm32l431/entropy_atecc.hpp) on a simulated I2C bus.
+  add_executable(vault_test_entropy tests/test_entropy.cpp)
+  target_include_directories(vault_test_entropy PRIVATE tests target/stm32l431)
+  target_link_libraries(vault_test_entropy PRIVATE knd_vault_core knd_drivers)
+  add_test(NAME vault_test_entropy COMMAND vault_test_entropy)
 endif()

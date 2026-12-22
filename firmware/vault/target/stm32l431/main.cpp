@@ -30,6 +30,7 @@
 #include <cstring>
 
 #include "devices.hpp"
+#include "entropy_atecc.hpp"
 #include "knd/drivers/atecc608.hpp"
 #include "knd/drivers/rtc_chip.hpp"
 #include "knd/drivers/ssd1306.hpp"
@@ -37,6 +38,7 @@
 #include "knd/ir_tuning.hpp"
 #include "knd/vault/app.hpp"
 #include "knd/vault/board_rev_a.hpp"
+#include "knd/vault/entropy.hpp"
 #include "knd/vault/ir_link.hpp"
 #include "knd/vault/oled_port.hpp"
 #include "knd/vault/release_check.hpp"
@@ -118,7 +120,7 @@ int main() {
 
   // 3. Peripherals and chips.
   static stm32::Flash flash;
-  static stm32::Trng trng;
+  static stm32::Trng hw_trng;  // not used directly: see `trng` below
   const bool trng_ok = stm32::Trng::enable_clock();
   static stm32::Battery battery;
   static stm32::I2c i2c(stm32::I2c::Instance::kI2c1);
@@ -164,6 +166,15 @@ int main() {
 #else
   static stm32::AteccBinder binder(atecc);
 #endif
+
+  // All random numbers: STM32 TRNG + ATECC608B + UID, after a self-test. If
+  // that fails, everything that needs a new number says so and stops (setup,
+  // new passwords, pairing, saving). The pool is in RAM, which STOP2 keeps.
+  static stm32::AteccEntropy atecc_random(atecc);
+  static vault::MixedTrng trng(hw_trng, atecc_random, stm32::read_chip_uid().b);
+  [[maybe_unused]] const bool rng_ok = trng.begin();
+  KND_LOG("RNG self-test %s (fault %u), ATECC608B random counts: %s\r\n", rng_ok ? "ok" : "FAILED",
+          static_cast<unsigned>(trng.fault()), trng.second_source_ok() ? "yes" : "no");
 
   static stm32::UsartTx comms_uart(stm32::kUsart1Base, stm32::kCoreHz, hw::kCommsUartBaud, false);
   static stm32::IrPort ir(g_gpio, stm32::kCoreHz);
