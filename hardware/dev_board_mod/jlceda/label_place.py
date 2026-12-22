@@ -7,6 +7,7 @@ Hand-placed text is checked too. "bottom" names are printed on the bottom side a
 "below" lists the parts that sit on the bottom side (the headers of the chip boards). mm, origin bottom-left.
 A text that is blocked is replaced by its shorter "alt"; an "optional" one is left out and listed.
 Every text box must keep 0.15 mm from pads, 0.05 mm from part outlines, 0.3 mm from other text, and stay off screw heads and board edges.
+outline.json may list "keep": [[x,y,radius]], circles on the top side without any new print (the IR lenses of the Dock).
 """
 import json
 import random
@@ -66,6 +67,9 @@ def blocked(b, layer, own=None, texts=()):
         nx, ny = min(max(hx, b[0]), b[2]), min(max(hy, b[1]), b[3])
         if (nx - hx) ** 2 + (ny - hy) ** 2 < 3.1 ** 2:
             return "screw head"
+    for kx, ky, kr in outl.get("keep", []) if layer == 3 else []:
+        if (min(max(kx, b[0]), b[2]) - kx) ** 2 + (min(max(ky, b[1]), b[3]) - ky) ** 2 < kr ** 2:
+            return "print-free circle"
     for L, p, n in pads:
         if L in (12, layer == 3 and 1 or 2) and hit(b, p, .15):
             return "pad " + n

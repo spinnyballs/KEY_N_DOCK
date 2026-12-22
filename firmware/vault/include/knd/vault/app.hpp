@@ -146,9 +146,8 @@ class App {
   // someone is writing down, and the 10 min still run out, because the timer
   // counts every sleep, also one that something else ended (USB, a magnet).
   //
-  // A stopped clock: an RTC that answers but does not count (a crystal that
-  // isn't running on the PCF8563 adapter board, say) reads the same before
-  // and after every sleep, which would pass for "asleep for no time at all"
+  // A stopped clock: an RTC that answers but does not count (its crystal
+  // isn't running, say) reads the same before and after every sleep, which would pass for "asleep for no time at all"
   // and keep a session open for good. So the app remembers when it first saw
   // the current reading. If `rtc_before_s` is still that reading although the
   // Key has been awake for kRtcStallMs or more since, the RTC is not

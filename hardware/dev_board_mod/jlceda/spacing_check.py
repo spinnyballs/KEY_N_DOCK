@@ -5,7 +5,7 @@ copper.json: copper_dump.js output. Reads spec/<name>.json and spec/dnp.json.
 Rules (mm): 0.18 chip to chip, 0.2 chip to SOT, 0.5 chip to QFP (JLC "Minimum spacing for SMD components", 2026-09); JLC asks 1.0 around
 QFN/DFN, which a booster or a USB switch with its capacitor next to it cannot keep, so those are listed as notes.
 HAND: a part that is soldered by hand (dnp.json, all of the IR boards and of the RTC adapter) wants 0.8 to its neighbours, and 0.5 between bodies that only stand side by side.
-On the RTC adapter J1 and TP_CLK are bare holes for wires (no header is fitted), so they are measured from their pads.
+On the RTC adapter J1 and TP_INT are bare holes for wires (no header is fitted), so they are measured from their pads.
 Exit code 1 if a rule is broken.
 """
 import json, math, sys
@@ -13,14 +13,15 @@ name, cu_file = sys.argv[1:3]
 load = lambda p: (lambda t: json.loads(t[t.index("{"):t.rindex("}") + 1]))(open(p, encoding="utf8").read())
 spec, dnp, cu = load(f"spec/{name}.json"), load("spec/dnp.json"), load(cu_file)["value"]
 bare = spec["board"].startswith("ir_") or spec["board"] == "rtc_adapter"
-holes = {"J1", "TP_CLK"} if spec["board"] == "rtc_adapter" else set()     # wire holes, no plastic body
+holes = {"J1", "TP_INT"} if spec["board"] == "rtc_adapter" else set()     # wire holes, no plastic body
 part = {p["des"]: p for p in spec["parts"]}
 hand = set(part) if bare else set(dnp[spec["board"]])
 below = {"J1", "J2"} if name.startswith("u") else set()      # headers on the bottom side: only pins and solder on top
 pads = {}
 for pin, net, layer, x, y, s, rot, hole in cu["pads"]:
-    if s[0] == "POLYGON": w, h = 0.6, 1.3                    # USB-C double pads
-    else: w, h = s[1], s[2]
+    if s[0] == "POLYGON":                                    # cut corners (RX8900) or double pads (USB-C): the outline on the board, in mil
+        q = [v * .0254 for v in s[1] if v != "L"]; pads.setdefault(pin.split(".")[0], []).append((min(q[::2]), min(q[1::2]), max(q[::2]), max(q[1::2]), layer, x, y)); continue
+    w, h = s[1], s[2]
     a = math.radians(rot); W, H = abs(w * math.cos(a)) + abs(h * math.sin(a)), abs(w * math.sin(a)) + abs(h * math.cos(a))
     pads.setdefault(pin.split(".")[0], []).append((x - W / 2, y - H / 2, x + W / 2, y + H / 2, layer, x, y))
 def body(d):

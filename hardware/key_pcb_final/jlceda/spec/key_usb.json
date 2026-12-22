@@ -1,0 +1,216 @@
+{
+ "board": "key_final",
+ "schematic": "key_sch",
+ "page": "key_usb",
+ "generatedBy": "gen_spec.py from the v2 carrier specs",
+ "parts": [
+  {
+   "des": "J1",
+   "lcsc": "C165948",
+   "value": "TYPE-C-31-M-12",
+   "nets": {
+    "1": "GND",
+    "2": "GND",
+    "3": "GND",
+    "4": "GND",
+    "A1B12": "GND",
+    "B1A12": "GND",
+    "A5": "KEY_USB_CC1",
+    "B5": "KEY_USB_CC2",
+    "A7": "USB_CONN_DM",
+    "B7": "USB_CONN_DM",
+    "A6": "USB_CONN_DP",
+    "B6": "USB_CONN_DP",
+    "A4B9": "USB_VBUS_RAW",
+    "B4A9": "USB_VBUS_RAW"
+   }
+  },
+  {
+   "des": "R_CC1",
+   "lcsc": "C25905",
+   "value": "5.1k",
+   "nets": {
+    "1": "KEY_USB_CC1",
+    "2": "GND"
+   }
+  },
+  {
+   "des": "R_CC2",
+   "lcsc": "C25905",
+   "value": "5.1k",
+   "nets": {
+    "1": "KEY_USB_CC2",
+    "2": "GND"
+   }
+  },
+  {
+   "des": "U15",
+   "lcsc": "C7465500",
+   "value": "ETA7014S2G",
+   "nets": {
+    "1": "KEY_OVP_FB",
+    "2": "USB_VBUS_RAW",
+    "3": "USB_5V",
+    "4": "USB_VBUS_RAW",
+    "5": "USB_VBUS_RAW",
+    "6": "GND"
+   }
+  },
+  {
+   "des": "R_OVP1A",
+   "lcsc": "C25905",
+   "value": "5.1k",
+   "nets": {
+    "1": "USB_VBUS_RAW",
+    "2": "KEY_OVP_MID"
+   }
+  },
+  {
+   "des": "R_OVP1B",
+   "lcsc": "C4109",
+   "value": "2k",
+   "nets": {
+    "1": "KEY_OVP_MID",
+    "2": "KEY_OVP_FB"
+   }
+  },
+  {
+   "des": "R_OVP1C",
+   "lcsc": "C4109",
+   "value": "2k",
+   "nets": {
+    "1": "KEY_OVP_FB",
+    "2": "GND"
+   }
+  },
+  {
+   "des": "C_OVP1",
+   "lcsc": "C307331",
+   "value": "100nF",
+   "nets": {
+    "1": "USB_VBUS_RAW",
+    "2": "GND"
+   }
+  },
+  {
+   "des": "D2",
+   "lcsc": "C85364",
+   "value": "SRV05-4-P-T7",
+   "nets": {
+    "1": "USB_CONN_DP",
+    "2": "GND",
+    "3": "USB_CONN_DM",
+    "5": "USB_5V"
+   }
+  },
+  {
+   "des": "R_VS1",
+   "lcsc": "C25741",
+   "value": "100k",
+   "nets": {
+    "1": "USB_5V",
+    "2": "VBUS_SENSE"
+   }
+  },
+  {
+   "des": "R_VS2",
+   "lcsc": "C25741",
+   "value": "100k",
+   "nets": {
+    "1": "VBUS_SENSE",
+    "2": "GND"
+   }
+  },
+  {
+   "des": "U8",
+   "lcsc": "C2149796",
+   "value": "TPS22919DCKR",
+   "nets": {
+    "1": "USB_5V",
+    "2": "GND",
+    "3": "USB_EN",
+    "5": "COMMS_VBUS",
+    "6": "COMMS_VBUS"
+   }
+  },
+  {
+   "des": "C_U8IN",
+   "lcsc": "C15849",
+   "value": "1uF",
+   "nets": {
+    "1": "USB_5V",
+    "2": "GND"
+   }
+  },
+  {
+   "des": "R_PD2",
+   "lcsc": "C25741",
+   "value": "100k",
+   "nets": {
+    "1": "USB_EN",
+    "2": "GND"
+   }
+  },
+  {
+   "des": "U10",
+   "lcsc": "C129313",
+   "value": "TS3USB221ERSER",
+   "nets": {
+    "1": "COMMS_USB_DP",
+    "2": "COMMS_USB_DM",
+    "5": "GND",
+    "6": "USB_MUX_OE_N",
+    "7": "USB_CONN_DM",
+    "8": "USB_CONN_DP",
+    "9": "GND",
+    "10": "VAULT_3V3"
+   }
+  },
+  {
+   "des": "C_U10",
+   "lcsc": "C1525",
+   "value": "100nF",
+   "nets": {
+    "1": "VAULT_3V3",
+    "2": "GND"
+   }
+  },
+  {
+   "des": "Q3",
+   "lcsc": "C7420339",
+   "value": "BSS138",
+   "nets": {
+    "1": "USB_EN",
+    "2": "GND",
+    "3": "USB_MUX_OE_N"
+   }
+  },
+  {
+   "des": "R_MUX_PU",
+   "lcsc": "C25741",
+   "value": "100k",
+   "nets": {
+    "1": "VAULT_3V3",
+    "2": "USB_MUX_OE_N"
+   }
+  },
+  {
+   "des": "TP_USB_5V",
+   "dev": "d45be48edf5f4f4eb9e20c75671b7f3b",
+   "value": "TEST PAD",
+   "bom": false,
+   "nets": {
+    "1": "USB_5V"
+   }
+  },
+  {
+   "des": "TP_COMMS_VBUS",
+   "dev": "d45be48edf5f4f4eb9e20c75671b7f3b",
+   "value": "TEST PAD",
+   "bom": false,
+   "nets": {
+    "1": "COMMS_VBUS"
+   }
+  }
+ ]
+}

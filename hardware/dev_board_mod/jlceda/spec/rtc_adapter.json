@@ -2,20 +2,16 @@
   "board": "rtc_adapter",
   "schematic": "rtc_sch",
   "page": "P1",
-  "notes": "PCF8563 clock on a small adapter, hand-wired with 5 wires (3V3, VBK, GND, SDA, SCL) onto the empty RV-3028 footprint of the v2 carrier (U11 on the Key half, U104 on the Dock half). One design for both. SJ1 fitted = Key (backup capacitors on VBK charge through R1 + D1 and hold the clock); SJ1 open = Dock (CR2032 on VBK feeds through D2 and is never charged). D1 / D2 (C2099): pin 1 = cathode (K), pin 2 = anode (A). U1 pin 3 (INT) is not connected. C1B = second position at OSCI to trim the crystal load; R2 = pull-up position for CLKOUT (open drain).",
+  "notes": "RX8900CE clock (I2C 0x32, crystal inside) on a small adapter, hand-wired with 5 wires (3V3, VBK, GND, SDA, SCL) onto the empty RV-3028 footprint of the v2 carrier (U11 on the Key half, U104 on the Dock half). One design for both. Same clock circuit as the final Key and Dock: VDD (pin 2) and VBAT (pin 3) tied together on VDD_RTC behind two diodes, because the chip's own backup switch looks at VDD only once a second. SJ1 fitted = Key (backup capacitors on VBK charge through R1 + D1 and hold the clock); SJ1 open = Dock (CR2032 on VBK feeds through D2 and is never charged). D1 / D2 (C2099): pin 1 = cathode (K), pin 2 = anode (A). U1: pin 1 FOE to GND (clock output off), pins 4 (FOUT), 6 (T1) and 8 (T2) must stay unconnected, no tracks or vias under the body on the top layer. TP_INT = wire hole for the clock alarm (open drain, the STM32 has the pull-up on PC13).",
   "parts": [
-    {"des": "U1", "lcsc": "C7440", "value": "PCF8563T", "nets": {"1": "OSCI", "2": "OSCO", "4": "GND", "5": "SDA", "6": "SCL", "7": "CLKOUT", "8": "VDD_RTC"}},
-    {"des": "Y1", "lcsc": "C280830", "value": "32.768kHz 7pF", "nets": {"1": "OSCI", "2": "OSCO"}},
-    {"des": "C1", "lcsc": "C1685", "value": "8.2pF", "nets": {"1": "OSCI", "2": "GND"}},
-    {"des": "C1B", "lcsc": "C1685", "value": "trim", "nets": {"1": "OSCI", "2": "GND"}, "dnp": true},
+    {"des": "U1", "lcsc": "C46042255", "value": "RX8900CE:UB3", "nets": {"1": "GND", "2": "VDD_RTC", "3": "VDD_RTC", "5": "SCL", "7": "SDA", "9": "GND", "10": "INT"}},
+    {"des": "C1", "lcsc": "C14663", "value": "100nF", "nets": {"1": "VDD_RTC", "2": "GND"}},
     {"des": "C2", "lcsc": "C15849", "value": "1uF", "nets": {"1": "VDD_RTC", "2": "GND"}},
-    {"des": "C3", "lcsc": "C14663", "value": "100nF", "nets": {"1": "VDD_RTC", "2": "GND"}},
     {"des": "R1", "lcsc": "C22775", "value": "100R", "nets": {"1": "3V3", "2": "D1_A"}},
     {"des": "D1", "lcsc": "C2099", "value": "1N4148W", "nets": {"1": "VDD_RTC", "2": "D1_A"}},
     {"des": "D2", "lcsc": "C2099", "value": "1N4148W", "nets": {"1": "VDD_RTC", "2": "VBK"}},
     {"des": "SJ1", "lcsc": "C21189", "value": "0R KEY ONLY", "nets": {"1": "VBK", "2": "VDD_RTC"}},
-    {"des": "R2", "lcsc": "C25804", "value": "10k", "nets": {"1": "VDD_RTC", "2": "CLKOUT"}, "dnp": true},
-    {"des": "TP_CLK", "lcsc": "C492400", "value": "CLK", "nets": {"1": "CLKOUT"}, "dnp": true},
+    {"des": "TP_INT", "lcsc": "C492400", "value": "INT", "nets": {"1": "INT"}, "dnp": true},
     {"des": "J1", "lcsc": "C492404", "value": "3V3 VBK GND SDA SCL", "nets": {"1": "3V3", "2": "VBK", "3": "GND", "4": "SDA", "5": "SCL"}, "dnp": true}
   ]
 }

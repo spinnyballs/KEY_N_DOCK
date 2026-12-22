@@ -182,7 +182,7 @@ class IHardwareBinder {
 };
 
 // ------------------------------------------------------------------ UTC clock (U11)
-// The RV-3028-C7, or the PCF8563 adapter board on its pads. Kept running
+// The RX8900 (final Key; adapter board on the carrier) or the RV-3028-C7. Kept running
 // from VBACKUP_RTC across AAA swaps. now() returns false when there is no
 // chip, and from a loss of its supply until the time is set again: the app
 // then treats the time as unknown.

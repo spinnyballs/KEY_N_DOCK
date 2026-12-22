@@ -3,25 +3,24 @@
 namespace knd::drv {
 
 const char* RtcChip::name(Kind k) noexcept {
-  return k == Kind::kRv3028 ? "RV-3028" : k == Kind::kPcf8563 ? "PCF8563" : "none";
+  return k == Kind::kRv3028 ? "RV-3028" : k == Kind::kRx8900 ? "RX8900" : "none";
 }
 
 bool RtcChip::begin(bool& wrote) noexcept {
   wrote = false;
-  kind_ = rv_.present() ? Kind::kRv3028 : pcf_.present() ? Kind::kPcf8563 : Kind::kNone;
-  switch (kind_) {
-    case Kind::kRv3028:
-      return rv_.ensure_config(board_ == Board::kKey ? Rv3028::kKeyConfig : Rv3028::kDockConfig, wrote);
-    case Kind::kPcf8563:
-      return pcf_.ensure_config(wrote);
-    default:
-      return false;
-  }
+  configured_ = false;
+  kind_ = rv_.present() ? Kind::kRv3028 : rx_.present() ? Kind::kRx8900 : Kind::kNone;
+  const bool key = board_ == Board::kKey;
+  if (kind_ == Kind::kRv3028) configured_ = rv_.ensure_config(key ? Rv3028::kKeyConfig : Rv3028::kDockConfig, wrote);
+  if (kind_ == Kind::kRx8900) configured_ = rx_.ensure_config(key ? Rx8900::kKeyBackup : Rx8900::kDockBackup, wrote);
+  return configured_;
 }
 
 bool RtcChip::found() noexcept {
-  if (kind_ == Kind::kNone) {
-    // Not there at boot: look again, and give it its settings once.
+  // Not there at boot: look again. An RX8900 that did not take its settings
+  // yet gets them again too (its oscillator was still starting); the RV-3028
+  // does not, because its settings go into an EEPROM that wears.
+  if (kind_ == Kind::kNone || (kind_ == Kind::kRx8900 && !configured_)) {
     bool wrote = false;
     (void)begin(wrote);
   }
@@ -30,37 +29,37 @@ bool RtcChip::found() noexcept {
 
 bool RtcChip::read_unix(std::uint32_t& t) noexcept {
   if (!found()) return false;
-  return kind_ == Kind::kRv3028 ? rv_.read_unix(t) : pcf_.read_unix(t);
+  return kind_ == Kind::kRv3028 ? rv_.read_unix(t) : rx_.read_unix(t);
 }
 
 bool RtcChip::set_unix(std::uint32_t t) noexcept {
   if (!found()) return false;
-  return kind_ == Kind::kRv3028 ? rv_.set_unix(t) : pcf_.set_unix(t);
+  return kind_ == Kind::kRv3028 ? rv_.set_unix(t) : rx_.set_unix(t);
 }
 
 bool RtcChip::power_lost(bool& lost) noexcept {
   if (!found()) return false;
-  return kind_ == Kind::kRv3028 ? rv_.power_lost(lost) : pcf_.power_lost(lost);
+  return kind_ == Kind::kRv3028 ? rv_.power_lost(lost) : rx_.power_lost(lost);
 }
 
 bool RtcChip::set_clkout(bool on) noexcept {
   if (!found()) return false;
-  return kind_ == Kind::kRv3028 ? rv_.set_clkout(on) : pcf_.set_clkout(on);
+  return kind_ == Kind::kRv3028 ? rv_.set_clkout(on) : !on;
 }
 
 bool RtcChip::wake_after(std::uint32_t seconds) noexcept {
   if (seconds == 0U || seconds > kWakeMaxS || !found()) return false;
-  return kind_ == Kind::kRv3028 ? rv_.wake_timer_start(seconds) : pcf_.wake_timer_start(seconds);
+  return kind_ == Kind::kRv3028 ? rv_.wake_timer_start(seconds) : rx_.wake_timer_start(seconds);
 }
 
 bool RtcChip::wake_cancel() noexcept {
   if (!found()) return false;
-  return kind_ == Kind::kRv3028 ? rv_.wake_timer_stop() : pcf_.wake_timer_stop();
+  return kind_ == Kind::kRv3028 ? rv_.wake_timer_stop() : rx_.wake_timer_stop();
 }
 
 bool RtcChip::wake_fired(bool& fired) noexcept {
   if (!found()) return false;
-  return kind_ == Kind::kRv3028 ? rv_.wake_timer_fired(fired) : pcf_.wake_timer_fired(fired);
+  return kind_ == Kind::kRv3028 ? rv_.wake_timer_fired(fired) : rx_.wake_timer_fired(fired);
 }
 
 }  // namespace knd::drv

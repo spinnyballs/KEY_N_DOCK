@@ -36,7 +36,7 @@ Use this guide directly when wiring the **`100 × 100 mm` Snap-Apart Dev Board**
 | | `GND` / `SHIELD` | `GND` | Tie shield to `GND` |
 | | `CC1`, `CC2` | `R_CC1` (`5.1 kΩ` → `GND`), `R_CC2` (`5.1 kΩ` → `GND`) | Mandatory for USB-C hosts to supply 5 V |
 | | `D+` (A6+B6), `D-` (A7+B7) | `USB_CONN_DP`, `USB_CONN_DM` | Through **`D2` `SRV05-4-P-T7`** (`C85364`, Preferred `±15 kV` ESD) → `90 Ω` diff pair straight to `U10` (`TS3USB221`) |
-| **`U15` `ETA7014S2G`** (`C7465500`, `SOT-23-6`) | `IN` (5) + `VCC` (6) + `EN` (2) | `USB_VBUS_RAW` (`+ C_OVP1 100 nF 50 V`) | **`36 V` Active OVP Cutoff** (`< 0.1 µs` trip; survives `9–28 V` rogue chargers & hot-plug spikes!) |
+| **`U15` `ETA7014S2G`** (`C7465500`, `SOT-23-6`) | `IN` (4) + `VCC` (5) + `EN` (2), `GND` (6) | `USB_VBUS_RAW` (`+ C_OVP1 100 nF 50 V`), `GND` | **`36 V` Active OVP Cutoff** (`< 0.1 µs` trip; survives `9–28 V` rogue chargers & hot-plug spikes!) |
 | | `GND` (4) | `GND` | — |
 | | `FB` (1) | `R_OVP1A/B` (`5.1 kΩ + 2 kΩ`) from `USB_VBUS_RAW` → `FB`; `R_OVP1C` (`2 kΩ`) from `FB` → `GND` | **`V_OVP = 1.26 × (1 + 7.1/2.0) = 5.73 V`** nominal (below `TPS22919` `6.0 V` abs max; the `1.21–1.31 V` reference tolerance spans `5.51–5.96 V`, so the corner can pass the `nRF52840` `5.8 V` limit: the modular carrier's `JP_OVP` puts `R_OVP1D` (`68 kΩ`) across `R_OVP1A` for a `5.51 V` setting) |
 | | `OUT` (3) | **`USB_5V`** (protected `≤ 5.73 V`) | Feeds `U4` LDO, `U8` VBUS gate, `VBUS_SENSE` divider, & `D2` (`SRV05-4`) Pin 5 (`VDD`) ONLY |
@@ -122,7 +122,7 @@ Use this guide directly when wiring the **`100 × 100 mm` Snap-Apart Dev Board**
 | :--- | :--- | :--- | :--- |
 | **`J101` USB-C** (`C165948`) | `VBUS`, `GND`, `CC1/2` | `DOCK_VBUS_RAW`, `GND`, `R101A/B` (`5.1 kΩ` → `GND`) | Raw USB `VBUS` goes straight to `U106 ETA7014` `IN` |
 | | `D-`, `D+` | Through **`D102` `SRV05-4-P-T7`** (`C85364`) → `R104A/B` (`27 Ω` Preferred) → `U101 USB_DM` (46) / `USB_DP` (47) | `±15 kV` USB ESD + standard RP2040 `27 Ω` termination |
-| **`U106` `ETA7014S2G`** (`C7465500`, `SOT-23-6`) | `IN` (5) + `VCC` (6) + `EN` (2), `GND` (4) | `DOCK_VBUS_RAW` (`+ C_OVP2 100 nF 50 V`), `GND` | **`36 V` Active OVP Cutoff** (`< 0.1 µs` trip; shares `U15` feeder!) |
+| **`U106` `ETA7014S2G`** (`C7465500`, `SOT-23-6`) | `IN` (4) + `VCC` (5) + `EN` (2), `GND` (6) | `DOCK_VBUS_RAW` (`+ C_OVP2 100 nF 50 V`), `GND` | **`36 V` Active OVP Cutoff** (`< 0.1 µs` trip; shares `U15` feeder!) |
 | | `FB` (1), `OUT` (3) | `R_OVP2A/B` (`5.1k+2k`) & `R_OVP2C` (`2k`) ⇒ **`5.73 V`** trip; `OUT` → **`DOCK_5V`** | Feeds `U103 AP2112K` & `D102` (`SRV05-4`) Pin 5 (`VDD`) ONLY |
 | **`D102` `SRV05-4-P-T7`** (`C85364`, `SOT-23-6`) | `I/O1` (1), `I/O2` (3), `GND` (2), `VDD` (5) | `DOCK_USB_DP`, `DOCK_USB_DM`, `GND`, **`DOCK_5V`** (post-OVP!) | `±15 kV` USB ESD array (`$0` Preferred) |
 | **`U103` `AP2112K-3.3`** (`C23380830`) | `VIN` + `EN`, `GND`, `VOUT` | `DOCK_5V` (`+ C101A 10 µF`), `GND`, **`DOCK_3V3`** (`+ C101B 10 µF`) | `600 mA` regulated Dock rail |

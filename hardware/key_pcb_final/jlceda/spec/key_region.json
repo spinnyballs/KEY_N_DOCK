@@ -1,0 +1,109 @@
+{
+ "board": "key_final",
+ "regions": [
+  {
+   "name": "SLED_REST_1",
+   "layer": 2,
+   "rect": [
+    8.8,
+    1.5,
+    10.8,
+    3.5
+   ],
+   "rules": [
+    2
+   ]
+  },
+  {
+   "name": "SLED_REST_2",
+   "layer": 2,
+   "rect": [
+    15.8,
+    1.5,
+    17.8,
+    3.5
+   ],
+   "rules": [
+    2
+   ]
+  },
+  {
+   "name": "SLED_REST_3",
+   "layer": 2,
+   "rect": [
+    0.3,
+    16.6,
+    2.3,
+    18.6
+   ],
+   "rules": [
+    2
+   ]
+  },
+  {
+   "name": "SLED_REST_4",
+   "layer": 2,
+   "rect": [
+    24.3,
+    17,
+    26.3,
+    19
+   ],
+   "rules": [
+    2
+   ]
+  },
+  {
+   "name": "SLED_REST_5",
+   "layer": 2,
+   "rect": [
+    0.3,
+    33,
+    2.3,
+    35
+   ],
+   "rules": [
+    2
+   ]
+  },
+  {
+   "name": "SLED_REST_6",
+   "layer": 2,
+   "rect": [
+    24.3,
+    33,
+    26.3,
+    35
+   ],
+   "rules": [
+    2
+   ]
+  },
+  {
+   "name": "SLED_REST_7",
+   "layer": 2,
+   "rect": [
+    4.8,
+    54,
+    6.8,
+    56
+   ],
+   "rules": [
+    2
+   ]
+  },
+  {
+   "name": "SLED_REST_8",
+   "layer": 2,
+   "rect": [
+    19.8,
+    54,
+    21.8,
+    56
+   ],
+   "rules": [
+    2
+   ]
+  }
+ ]
+}
