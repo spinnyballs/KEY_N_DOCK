@@ -24,6 +24,7 @@ struct Glue {
   bool usb = false;
   bool secure = false;
   int busy_every = 0;  // >0: every Nth hid_key returns BUSY
+  int start_rc = KND_OK, pair_rc = KND_OK, usb_rc = KND_OK, wipe_rc = KND_OK;
   int calls = 0;
   int ble_starts = 0, usb_starts = 0, wipes = 0;
   int pair_slot = -1;
@@ -42,17 +43,17 @@ struct Glue {
       auto* g = static_cast<Glue*>(c);
       ++g->ble_starts;
       g->last_ble_slot = s;
-      return KND_OK;
+      return g->start_rc;
     };
     o.ble_pair = [](void* c, std::uint8_t s, const char pk[6]) {
       auto* g = static_cast<Glue*>(c);
       g->pair_slot = s;
       g->passkey.assign(pk, 6);
-      return KND_OK;
+      return g->pair_rc;
     };
     o.usb_start = [](void* c) {
       ++static_cast<Glue*>(c)->usb_starts;
-      return KND_OK;
+      return static_cast<Glue*>(c)->usb_rc;
     };
     o.hid_key = [](void* c, bool usb, std::uint8_t m, std::uint8_t k) {
       auto* g = static_cast<Glue*>(c);
@@ -68,7 +69,7 @@ struct Glue {
     };
     o.wipe_bonds = [](void* c) {
       ++static_cast<Glue*>(c)->wipes;
-      return KND_OK;
+      return static_cast<Glue*>(c)->wipe_rc;
     };
     o.led = [](void* c, knd_led_t s) { static_cast<Glue*>(c)->leds.push_back(s); };
     return o;
@@ -301,6 +302,80 @@ void pair_and_wipe() {
   CHECK(r.g.typed.empty());
 }
 
+// A mode the radio can't start (slot without a bond, stack not running) must
+// show the error LED and never hold keys for a link that won't come.
+void refused_modes() {
+  Rig r;
+  const auto keys = keys_for("abc");
+  r.v.link.power_up(false);
+  CHECK(r.v.link.mode_ble(1) == Status::kOk);
+  CHECK(r.v.link.type_keys(keys.data(), keys.size()) == Status::kOk);
+  r.pump();
+  CHECK_EQ(knd_comms_pending(&r.c), 3U);
+  r.g.start_rc = KND_ERR;  // the same slot again, but its bond is gone
+  CHECK(r.v.link.mode_ble(1) == Status::kOk);
+  r.pump();
+  CHECK_EQ(knd_comms_pending(&r.c), 0U);
+  CHECK_EQ(r.c.stats.keys_wiped, 3U);
+  CHECK(all_zero(r.c.q_key, sizeof(r.c.q_key)));
+  CHECK(r.c.mode == KND_MODE_NONE);
+  CHECK(r.g.leds.back() == KND_LED_ERROR);
+  // What the Vault really sends: the keys right behind the mode.
+  CHECK(r.v.link.mode_ble(2) == Status::kOk);
+  CHECK(r.v.link.type_keys(keys.data(), keys.size()) == Status::kOk);
+  r.g.secure = true;
+  r.pump();
+  CHECK_EQ(r.c.stats.keys_wiped, 6U);
+  CHECK(r.g.typed.empty());
+  CHECK(r.g.leds.back() == KND_LED_ERROR);
+
+  r.g.pair_rc = KND_ERR;
+  CHECK(r.v.link.pair(0, "123456") == Status::kOk);
+  r.pump();
+  CHECK(r.c.mode == KND_MODE_NONE);
+  CHECK(r.g.leds.back() == KND_LED_ERROR);
+  r.g.usb_rc = KND_ERR;
+  CHECK(r.v.link.mode_usb() == Status::kOk);
+  r.pump();
+  CHECK(r.c.mode == KND_MODE_NONE);
+  CHECK(r.g.leds.back() == KND_LED_ERROR);
+  r.g.wipe_rc = KND_ERR;  // some bonds may still be in flash
+  CHECK(r.v.link.wipe_bonds() == Status::kOk);
+  r.pump();
+  CHECK_EQ(r.g.wipes, 1);
+  CHECK(r.g.leds.back() == KND_LED_ERROR);
+  // A mode that works brings it back.
+  r.g.start_rc = KND_OK;
+  CHECK(r.v.link.mode_ble(1) == Status::kOk);
+  CHECK(r.v.link.type_keys(keys.data(), keys.size()) == Status::kOk);
+  r.pump();
+  CHECK_EQ(r.g.typed.size(), 3U);
+}
+
+// The pairing window closed on its own (wrong code, time limit).
+void link_closed_by_the_glue() {
+  Rig r;
+  const auto keys = keys_for("abc");
+  r.v.link.power_up(false);
+  CHECK(r.v.link.pair(3, "042917") == Status::kOk);
+  CHECK(r.v.link.type_keys(keys.data(), keys.size()) == Status::kOk);
+  r.pump();
+  CHECK_EQ(knd_comms_pending(&r.c), 3U);
+  knd_comms_ble_closed(&r.c);
+  CHECK_EQ(knd_comms_pending(&r.c), 0U);
+  CHECK_EQ(r.c.stats.keys_wiped, 3U);
+  CHECK(r.c.mode == KND_MODE_NONE);
+  CHECK(r.g.leds.back() == KND_LED_ERROR);
+  // Old Bluetooth news doesn't touch USB.
+  r.g.usb = true;
+  CHECK(r.v.link.mode_usb() == Status::kOk);
+  r.pump();
+  const std::size_t leds = r.g.leds.size();
+  knd_comms_ble_closed(&r.c);
+  CHECK(r.c.mode == KND_MODE_USB);
+  CHECK_EQ(r.g.leds.size(), leds);
+}
+
 void busy_and_mode_switch() {
   Rig r;
   r.g.secure = true;
@@ -390,6 +465,8 @@ int main() {
   usb_mode_and_entry();
   refused_and_bad_frames();
   pair_and_wipe();
+  refused_modes();
+  link_closed_by_the_glue();
   busy_and_mode_switch();
   ring_overflow();
   fuzz();
