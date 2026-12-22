@@ -62,7 +62,8 @@
     "3": "D_I2C_SCL",
     "4": "D_I2C_SDA"
    },
-   "note": "4 plain holes 0.8/1.6 mm, 2.54 pitch; the module's own pins solder in. Some modules swap GND and VCC: check yours."
+   "note": "4 plain holes 0.8/1.6 mm, 2.54 pitch; the module's own pins solder in. Some modules swap GND and VCC: check yours.",
+   "dev": "3ca6615b43dc47d4b11b615821407010"
   },
   {
    "des": "SW201",

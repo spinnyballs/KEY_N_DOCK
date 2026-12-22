@@ -47,7 +47,7 @@ PASSIVE = {   # lcsc -> (part, LCSC stock, USD each)
     "C22975": ("2k 1% 0603", 2105900, 0.0016), "C23162": ("4.7k 1% 0603", 10016700, 0.0016),
     "C23186": ("5.1k 1% 0603", 7181300, 0.0015), "C25804": ("10k 1% 0603", 4964500, 0.0017),
     "C25819": ("47k 1% 0603", 2188300, 0.0034), "C22935": ("1M 1% 0603", 2005900, 0.0016),
-    "C1644": ("15pF C0G 0603", 192850, 0.0112), "C14663": ("100nF 50V X7R 0603", 861100, 0.0045),
+    "C1592": ("1uF 16V X5R 0603", 6049200, 0.0057), "C1644": ("15pF C0G 0603", 192850, 0.0112), "C14663": ("100nF 50V X7R 0603", 861100, 0.0045),
     "C19666": ("4.7uF 16V X5R 0603", 21200, 0.014), "C19702": ("10uF 10V X5R 0603", 102480, 0.0152),
 }
 
@@ -60,9 +60,10 @@ MAIN: list[dict] = []
 UI: list[dict] = []
 
 
-def add(board, des, lcsc, value, nets, dnp=False, note=""):
+def add(board, des, lcsc, value, nets, dnp=False, note="", dev=""):
+    # dev = uuid of a JLC EDA library part that lends only its holes or pads (sch_build scripts read it)
     board.append(dict(des=des, lcsc=lcsc, value=value, dnp=dnp, half="dock", nets={str(k): v for k, v in nets.items()},
-                      **({"note": note} if note else {})))
+                      **({"note": note} if note else {}), **({"dev": dev} if dev else {})))
 
 
 def two(board, des, lcsc, value, a, b, **kw):
@@ -78,7 +79,8 @@ add(MAIN, "J101", "C165948", "USB-C", {
 two(MAIN, "R101A", "C23186", "5.1k", "DOCK_USB_CC1", G)
 two(MAIN, "R101B", "C23186", "5.1k", "DOCK_USB_CC2", G)
 two(MAIN, "C_OVP2", "C14663", "100nF 50V", "DOCK_VBUS_RAW", G)
-add(MAIN, "U106", "C7465500", "ETA7014S2G", {5: "DOCK_VBUS_RAW", 6: "DOCK_VBUS_RAW", 2: "DOCK_VBUS_RAW", 4: G, 1: "DOCK_OVP_FB", 3: V5})
+# ETA7014 Rev 2.1, SOT23-6: 1 FB, 2 EN, 3 OUT, 4 IN, 5 VCC, 6 GND (pin_connections_netlist.md has 4/5/6 mixed up; the ordered dev board is right)
+add(MAIN, "U106", "C7465500", "ETA7014S2G", {4: "DOCK_VBUS_RAW", 5: "DOCK_VBUS_RAW", 2: "DOCK_VBUS_RAW", 6: G, 1: "DOCK_OVP_FB", 3: V5})
 two(MAIN, "R_OVP2A", "C23186", "5.1k", "DOCK_VBUS_RAW", "DOCK_OVP_MID")
 two(MAIN, "R_OVP2B", "C22975", "2k", "DOCK_OVP_MID", "DOCK_OVP_FB")
 two(MAIN, "R_OVP2C", "C22975", "2k", "DOCK_OVP_FB", G)
@@ -126,9 +128,12 @@ add(MAIN, "BT101", "C22363833", "CR2032", {1: "CR2032_POS", 2: G}, note="bottom 
 two(MAIN, "R_BT1", "C21190", "1k", "CR2032_POS", "VBAT_A")
 two(MAIN, "D103", "C81598", "1N4148W", "DOCK_VBACKUP", "VBAT_A",
     note="pin 1 = cathode. The clock chip charges its VBAT pin; a CR2032 must never be charged.")
-two(MAIN, "C_VBAT", "C14663", "100nF", "DOCK_VBACKUP", G)
-add(MAIN, "U104", "C46042255", "RX8900CE", {1: G, 2: V3, 3: "DOCK_VBACKUP", 5: "D_I2C_SCL", 7: "D_I2C_SDA", 9: G, 10: "RTC_INT_N"})
-two(MAIN, "C_U104", "C14663", "100nF", V3, G)
+two(MAIN, "D104", "C81598", "1N4148W", "DOCK_VBACKUP", V3,
+    note="pin 1 = cathode. With D103 it makes the clock's own supply. RX8900 on the bare 3V3 rail would let the falling rail drain VBAT "
+         "for up to 1 s and lose the time (Epson manual 8.8.9).")
+two(MAIN, "C_VBAT", "C1592", "1uF", "DOCK_VBACKUP", G)
+add(MAIN, "U104", "C46042255", "RX8900CE", {1: G, 2: "DOCK_VBACKUP", 3: "DOCK_VBACKUP", 5: "D_I2C_SCL", 7: "D_I2C_SDA", 9: G, 10: "RTC_INT_N"})
+two(MAIN, "C_U104", "C14663", "100nF", "DOCK_VBACKUP", G)
 two(MAIN, "R_INT", "C25804", "10k", V3, "RTC_INT_N")
 # Second clock position (Roshan, 2026-12-22): fit U104 OR U107, never needed together. Same bus (0x32 / 0x52), same INT line
 # (both open drain), same battery path: D103 keeps either chip from charging the CR2032.
@@ -177,6 +182,7 @@ add(UI, "J201", "C88360", "FFC 12P 0.5", ffc_front, note="back side of the board
 two(UI, "C201", "C19702", "10uF", V3, G)
 two(UI, "C202", "C14663", "100nF", V3, G)
 add(UI, "J202", None, "OLED 0.96in 1x4", {1: G, 2: V3, 3: "D_I2C_SCL", 4: "D_I2C_SDA"}, dnp=True,
+    dev="3ca6615b43dc47d4b11b615821407010",      # holes of C5116530, a 1x4 socket
     note="4 plain holes 0.8/1.6 mm, 2.54 pitch; the module's own pins solder in. Some modules swap GND and VCC: check yours.")
 for i, n in enumerate(("OK", "UP", "DN", "LT", "RT"), 1):
     add(UI, f"SW20{i}", "C318884", f"PAD_{n}", {1: f"K_{n}", 2: f"K_{n}", 3: G, 4: G})
@@ -212,6 +218,14 @@ def check():
         bad.append(f"raw VBUS touches {raw}")
     if "D102.5" not in nets["main"][V5]:
         bad.append("SRV05-4 VDD must sit on DOCK_5V")
+    # the OVP chip the right way round: raw VBUS on IN and VCC, ground on GND
+    if {"U106.4", "U106.5"} - set(nets["main"]["DOCK_VBUS_RAW"]) or "U106.6" not in nets["main"][G]:
+        bad.append("ETA7014: IN is pin 4, VCC pin 5, GND pin 6")
+    # the coin cell may only feed the clock through D103, and nothing but the two cathodes may feed the clock
+    if sorted(nets["main"]["VBAT_A"]) != ["D103.2", "R_BT1.2"] or {x for x in nets["main"]["DOCK_VBACKUP"] if x[0] == "D"} != {"D103.1", "D104.1"}:
+        bad.append("coin cell path: a diode is missing or turned round")
+    if {"U104.2", "U104.3"} - set(nets["main"]["DOCK_VBACKUP"]):
+        bad.append("RX8900 VDD and VBAT must both sit behind the diodes")
     # comparator polarity (trap 6)
     if "U105.3" not in nets["main"]["DOCK_IR_ANA"] or "U105.4" not in nets["main"]["DOCK_IR_VREF"]:
         bad.append("TLV3201 inputs swapped")

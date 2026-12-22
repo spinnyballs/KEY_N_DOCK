@@ -1,0 +1,127 @@
+{
+  "name": "KND dock_final",
+  "owner_uuid": "0819f05c4eef4c71ace90d822a990e87",
+  "creator_uuid": "0819f05c4eef4c71ace90d822a990e87",
+  "created_at": "2026-12-22 17:50:26",
+  "updated_at": "2026-12-22 17:50:26",
+  "modifier_uuid": "0819f05c4eef4c71ace90d822a990e87",
+  "content": "Final Dock (#13), drawn natively in JLC EDA: main board dock_main and front board dock_ui.",
+  "archive": false,
+  "cbb_project": 0,
+  "thumb": "",
+  "ticket": 1,
+  "g_ticket": 1,
+  "boards": [],
+  "block_symbol_attrs_groups": {},
+  "default_sheet": "7166263a6f8cae9d",
+  "branch_uuid": "",
+  "pcb_count": 0,
+  "format": "folder",
+  "profile": {
+    "boards": {
+      "e485c4a00ff7bf3f": {
+        "uuid": "e485c4a00ff7bf3f",
+        "title": "dock_main",
+        "zIndex": 2
+      },
+      "3f64f22f3f9e97d6": {
+        "uuid": "3f64f22f3f9e97d6",
+        "title": "dock_ui",
+        "zIndex": 3
+      }
+    },
+    "schematics": {
+      "9f6b1cd7b75f47e2": {
+        "uuid": "9f6b1cd7b75f47e2",
+        "name": "dock_main_sch",
+        "board": "e485c4a00ff7bf3f",
+        "source": "",
+        "version": "1797916313752",
+        "updateTime": 1797916313752
+      },
+      "affcb074be4fed09": {
+        "uuid": "affcb074be4fed09",
+        "name": "dock_ui_sch",
+        "board": "3f64f22f3f9e97d6",
+        "source": "",
+        "version": "1797916146091",
+        "updateTime": 1797916146091
+      }
+    },
+    "sheets": {
+      "fe370ffab63d8798": {
+        "uuid": "fe370ffab63d8798",
+        "title": "main",
+        "schematic_uuid": "9f6b1cd7b75f47e2",
+        "zIndex": 1,
+        "source": "",
+        "version": "1797916313752",
+        "updateTime": 1797916313752
+      },
+      "b5b3490650c19fbf": {
+        "uuid": "b5b3490650c19fbf",
+        "title": "front",
+        "schematic_uuid": "affcb074be4fed09",
+        "zIndex": 1,
+        "source": "",
+        "version": "1797916146091",
+        "updateTime": 1797916146091
+      }
+    },
+    "pcbs": {
+      "36d94211a0d763aa": {
+        "uuid": "36d94211a0d763aa",
+        "title": "dock_main_pcb",
+        "board": "e485c4a00ff7bf3f",
+        "parent_uuid": "",
+        "source": "",
+        "version": "1797915077248",
+        "updateTime": 1797915077248
+      },
+      "c23684c8ab379132": {
+        "uuid": "c23684c8ab379132",
+        "title": "dock_ui_pcb",
+        "board": "3f64f22f3f9e97d6",
+        "parent_uuid": "",
+        "source": "",
+        "version": "1797915080455",
+        "updateTime": 1797915080455
+      }
+    },
+    "panels": {
+      "111a638f53e0da52": {
+        "uuid": "111a638f53e0da52",
+        "title": "Panel1",
+        "zIndex": null
+      }
+    },
+    "blockSymbols": {},
+    "owner": {
+      "uuid": "0819f05c4eef4c71ace90d822a990e87"
+    },
+    "simSchematics": {},
+    "simulations": {}
+  },
+  "config": {
+    "defaultSheet": "7166263a6f8cae9d",
+    "settings": {
+      "UNIVERSAL": {
+        "dataType": "UNIVERSAL",
+        "data": {
+          "allowLibRename": true,
+          "defaultNetName": true,
+          "wireMultipleNet": true,
+          "netFlagCrossLayerConnection": true,
+          "netLabelCrossPageConnection": true,
+          "busGenerateNetClass": true,
+          "relevanceDisplayRow": "SINGLE",
+          "relevanceBelongSchPage": "NAME",
+          "relevanceLocation": "ZONE",
+          "multipartCrossLayer": true,
+          "nonElectronicAddIntoBom": true,
+          "nonElectronicUpdatePcb": true
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,17 @@
+{
+ "dock_main": {"size": "A2", "sheet": [2338, 1652], "groups": [
+  {"col": 0, "row": 0, "title": "USB-C, over-voltage protection, 3.3 V", "w": 1060, "des": ["J101", "D102", "U106", "U103", "R101A", "R101B", "C_OVP2", "R_OVP2A", "R_OVP2B", "R_OVP2C", "C101A", "C101B"]},
+  {"col": 1, "row": 0, "title": "RP2354A", "w": 300, "des": ["U101"]},
+  {"col": 1, "row": 0, "title": "Supply capacitors: one 100 nF at each supply pin", "w": 620, "des": ["C_IO1", "C_IO2", "C_IO3", "C_IO4", "C_IO5", "C_IO6", "C_IO7", "C_IO8", "C_DV1", "C_DV2", "C_DV3", "C_BULK"]},
+  {"col": 0, "row": 1, "title": "Core regulator 1.1 V (Raspberry Pi layout, dot of L101 on the 1V1 side)", "w": 760, "des": ["L101", "C_VIN", "C_VOUT", "R_AVDD", "C_AVDD"]},
+  {"col": 1, "row": 1, "title": "Crystal, USB resistors, BOOTSEL, reset, SWD holes", "w": 1060, "des": ["Y101", "SW_BOOT", "J_SWD", "R_XO", "C_X1", "C_X2", "R_BOOT", "R_RUN", "R104A", "R104B"]},
+  {"col": 0, "row": 2, "title": "Clock: FIT ONE, U104 (RX8900CE) or U107 (RV-3028-C7)", "w": 1060, "des": ["U104", "U107", "BT101", "D103", "D104", "R_BT1", "C_VBAT", "C_U104", "C_U107", "R_INT", "R_DI2C1", "R_DI2C2"]},
+  {"col": 1, "row": 2, "title": "IR link 940 nm", "w": 1230, "des": ["U105", "Q102", "D101", "Q101", "R_DIR", "R_TXPD", "R_DLD", "R_DTH1", "R_DTH2", "R_DHYS", "C_U105"]},
+  {"col": 0, "row": 3, "title": "microSD", "w": 760, "des": ["J102", "C_SD1", "C_SD2", "R_SDCS_PU", "R_SDMISO_PU", "R_SDD1", "R_SDD2"]},
+  {"col": 0, "row": 1, "title": "Flat cable to the front board", "w": 330, "des": ["J103", "C_J103"]}]},
+ "dock_ui": {"size": "A3", "sheet": [1653, 1168], "groups": [
+  {"col": 0, "row": 0, "title": "Flat cable from the main board (pins run backwards on purpose)", "w": 420, "des": ["J201", "C201", "C202"]},
+  {"col": 0, "row": 0, "title": "OLED 0.96 in: holes for the module's own pins", "w": 420, "des": ["J202"]},
+  {"col": 0, "row": 0, "title": "Status LED", "w": 420, "des": ["LED_D", "R_LD"]},
+  {"col": 0, "row": 1, "title": "D-pad: OK, up, down, left, right", "w": 1500, "des": ["SW201", "SW202", "SW203", "SW204", "SW205", "R205", "R201", "R202", "R203", "R204", "C215", "C211", "C212", "C213", "C214"]}]}
+}

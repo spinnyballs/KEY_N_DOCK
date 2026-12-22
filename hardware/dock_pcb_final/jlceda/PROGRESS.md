@@ -37,9 +37,36 @@ The specs come from `../make_spec.py`; change the circuit there, never in the JS
 
 | Step | Main | Front |
 | :-- | :-- | :-- |
-| Schematic drawn, netlist equals the spec | - | - |
+| Schematic drawn, netlist equals the spec | 72 parts, 244 of 244 pins, 0 differences | 21 parts, 66 of 66 pins, 0 differences |
 | Outline, holes, fixed parts | - | - |
 | Placement | - | - |
 | Routing, planes | - | - |
 | Rule check | - | - |
 | Exports and pictures | - | - |
+
+## Changes against the draft
+
+1. **`U106` (ETA7014) had its supply pins mixed up in `make_spec.py`:** raw VBUS on pin 6 and ground on pin 4. The maker's datasheet (Rev 2.1, SOT23-6) says
+   1 FB, 2 EN, 3 OUT, **4 IN, 5 VCC, 6 GND**, and so do the library symbol and the ordered dev board. Fixed, and `make_spec.py` now stops if it comes back.
+   The table in `docs/pin_connections_netlist.md` still has 4/5/6 mixed up (known since the Rev A pin audit).
+2. **Second clock position** `U107` (RV-3028-C7) with `C_U107`, not fitted. Fit `U104` or `U107`, never needed together.
+3. **Clock supply through two diodes:** `D103` from the coin cell, new `D104` from 3.3 V, `C_VBAT` 1 uF. `U104` has VDD and VBAT both on `DOCK_VBACKUP`.
+   Checked in Epson's manual ETM45E-11: VDD tied to VBAT may run from 1.6 to 5.5 V, SCL/SDA/INT stand 6.5 V, the bus draws about 6 uA, so the chip sees about 2.8 V.
+
+## Pins checked against the makers' drawings, 2026-12-22
+
+| Part | Result |
+| :-- | :-- |
+| `RP2354A` | Library symbol equals the spec on all 61 pins |
+| `RX8900CE` | 1 FOE, 2 VDD, 3 VBAT, 4 FOUT, 5 SCL, 6 T1, 7 SDA, 8 T2, 9 GND, 10 INT (T1, T2, FOUT open) |
+| `VSMY2940GX01`, `VEMT2020X01` | The anode / collector is at the corner with the pin mark; the library pads have that corner at pin 1 |
+| `TS-1187A` | A-B joined and C-D joined = pads 1-2 and 3-4 |
+| `1N4148W` `C81598` | Pin 1 = cathode, bar at pin 1 |
+| `AOTA-B201610S3R3` | The library footprint has the dot at pad **2**. Raspberry Pi's drawing has the dot on the 1V1 side, so pad 2 = `DOCK_1V1`, pad 1 = `VREG_LX`, as in the spec |
+| Molex `503398-1892` | Pad 9 detect lever (ground), pad 10 detect switch, as on the dev board. From library data, the Molex drawing itself was not opened |
+
+## Files
+
+`sch_groups.json` + `run_sch.py` + `sch_build_groups.js` draw a schematic with one frame per circuit block (`run_sch.py <session> dock_main|dock_ui`) ·
+`sch_check_dock.py` marks the parts not to fit and compares pin by pin · `sync_to_repo.sh` copies project and exports into the repo.
+The online library drops a request now and then ("Unexpected end of JSON input"); the scripts try again.
