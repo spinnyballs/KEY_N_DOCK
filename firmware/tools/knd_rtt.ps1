@@ -27,14 +27,16 @@ Start-Sleep -Seconds 2
 try {
   $client = New-Object System.Net.Sockets.TcpClient('127.0.0.1', $Port)
   $stream = $client.GetStream()
-  $reader = New-Object System.IO.StreamReader($stream)
   $writer = New-Object System.IO.StreamWriter($stream)
   $writer.AutoFlush = $true
   Write-Host "RTT console for $Board on port $Port. Type 'help' + Enter. Ctrl+C quits." -ForegroundColor Cyan
   $line = ''
   while ($client.Connected) {
     while ($stream.DataAvailable) {
-      $c = [char]$reader.Read()
+      # Not through a StreamReader: it holds back what it has read ahead, so the last lines never show.
+      $b = $stream.ReadByte()
+      if ($b -lt 0) { break }  # closed
+      $c = [char]$b
       Write-Host -NoNewline $c
       if ($Log) { Add-Content -Path $Log -Value $c -NoNewline }
     }
