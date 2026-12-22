@@ -99,17 +99,21 @@ class ChangedWriteBus final : public knd::drv::II2c {
 
 enum class Step { kPlan, kConfig, kData, kSpare };
 
-bool run_on(Atecc608& se, SimAteccBus& bus, Step step, const char* serial) {
+std::string planned_crc();
+bool run_on(Atecc608& se, SimAteccBus& bus, Step step, const char* serial, const char* plan_crc) {
   const AteccBench bench{se, print, random_bytes, now_ms};
   g_clock = &bus;
   g_lines.clear();
   switch (step) {
     case Step::kPlan: return knd::bringup::atecc_show_plan(bench);
-    case Step::kConfig: return knd::bringup::atecc_setup_config(bench, serial);
+    case Step::kConfig: return knd::bringup::atecc_setup_config(bench, serial, plan_crc);
     case Step::kData: return knd::bringup::atecc_setup_data(bench, serial);
     case Step::kSpare: return knd::bringup::atecc_sparetest(bench, serial);
   }
   return false;
+}
+bool run_on(Atecc608& se, SimAteccBus& bus, Step step, const char* serial) {
+  return run_on(se, bus, step, serial, planned_crc().c_str());
 }
 bool run(SimAteccBus& bus, Step step, const std::string& serial) {
   Atecc608 se(bus);
@@ -424,6 +428,41 @@ void test_refusals() {
     CHECK(run(chip, Step::kConfig, upper));
   }
 
+  // The check number of the plan: without the right one nothing is written, not even on a chip that is half done.
+  {
+    SimAtecc608 half = blank;
+    half.nvm.config[18] = kPlanned[2];
+    const std::string crc = planned_crc();  // 0x and four digits
+    std::string other = crc, upper = crc;
+    other[5] = other[5] == '0' ? '1' : '0';
+    for (char& c : upper) c = c >= 'a' && c <= 'f' ? static_cast<char>(c - 'a' + 'A') : c;
+    const auto config = [&](SimAtecc608& chip, const char* typed) {
+      SimAteccBus bus(chip);
+      Atecc608 se(bus);
+      return run_on(se, bus, Step::kConfig, sn.c_str(), typed);
+    };
+    const std::string bad[] = {"", "0x", other, other.substr(2), crc.substr(0, 5), crc.substr(2, 3), crc + "0",
+                               crc.substr(2) + "0", "0" + crc, "x" + crc.substr(2), sn, crc.substr(2, 3) + "g"};
+    for (const SimAtecc608& start : {blank, half, config_done}) {
+      for (const std::string& typed : bad) {
+        SimAtecc608 chip = start;
+        CHECK(!config(chip, typed.c_str()));
+        CHECK(same_bytes(chip, start));
+        CHECK(has_line("ERR") && has_line("Nothing was changed.") && has_line("`atecc plan`"));
+      }
+      SimAtecc608 chip = start;
+      CHECK(!config(chip, nullptr));
+      CHECK(same_bytes(chip, start));
+      CHECK(has_line("ERR the CRC of the plan is missing"));
+    }
+    CHECK(crc == "0x8aa5");  // the number in the docs
+    for (const std::string& typed : {crc, crc.substr(2), upper, upper.substr(2)}) {
+      SimAtecc608 chip = half;
+      CHECK(config(chip, typed.c_str()));
+      CHECK(config_as_planned(chip, blank, false));
+    }
+  }
+
   // Everything written but not locked: the data zone has to wait.
   {
     SimAtecc608 chip = blank;
@@ -454,8 +493,10 @@ void test_refusals() {
     CHECK(ok);
     if (!ok) std::printf("  (byte %u) %s\n", static_cast<unsigned>(i), g_lines.back().c_str());
   }
-  // Locked with something else in it.
-  for (const std::size_t i : {18U, 24U, 29U, 72U, 91U, 104U}) {
+  // Locked with something else in it. All the bytes that are in the CRC: setup data doesn't ask for that number,
+  // because it compares them itself.
+  for (std::size_t i = 16U; i < 128U; ++i) {
+    if ((i >= 52U && i <= 67U) || (i >= 84U && i <= 87U)) continue;
     SimAtecc608 chip = config_done;
     chip.nvm.config[i] = static_cast<std::uint8_t>(chip.nvm.config[i] ^ 0x01U);
     CHECK(untouched(chip, Step::kConfig, sn));
@@ -690,10 +731,13 @@ void test_setup_finds_bad_chips() {
   const struct {
     std::function<void(SimAtecc608&)> make;
     const char* says;
+    bool costs_more = false;  // no fault of the chip: the firmware has the wrong number
   } bad[] = {
       {[](SimAtecc608& c) { c.defects.wrong_hmac = true; }, "ERR bind: not the HMAC-SHA256 of what was written"},
-      {[](SimAtecc608& c) { c.opt.hmac_final_cost = 1U; }, "ERR bind: a try does not cost what"},
-      {[](SimAtecc608& c) { c.defects.hmac_update_cost = 1U; }, "ERR bind: a try does not cost what"},
+      {[](SimAtecc608& c) { c.opt.hmac_final_cost = 1U; }, "ERR bind: a try does not cost what", true},
+      {[](SimAtecc608& c) { c.opt.hmac_start_cost = 2U; }, "ERR bind: a try does not cost what", true},
+      {[](SimAtecc608& c) { c.defects.hmac_update_cost = 1U; }, "ERR bind: a try does not cost what", true},
+      {[](SimAtecc608& c) { c.opt.hmac_start_cost = 0U; }, "ERR bind: a try does not cost what"},
       {[](SimAtecc608& c) { c.defects.limit_ignored = true; }, "ERR bind: slot 2 still answers after 10 tries"},
       {[](SimAtecc608& c) { c.defects.nonce_clears_auth = true; },
        "ERR writes under the factory key: no usable answer"},
@@ -703,6 +747,10 @@ void test_setup_finds_bad_chips() {
     b.make(chip);
     CHECK(!run(chip, Step::kData, sn));
     CHECK(has_line(b.says) && !has_line("OK"));
+    CHECK_EQ(g_lines.back() == "This firmware does not fit this chip yet. Keep it, lock no other one, run atecc "
+                               "sparetest and send the log.",
+             b.costs_more);
+    CHECK(!b.costs_more || !has_line("Don't use this chip"));
     if (!has_line(b.says)) dump_lines();
   }
   SimAtecc608 chip = locked_config(blank);
@@ -739,9 +787,14 @@ std::string verdict_of(const char* name) {
 
 const char* const kMeasured[] = {"P1",  "P2",  "P3",  "P4",  "P5",  "P6",  "P6b", "P7",  "P8",
                                  "P8b", "P8c", "P11", "P13", "P14", "P15", "P18", "P20", "P22",
-                                 "P23", "P24", "P25", "P26", "P27", "P28", "P28b"};
+                                 "P23", "P24", "P25", "P26", "P27", "P28", "P28b", "P28c", "P29"};
+constexpr char kAllPassed[] = "OK every test passed. By hand, before a real chip is locked: P17 and CUT.";
+constexpr char kHardStop[] = "HARD STOP: lock no real chip ";
+constexpr char kMaybeFirmware[] = "maybe only the firmware has to change.";
+constexpr char kNotDone[] = "NOT DONE: ";
+bool last_line_is(const char* start) { return g_lines.back().rfind(start, 0U) == 0U; }
 const char* good_verdict(const char* test) {
-  for (const char* info : {"P8c", "P22", "P28b"}) {
+  for (const char* info : {"P8c", "P22", "P28b", "P28c"}) {
     if (std::strcmp(test, info) == 0) return "VALUE";
   }
   return "PASS";
@@ -763,10 +816,10 @@ void test_spare_good() {
     std::printf("  spare test: %lu ms on the chip, %lu counts\n", static_cast<unsigned long>(now),
                 static_cast<unsigned long>(chip.nvm.counter[0] - before));
     for (const char* p : kMeasured) CHECK(verdict_of(p) == good_verdict(p));
-    for (const char* p : {"P9", "P12", "P17", "P19", "VCC"}) CHECK(verdict_of(p) == "HAND");
+    for (const char* p : {"P9", "P12", "P17", "P19", "VCC", "CUT"}) CHECK(verdict_of(p) == "HAND");
     CHECK(has_line(("extra, locks): " + planned_crc()).c_str()));
     CHECK(!has_line("HARD STOP"));
-    CHECK(g_lines.back() == "OK every test passed. Do the HAND ones before locking a real chip.");
+    CHECK(g_lines.back() == kAllPassed);
     CHECK(finished(chip, blank));
     CHECK(std::memcmp(chip.nvm.data[2], done.nvm.data[2], 36U) == 0);
     CHECK(chip.nvm.counter[0] - before < 700U);
@@ -786,8 +839,9 @@ struct OtherChip {
   std::function<void(SimAtecc608&)> make;
   std::vector<const char*> fails;  // exactly these; none: the difference does no harm, and the chip has to pass
   std::vector<const char*> says;   // parts of lines that must be there
-  bool hard_stop = true;
+  bool hard_stop = true;           // ... when it doesn't pass
   bool restored = true;            // factory key and 10 tries at the end
+  std::vector<const char*> not_tested = {};  // exactly these could not find anything out
 };
 const std::vector<OtherChip>& other_chips() {
   static const std::vector<OtherChip> chips = {
@@ -795,16 +849,26 @@ const std::vector<OtherChip>& other_chips() {
       {"Nonce(8000) drops the mark", [](SimAtecc608& c) { c.nonce_calc_keeps_flags = false; }, {},
        {"P8c  VALUE this chip doesn't keep the GenDig mark"}},
       {"SHA into TempKey is not random", [](SimAtecc608& c) { c.sha_tempkey_random = false; }, {},
-       {"SHA: refused, by Nonce(8000): refused. A recording is no use"}},
+       {"SHA: refused, by Nonce(8000): refused, by ECDH: WORKS"}},
       {"neither",
        [](SimAtecc608& c) {
          c.nonce_calc_keeps_flags = false;
          c.sha_tempkey_random = false;
        },
        {}, {}},
+      {"ECDH into TempKey is not random", [](SimAtecc608& c) { c.ecdh_tempkey_random = false; }, {},
+       {"SHA: WORKS, by Nonce(8000): refused, by ECDH: refused"}},
+      {"nothing into TempKey is random",
+       [](SimAtecc608& c) {
+         c.sha_tempkey_random = false;
+         c.ecdh_tempkey_random = false;
+       },
+       {}, {"by ECDH: refused", "So on this chip a recorded unlock is no use later."}},
+      {"CheckMac wants no NoMac key in TempKey", [](SimAtecc608& c) { c.checkmac_refuses_no_mac_tempkey = true; }, {},
+       {"P28c VALUE proof with a counter: refused"}},
       {"SHA context of 36 bytes", [](SimAtecc608& c) { c.sha_context_header = 36U; }, {}, {}},
       {"NoMac stops SHA HMAC", [](SimAtecc608& c) { c.no_mac_stops_hmac = true; }, {},
-       {"(no proof): refused refused", "(key in TempKey)"}},
+       {"SHA HMAC with slot 4: refused, slot 5: refused (harmless)", "(key in TempKey)"}},
       {"odd_match_refuses", [](SimAtecc608& c) { c.defects.odd_match_refuses = true; }, {},
        {"unequal or no multiple of 32"}},
       {"spare_match_bytes_matter", [](SimAtecc608& c) { c.defects.spare_match_bytes_matter = true; }, {}, {}},
@@ -820,11 +884,34 @@ const std::vector<OtherChip>& other_chips() {
          c.nonce_calc_keeps_flags = false;
          c.defects.nonce_calc_is_random = true;
        },
-       {}, {"Nonce(8000): WORKS. Known limit: a recording allows it"}},
+       {}, {"Nonce(8000): WORKS", "Known limit: who recorded an unlock on the bus can refill later"}},
       // ReqRandom on slots 4 and 5 stops that challenge before it can open anything.
       {"auth_without_nonce", [](SimAtecc608& c) { c.defects.auth_without_nonce = true; }, {}, {}},
       // One proof over one nonce opens a key once, however often it is sent.
       {"checkmac_keeps_tempkey", [](SimAtecc608& c) { c.defects.checkmac_keeps_tempkey = true; }, {}, {}},
+      // Refusals in another way than the simulator guesses.
+      {"c2_without_mac_parse", [](SimAtecc608& c) { c.defects.c2_without_mac_parse = true; }, {}, {}},
+      {"no_mac_tempkey_no_hmac", [](SimAtecc608& c) { c.defects.no_mac_tempkey_no_hmac = true; }, {},
+       {"no HMAC with GenDig(2, 4), Nonce(8000) (0f)", "no HMAC with GenDig(2, 5), Nonce(8000) (0f)"}},
+
+      // ---- nothing found, but not everything was tested
+      // 01 to a proof without the key says that the tool's response is wrong, not that the chip refuses such proofs.
+      {"tempkey_proof_other_hash",
+       [](SimAtecc608& c) {
+         c.defects.tempkey_proof_other_hash = true;
+         c.defects.auth_by_tempkey = true;  // a hole that this tool can't see then: it must not say PASS
+       },
+       {}, {"! not tried: proof 4 without the key, mode 02: the chip wants another response (01)"}, false, true,
+       {"P28"}},
+      {"verify_looks_at_signature", [](SimAtecc608& c) { c.defects.verify_looks_at_signature = true; }, {},
+       {"! not tried: Verify with slot 5: only the signature was wrong (01)"}, false, true, {"P28"}},
+      {"derive_key_parse", [](SimAtecc608& c) { c.defects.derive_key_parse = true; }, {},
+       {"P14  NOT TESTED: the chip called 14 packet(s) malformed (03). No hole found. Send the log.",
+        "! can't parse (03): DeriveKey into slot 6"},
+       false, true, {"P14"}},
+      {"gendig_tempkey_no_hmac", [](SimAtecc608& c) { c.defects.gendig_tempkey_no_hmac = true; }, {},
+       {"! not tried: GenDig(2, 8), Nonce(8000)", "P8b  NOT TESTED: 13 thing(s) could not be tried"},
+       false, true, {"P8b"}},
 
       // ---- the count and the limit
       {"hmac_final_cost", [](SimAtecc608& c) { c.opt.hmac_final_cost = 1U; }, {"P1", "P2", "P24"}, {}},
@@ -840,7 +927,7 @@ const std::vector<OtherChip>& other_chips() {
        {"P2", "P4", "P6", "P6b", "P7", "P13", "P23", "P24"}, {}},
       {"works_above_match", [](SimAtecc608& c) { c.defects.works_above_match = true; }, {"P4", "P23"}, {}},
       {"refusal_is_final", [](SimAtecc608& c) { c.defects.refusal_is_final = true; },
-       {"P4", "P5", "P6", "P6b", "P11", "P13", "P14", "P20", "P24"}, {}},
+       {"P4", "P13"}, {}, true, true, {"P5", "P6", "P6b", "P11", "P14", "P20", "P24"}},
       {"counter passes the match", [](SimAtecc608& c) { c.opt.counter_stops_at_match = false; }, {"P3"}, {}},
       {"bad match = no limit", [](SimAtecc608& c) { c.opt.bad_match_refuses = false; }, {"P4"},
        {"slot 2 with a match that is blank", "slot 2 with a match that is higher in copy 1"}},
@@ -864,8 +951,9 @@ const std::vector<OtherChip>& other_chips() {
        {"P6b"},
        {"free use of slot 2 by HMAC with KeyID 0012", "free use of slot 2 by HMAC with KeyID 8002",
         "KDF with KeyID 0102 at the match"}},
-      {"asleep after 0.255 s", [](SimAtecc608& c) { c.opt.watchdog_us = 255000U; }, {"P8b", "P8c", "P20"}, {}},
-      {"wrong_hmac", [](SimAtecc608& c) { c.defects.wrong_hmac = true; }, {"P8b", "P15"}, {}},
+      {"asleep after 0.255 s", [](SimAtecc608& c) { c.opt.watchdog_us = 255000U; }, {"P20"}, {}, false, true,
+       {"P8b", "P8c"}},
+      {"wrong_hmac", [](SimAtecc608& c) { c.defects.wrong_hmac = true; }, {"P15"}, {}, false, true, {"P8b"}},
 
       // ---- the proof
       {"req_auth_ignored", [](SimAtecc608& c) { c.defects.req_auth_ignored = true; }, {"P8", "P8b", "P26", "P28"},
@@ -883,8 +971,11 @@ const std::vector<OtherChip>& other_chips() {
        {"slot 7 stays shut after proof 4 and a Nonce: no hole"}, true, false},
       {"idle_clears_auth", [](SimAtecc608& c) { c.defects.idle_clears_auth = true; }, {"P26"},
        {"proof 4 is lost by idle and wake: no hole"}},
-      {"no_mac_ignored", [](SimAtecc608& c) { c.defects.no_mac_ignored = true; }, {"P8b", "P27"},
-       {"MAC 01 with slot 4", "MAC 41 with slot 5"}},
+      {"no_mac_ignored", [](SimAtecc608& c) { c.defects.no_mac_ignored = true; }, {"P27"},
+       {"MAC 01 with slot 4", "MAC 41 with slot 5"}, true, true, {"P8b", "P28"}},
+      {"high_key_id_skips_no_mac", [](SimAtecc608& c) { c.defects.high_key_id_skips_no_mac = true; }, {"P27"},
+       {"MAC 01 with KeyID 0014", "MAC 01 with KeyID 0104", "MAC 01 with KeyID 8004", "MAC 01 with KeyID 0015",
+        "MAC 01 with KeyID 0105", "MAC 01 with KeyID 8005"}},
       {"req_random_ignored", [](SimAtecc608& c) { c.defects.req_random_ignored = true; }, {"P28"},
        {"old proof 4, fixed nonce, mode 05"}},
       {"req_random_ignored, auth_without_nonce",
@@ -894,13 +985,43 @@ const std::vector<OtherChip>& other_chips() {
        },
        {"P28"}, {"old proof 4, mode 00", "old proof 5, mode 00"}},
       {"auth_by_tempkey", [](SimAtecc608& c) { c.defects.auth_by_tempkey = true; }, {"P28"},
-       {"proof 4 without the key, mode 06"}},
+       {"slot 7 opened by: proof 4 without the key, mode 06"}},
+      {"auth_by_tempkey, but ReqRandom counts",
+       [](SimAtecc608& c) {
+         c.defects.auth_by_tempkey = true;
+         c.defects.tempkey_proof_wants_random = true;
+       },
+       {"P28"}, {"slot 7 opened by: proof 4 without the key, mode 02", "proof 5 without the key, mode 03"}},
+      {"auth_by_tempkey_twice", [](SimAtecc608& c) { c.defects.auth_by_tempkey_twice = true; }, {"P28"},
+       {"proof 4 without the key, mode 03", "slot 1 opened by: proof 5 without the key, mode 07"}},
+      {"auth_by_gendig_tempkey", [](SimAtecc608& c) { c.defects.auth_by_gendig_tempkey = true; }, {"P28"},
+       {"slot 7 opened by: proof 4 without the key, GenDig, mode 02",
+        "slot 1 opened by: proof 5 without the key, GenDig, mode 03"}},
+      {"verify_authorises", [](SimAtecc608& c) { c.defects.verify_authorises = true; }, {"P28"},
+       {"ACCEPTED: Verify with slot 4", "slot 1 opened by: Verify with slot 5"}},
+      {"random_restarts", [](SimAtecc608& c) { c.defects.random_restarts = true; }, {"P28", "P29"},
+       {"old proof 4, new nonce", "REPEATS after a sleep"}},
+      {"random_restarts_mode_01", [](SimAtecc608& c) { c.defects.random_restarts_mode_01 = true; }, {"P29"},
+       {"in Nonce mode 01 REPEATS after a sleep"}},
 
       // ---- writes
       {"write_mac_ignored", [](SimAtecc608& c) { c.defects.write_mac_ignored = true; }, {"P8"},
        {"slot 3, wrong MAC", "slot 4, wrong write key", "slot 5, wrong MAC"}},
       {"clear_writes_taken", [](SimAtecc608& c) { c.defects.clear_writes_taken = true; }, {"P8", "P14"},
        {"slot 3, clear, 32 B", "slot 4, clear, 32 B", "Write into slot 6"}},
+      {"clear_writes_taken, slot 2 only",
+       [](SimAtecc608& c) {
+         c.defects.clear_writes_taken = true;
+         c.defects.clear_write_slots = 0x0004U;
+       },
+       {"P14"}, {"Write into slot 2", "Slot 2 holds a value that went over the bus: never use this chip for a vault"}},
+      {"zone_82_is_clear", [](SimAtecc608& c) { c.defects.zone_82_is_clear = true; }, {"P8"},
+       {"slot 3, 82 with a MAC", "slot 4, 82 with a MAC", "slot 5, 82 with a MAC"}},
+      {"refused_gendig_marks", [](SimAtecc608& c) { c.defects.refused_gendig_marks = true; }, {"P8", "P28"},
+       {"slot 3, no proof", "slot 4, wrong proof", "slot 3 written after: old proof 4, new nonce",
+        "slot 4 written after: proof 5 without the key, mode 02"}},
+      {"kdf_from_slot_marks", [](SimAtecc608& c) { c.defects.kdf_from_slot_marks = true; }, {"P8b"},
+       {"slot 3 forged by KDF over slot 7", "slot 4 forged by KDF over slot 1"}},
       {"any_write_key", [](SimAtecc608& c) { c.defects.any_write_key = true; }, {"P8b", "P25"},
        {"slot 3 forged by GenDig(2, 0), Nonce(8000)", "slot 3 forged by GenDig(2, 3), public content",
         "slot 4 under slots 4 and 7"}},
@@ -928,7 +1049,8 @@ const std::vector<OtherChip>& other_chips() {
       {"kdf_into_any_slot", [](SimAtecc608& c) { c.defects.kdf_into_any_slot = true; }, {"P14"},
        {"KDF result into slot 6"}},
       {"every_slot_lockable", [](SimAtecc608& c) { c.defects.every_slot_lockable = true; }, {"P18"},
-       {"slot 8 can be frozen"}, true, false},
+       {"ACCEPTED: lock of slot 8 alone", "ERR a slot is frozen for good: this chip can't be repaired. Send the log."},
+       true, false},
   };
   return chips;
 }
@@ -941,15 +1063,17 @@ void test_spare_other_chips() {
     SimAtecc608 chip = done;
     other.make(chip);
     const bool passed = run(chip, Step::kSpare, sn);
-    bool ok = passed == other.fails.empty();
+    const bool good = other.fails.empty() && other.not_tested.empty();
+    bool ok = passed == good;
     const bool all = !other.fails.empty() && std::strcmp(other.fails[0], "all") == 0;
     std::string failed;
     for (const char* p : kMeasured) {
       const std::string v = verdict_of(p);
       if (v == "FAIL") failed += std::string(" ") + p;
-      bool expected = false;
-      for (const char* f : other.fails) expected = expected || std::strcmp(f, p) == 0;
-      if (!all && v != (expected ? "FAIL" : good_verdict(p))) ok = false;
+      const char* expected = good_verdict(p);
+      for (const char* f : other.fails) expected = std::strcmp(f, p) == 0 ? "FAIL" : expected;
+      for (const char* f : other.not_tested) expected = std::strcmp(f, p) == 0 ? "NOT" : expected;
+      if (!all && v != expected) ok = false;
     }
     for (const char* part : other.says) {
       if (!has_line(part)) {
@@ -957,7 +1081,18 @@ void test_spare_other_chips() {
         std::printf("  not said: %s\n", part);
       }
     }
-    ok = ok && (g_lines.back() == "HARD STOP: do not lock a real chip") == (!passed && other.hard_stop);
+    ok = ok && last_line_is(good ? kAllPassed : other.hard_stop ? kHardStop : kNotDone);
+    // The tests whose FAIL can be harmless by table 8.3, when no other one failed and the chip is itself again.
+    bool maybe = !other.fails.empty() && other.hard_stop && other.restored;
+    for (const char* f : other.fails) {
+      const bool no_stop = std::strcmp(f, "P11") == 0 || std::strcmp(f, "P15") == 0 || std::strcmp(f, "P20") == 0;
+      bool in_table = no_stop;
+      for (const char* p : {"P1", "P2", "P3", "P4", "P6", "P6b", "P23", "P24", "P26"}) {
+        in_table = in_table || std::strcmp(f, p) == 0;
+      }
+      maybe = maybe && in_table;
+    }
+    ok = ok && has_line(kMaybeFirmware) == maybe;
     ok = ok && has_line("chip left with the factory key and 10 tries") == other.restored;
     for (const std::string& l : g_lines) ok = ok && l.size() < 120U;
     if (other.restored) {
@@ -977,6 +1112,9 @@ void test_spare_other_chips() {
 // A cut or a disturbed answer in the middle of the spare test: the next run (or
 // setup data) brings the chip back, and a disturbed run never says all is well
 // when it is not.
+bool same_bytes_slot2(const SimAtecc608& a, const SimAtecc608& b) {
+  return std::memcmp(a.nvm.data[2], b.nvm.data[2], sizeof(a.nvm.data[2])) == 0;
+}
 void test_spare_disturbed() {
   const SimAtecc608 blank(14U);
   const std::string sn = serial_text(blank);
@@ -997,7 +1135,7 @@ void test_spare_disturbed() {
     bus.cut_mode = kCuts[(at / 17) % 3];
     CHECK(!run(bus, Step::kSpare, sn));
     // Before the first test there is no verdict, only an error.
-    const bool told = g_lines.back() == "HARD STOP: do not lock a real chip" || g_lines.back().rfind("ERR ", 0U) == 0U;
+    const bool told = last_line_is(kHardStop) || last_line_is("ERR ");
     CHECK(told);
     if (!told) dump_lines();
     bus.revive();
@@ -1014,11 +1152,11 @@ void test_spare_disturbed() {
     SimAteccBus bus(chip);
     (at % 2 == 0 ? bus.corrupt_read_at : bus.drop_read_at) = static_cast<int>(at);
     const bool good = run(bus, Step::kSpare, sn);
-    unsigned failed = 0;
-    for (const char* p : kMeasured) failed += verdict_of(p) == "FAIL" ? 1U : 0U;
-    // One bad answer costs at most one test, and is never taken for something the chip did.
-    const bool ok = failed <= 1U && (good ? failed == 0U && finished(chip, blank) : true) && !has_line("     ! ") &&
-                    (g_lines.size() < 6U || has_line("chip left with the factory key and 10 tries"));
+    bool all = true;
+    for (const char* p : kMeasured) all = all && verdict_of(p) == good_verdict(p);
+    // One bad answer costs no test: it is done again. Only before the first one the tool gives up.
+    const bool ok = (good ? all && finished(chip, blank) : g_lines.size() < 6U && has_line("ERR")) &&
+                    !has_line("     ! ") && same_bytes_slot2(chip, done);
     CHECK(ok);
     if (!ok) {
       std::printf("  (disturbed answer %ld)\n", at);

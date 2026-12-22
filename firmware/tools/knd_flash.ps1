@@ -42,6 +42,24 @@ if ($Build) {
   if ($LASTEXITCODE -ne 0) { throw 'build failed' }
 }
 
+# Were the images built from the commit that is checked out? An old image can
+# hold an old plan for the ATECC608B. Never more than a warning, and no proof:
+# building one board rewrites BUILD_INFO.txt for all of them.
+if ($Image -notin @('lock', 'recover')) {
+  try {
+    $line = Get-Content (Join-Path $out 'BUILD_INFO.txt') | Where-Object { $_ -like 'commit: *' } | Select-Object -First 1
+    $built = (("$line" -replace '^commit:\s*', '') -split ' ')[0]
+    $head = "$(git -C (Split-Path -Parent $fw) rev-parse HEAD)".Trim()
+    if (-not $built -or -not $head) {
+      Write-Warning 'Can not tell which commit the images in firmware/out were built from.'
+    } elseif (-not $head.StartsWith($built)) {
+      Write-Warning "The images in firmware/out are from commit $built, but $($head.Substring(0, 7)) is checked out. To be up to date: knd_build.ps1 first."
+    }
+  } catch {
+    Write-Warning "Can not tell which commit the images in firmware/out were built from: $($_.Exception.Message)"
+  }
+}
+
 function Need([string]$path) {
   if (-not (Test-Path $path)) { throw "missing $path : run firmware\tools\knd_build.ps1 first (or add -Build)" }
   return ($path -replace '\\', '/')

@@ -45,6 +45,17 @@ if(KND_BUILD_HOST_TESTS)
   endif()
   add_test(NAME bringup_test_atecc_setup COMMAND bringup_test_atecc_setup)
 
+  # `atecc cuttest`, in a build that can't lock a chip.
+  add_executable(bringup_test_atecc_cuttest common/tests/test_atecc_cuttest.cpp common/src/atecc_setup.cpp)
+  target_include_directories(bringup_test_atecc_cuttest PRIVATE
+    common/include ${CMAKE_CURRENT_SOURCE_DIR}/../vault/tests ${CMAKE_CURRENT_SOURCE_DIR}/../shared/tests)
+  target_link_libraries(bringup_test_atecc_cuttest PRIVATE knd_vault_core knd_drivers)
+  if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(bringup_test_atecc_cuttest PRIVATE -Wall -Wextra -Wpedantic -Wshadow -Wconversion
+                                                              -Wno-sign-conversion -Werror)
+  endif()
+  add_test(NAME bringup_test_atecc_cuttest COMMAND bringup_test_atecc_cuttest)
+
   # Only the driver itself and atecc_setup.cpp may name the lock command.
   add_test(NAME bringup_test_lock_callers
            COMMAND ${CMAKE_COMMAND} -DSOURCES=${CMAKE_CURRENT_SOURCE_DIR}/.. -P ${KND_ATECC_LOCK_CHECK})

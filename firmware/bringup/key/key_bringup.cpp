@@ -480,9 +480,13 @@ void c_atecc(const Args& a) {
     (void)bringup::atecc_show_plan(bench);
     return;
   }
+  if (a.is(1, "cuttest")) {  // spare chip only: refused when a vault owns the chip
+    (void)bringup::atecc_cuttest(bench, a.v[2]);
+    return;
+  }
 #if defined(KND_ATECC_LOCK)
   if (a.is(1, "setup") && a.is(2, "config") && a.has(3)) {
-    (void)bringup::atecc_setup_config(bench, a.v[3]);
+    (void)bringup::atecc_setup_config(bench, a.v[3], a.v[4]);
     return;
   }
   if (a.is(1, "setup") && a.is(2, "data") && a.has(3)) {
@@ -494,8 +498,9 @@ void c_atecc(const Args& a) {
     return;
   }
   if (a.is(1, "setup") || a.is(1, "sparetest")) {
-    out("ERR atecc setup config <serial> | atecc setup data <serial> | atecc sparetest <serial>");
+    out("ERR atecc setup config <serial> <CRC> | atecc setup data <serial> | atecc sparetest <serial>");
     out("    <serial> = the 18 hex digits after SN in the answer to: atecc");
+    out("    <CRC> = the planned CRC in the answer to: atecc plan. Compare the plan with the docs first.");
     return;
   }
 #else
@@ -858,12 +863,11 @@ const bringup::Command kCmds[] = {
      c_rtc},
     {"lse", ": R2, STM32 LSE in bypass mode from the RV-3028 CLKOUT", c_lse},
 #if defined(KND_ATECC_LOCK)
-    {"atecc", "[rand|plan|setup config <serial>|setup data <serial>|sparetest <serial>]: ATECC608B. SETUP IS "
-              "FOR GOOD",
+    {"atecc", "[rand|plan|cuttest|setup config <SN> <CRC>|setup data <SN>|sparetest <SN>]: ATECC608B. SETUP IS FOR GOOD",
      c_atecc},
 #else
-    {"atecc", "[rand|plan]: ATECC608B revision, serial, lock state; plan = config bytes now and as planned "
-              "(never locks)",
+    {"atecc", "[rand|plan|cuttest [<8 digits>]]: ATECC608B revision, serial, locks; plan = config; cuttest: "
+              "SPARE chip only",
      c_atecc},
 #endif
     {"oled", "[off|pwr <0|1>|bus]: test pattern / sleep / Q_OLED supply / which I2C bus", c_oled},

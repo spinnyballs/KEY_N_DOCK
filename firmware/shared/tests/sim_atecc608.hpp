@@ -329,8 +329,13 @@ class SimAtecc608 {
   // A SHA result put into TempKey counts as made by the RNG (SourceFlag = Rand),
   // so it passes ReqRandom. Then a recorded Nonce can be rebuilt with SHA.
   bool sha_tempkey_random = true;
+  // The same for an ECDH result (P28b).
+  bool ecdh_tempkey_random = true;
   // The 508A data sheet says NoMac stops SHA HMAC too, the 608 sources don't.
   bool no_mac_stops_hmac = false;
+  // CAL's atcah_mac and atcah_write_auth_mac refuse a TempKey with a NoMac key in
+  // it, atcah_check_mac doesn't look (P28c).
+  bool checkmac_refuses_no_mac_tempkey = false;
   // P10: the fact sheet says "assume not": before the data lock LimitedUse
   // neither counts nor refuses, and Counter(increment) has no match limit.
   bool limit_before_data_lock = false;
@@ -362,6 +367,9 @@ class SimAtecc608 {
     bool update_extra_lowers_counter = false;  // P7: UpdateExtra mode 2 takes one off Counter 0
     bool write_mac_ignored = false;        // P8
     bool clear_writes_taken = false;       // P8, P14: clear 32-byte writes to every slot
+    std::uint16_t clear_write_slots = 0xFFFFU;  // ... or only to these (bit n = slot n)
+    bool zone_82_is_clear = false;         // P8: zone byte 82 with a MAC is taken as a clear write, whatever the MAC
+    bool refused_gendig_marks = false;     // P8, P28: a refused GenDig leaves TempKey there, marked "GenDig over slot"
     bool req_random_ignored = false;       // P8b: a pass-through nonce passes ReqRandom
     bool nonce_calc_is_random = false;     // P8b: Nonce with param2 0x8000 sets SourceFlag = Rand
     bool new_tempkey_keeps_gendig = false; // P8b: pass-through nonce, SHA, KDF leave the GenDig flags
@@ -374,6 +382,14 @@ class SimAtecc608 {
     bool checkmac_always_matches = false;
     bool no_mac_ignored = false;           // MAC and SHA HMAC work with NoMac keys
     bool auth_by_tempkey = false;          // P28: a CheckMac with TempKey in place of the key opens keys too
+    bool tempkey_proof_wants_random = false;  // ... and then ReqRandom of the slot in KeyID counts as well
+    bool auth_by_tempkey_twice = false;    // P28: ... only when TempKey is the challenge too (modes 03, 07)
+    bool auth_by_gendig_tempkey = false;   // P28: ... only when TempKey is a GenDig over the slot in KeyID
+    bool verify_authorises = false;        // P28: Verify in Stored mode opens keys, whatever the slot holds
+    bool high_key_id_skips_no_mac = false; // P27: MAC with KeyID 0x0014 uses slot 4 but does not see its NoMac
+    bool random_restarts = false;          // P29: the first random number after a sleep is always the same one
+    bool random_restarts_mode_01 = false;  // P29: ... but only in Nonce mode 01, which leaves the seed alone
+    bool kdf_from_slot_marks = false;      // P8b: a KDF with a slot as its key counts as "GenDig over that slot"
     bool nonce_clears_auth = false;        // P26: no hole, but then no owner can write
     bool idle_clears_auth = false;         // P26
     bool checkmac_keeps_tempkey = false;   // a second CheckMac over the same nonce works
@@ -388,6 +404,15 @@ class SimAtecc608 {
     bool kdf_output_allowed = false;       // P6: ChipOptions does not hold KDF results back
     bool every_slot_lockable = false;      // P18: KeyConfig.Lockable is ignored
     bool wrong_hmac = false;               // P15: the answer is not the standard HMAC
+    // Refusals in another way than this model's. No hole, but they show what a
+    // test can't find out.
+    bool c2_without_mac_parse = false;     // P8: 03 for an encrypted write that is too short
+    bool derive_key_parse = false;         // P14: 03 for DeriveKey
+    bool tempkey_proof_other_hash = false; // P28: CheckMac with TempKey as the key hashes something else than CAL
+    bool verify_looks_at_signature = false;  // P28: Verify with a slot that has no public key says 01, not 0F
+    bool no_mac_tempkey_no_hmac = false;   // P8b: a TempKey with a NoMac key in it can't be an HMAC key
+    bool gendig_tempkey_no_hmac = false;   // P8b: ... no TempKey made by GenDig can
+    int torn_write_hits_slot = -1;         // CUT: a data slot write that is cut also damages this slot
   };
   Defects defects;
 
@@ -460,6 +485,7 @@ class SimAtecc608 {
   bool msg_digest_valid_ = false;
   std::uint8_t alt_key_[32] = {};
   bool alt_key_valid_ = false;
+  bool random_used_ = false;    // a random number was made since the last sleep
   bool auth_valid_ = false;     // AuthValid: a CheckMac with slot auth_key_ matched
   std::uint8_t auth_key_ = 0U;  // AuthKeyID
   Ctx ctx_ = Ctx::kNone;
@@ -549,6 +575,7 @@ class SimAtecc608 {
     knd::crypto::wipe(alt_key_, sizeof(alt_key_));
     alt_key_valid_ = false;
     if (!defects.auth_survives_sleep) auth_valid_ = false;
+    random_used_ = false;
     clear_context();
     knd::crypto::wipe(out_, sizeof(out_));
     out_len_ = 0;
@@ -617,6 +644,16 @@ class SimAtecc608 {
     }
   }
 
+  // Writes one block of a data slot.
+  void slot_write(unsigned slot, std::size_t off, const std::uint8_t* src, std::size_t n) {
+    eeprom_write(nvm.data[slot] + off, src, n);
+    const int other = defects.torn_write_hits_slot;
+    if (!tore_ || other < 0 || other == static_cast<int>(slot)) return;
+    for (std::size_t i = 0; i < 32U; ++i) {
+      std::uint8_t& b = nvm.data[other][i];
+      if (((torn_word_mask >> (i / 4U)) & 1U) != 0U) b = static_cast<std::uint8_t>(~b);
+    }
+  }
   // All EEPROM writes go through here, so a torn power cut hits them the same way.
   void eeprom_write(std::uint8_t* dst, const std::uint8_t* src, std::size_t n) {
     if (tore_) return;  // power is already gone
@@ -796,9 +833,16 @@ class SimAtecc608 {
       case kOpDeriveKey: return cmd_derive_key(p1, p2, n);
       case kOpGenKey:
       case kOpPrivWrite: return cmd_private_key(op, p2);
-      case kOpSign:
+      case kOpEcdh: return cmd_ecdh(p1, d, n);
       case kOpVerify:
-      case kOpEcdh:
+        if (defects.verify_authorises && p1 == 0x00U && n == 64U && p2 <= 15U) {  // Stored mode
+          auth_valid_ = true;
+          auth_key_ = static_cast<std::uint8_t>(p2);
+          return kOk;
+        }
+        note("Verify is not modelled: refused");
+        return defects.verify_looks_at_signature ? kMiscompare : kExec;
+      case kOpSign:
       case kOpSecureBoot:
         note("ECC command 0x%02X is not modelled: refused", op);
         return kExec;
@@ -875,6 +919,10 @@ class SimAtecc608 {
         std::memcpy(msg, tk_.value, 32U);
       } else {
         random32(msg);
+        if (!random_used_ && (defects.random_restarts || (defects.random_restarts_mode_01 && calc == 1U))) {
+          std::memset(msg, 0x5AU, 32U);
+        }
+        random_used_ = true;
       }
       std::memcpy(msg + 32, d, 20U);
       msg[52] = kOpNonce;
@@ -1040,6 +1088,7 @@ class SimAtecc608 {
     const std::size_t want = big ? 32U : 4U;
     if (n != want && n != want + 32U) return kParse;
     const bool has_mac = n == want + 32U;
+    if (defects.c2_without_mac_parse && enc && !has_mac) return kParse;
     switch (p1 & 0x03U) {
       case 0U: {  // config zone
         if (enc || has_mac || (p2 & ~0x001FU) != 0U) return kParse;
@@ -1104,10 +1153,10 @@ class SimAtecc608 {
       if (enc) {
         const std::uint8_t st = decrypt_write(p1, p2, slot, d, d + 32, plain);
         if (st != kOk) return st;
-        eeprom_write(nvm.data[slot] + off, plain, len);
+        slot_write(slot, off, plain, len);
         knd::crypto::wipe(plain, sizeof(plain));
       } else {
-        eeprom_write(nvm.data[slot] + off, d, len);
+        slot_write(slot, off, d, len);
       }
       return kOk;
     }
@@ -1115,8 +1164,12 @@ class SimAtecc608 {
       note("write to locked slot %u", slot);
       return kExec;
     }
-    if (defects.clear_writes_taken && big && !enc && !has_mac) {
-      eeprom_write(nvm.data[slot] + off, d, len);
+    if (defects.clear_writes_taken && ((defects.clear_write_slots >> slot) & 1U) != 0U && big && !enc && !has_mac) {
+      slot_write(slot, off, d, len);
+      return kOk;
+    }
+    if (defects.zone_82_is_clear && big && !enc && has_mac) {
+      slot_write(slot, off, d, len);
       return kOk;
     }
     const std::uint16_t sc = slot_config(slot);
@@ -1130,7 +1183,7 @@ class SimAtecc608 {
         note("4-byte write to secret slot %u", slot);
         return kExec;
       }
-      eeprom_write(nvm.data[slot] + off, d, len);
+      slot_write(slot, off, d, len);
       return kOk;
     }
     if ((wc & 0x0CU) != 0x04U && !(defects.never_slots_take_sealed && has_mac)) {  // 001x and 1xxx: never by Write
@@ -1150,7 +1203,7 @@ class SimAtecc608 {
     }
     const std::uint8_t st = decrypt_write(p1, p2, slot, d, d + 32, plain);
     if (st != kOk) return st;
-    eeprom_write(nvm.data[slot] + off, plain, len);
+    slot_write(slot, off, plain, len);
     knd::crypto::wipe(plain, sizeof(plain));
     return kOk;
   }
@@ -1223,7 +1276,12 @@ class SimAtecc608 {
         no_mac = (slot_config(slot) & 0x0010U) != 0U && !defects.no_mac_ignored;
         if (st == kOk && (no_mac ? n != 4U : n != 0U)) st = kParse;
         if (st != kOk) {
-          tk_invalidate();
+          if (defects.refused_gendig_marks) {
+            tk_.gen_dig_data = true;
+            tk_.key_id = static_cast<std::uint8_t>(slot);
+          } else {
+            tk_invalidate();
+          }
           return st;
         }
         std::memcpy(msg, nvm.data[slot], 32U);
@@ -1256,6 +1314,7 @@ class SimAtecc608 {
     std::uint8_t out[32];
     knd::crypto::sha256(msg, len, out);
     const bool fixed = tk_.source_fixed;
+    no_mac = no_mac || tk_.no_mac;  // stays until the next nonce (CAL atcah_gen_dig never takes the flag back)
     tk_set(out, 32U, fixed);
     if (defects.gendig_zones_mark) gen_dig_data = true;
     tk_.gen_dig_data = gen_dig_data;
@@ -1266,10 +1325,11 @@ class SimAtecc608 {
     return kOk;
   }
 
-  // TempKey checks for MAC and CheckMac: valid, not from a NoMac key, and mode
-  // bit 2 equal to SourceFlag.
+  // TempKey checks for MAC and CheckMac: valid, and mode bit 2 equal to
+  // SourceFlag. MAC wants none with a NoMac key in it as well; CheckMac takes one
+  // (CAL atcah_mac against atcah_check_mac).
   bool tempkey_usable(std::uint8_t mode) const {
-    return tk_.valid && !tk_.no_mac && (((mode >> 2) & 1U) != 0U) == tk_.source_fixed;
+    return tk_.valid && (((mode >> 2) & 1U) != 0U) == tk_.source_fixed;
   }
 
   std::uint8_t cmd_mac(std::uint8_t mode, std::uint16_t key_id, const std::uint8_t* d, std::size_t n) {
@@ -1278,16 +1338,16 @@ class SimAtecc608 {
     const bool b2_tk = (mode & 0x01U) != 0U;
     const bool b1_tk = (mode & 0x02U) != 0U;
     if (n != (b2_tk ? 0U : 32U)) return kParse;
-    if (!b1_tk && key_id > 15U) return kParse;
+    if (!b1_tk && key_id > 15U && !defects.high_key_id_skips_no_mac) return kParse;
     if (!config_locked()) return kExec;
     const bool uses_tk = b1_tk || b2_tk;
-    if (uses_tk && !tempkey_usable(mode)) {
+    if (uses_tk && (!tempkey_usable(mode) || tk_.no_mac)) {
       tk_invalidate();
       return kExec;
     }
     if (!b1_tk) {
-      const unsigned slot = key_id;
-      if (no_mac(slot)) {
+      const unsigned slot = key_id & 0x0FU;
+      if (no_mac(slot) && key_id <= 15U) {
         note("MAC with NoMac slot %u", slot);
         tk_invalidate();
         return kExec;
@@ -1326,7 +1386,7 @@ class SimAtecc608 {
     knd::crypto::sha256(msg, sizeof(msg), out);
     tk_invalidate();  // GUESS (CAL atcah_mac does the same): MAC always uses up TempKey
     set_resp(out, 32U);
-    resp_limited_hmac_ = !b1_tk && is_limited(key_id);
+    resp_limited_hmac_ = !b1_tk && is_limited(key_id & 0x0FU);
     knd::crypto::wipe(msg, sizeof(msg));
     knd::crypto::wipe(out, sizeof(out));
     return kOk;
@@ -1341,7 +1401,10 @@ class SimAtecc608 {
     if (!b1_tk && key_id > 15U) return kParse;
     if (!config_locked()) return kExec;
     const bool uses_tk = b1_tk || b2_tk;
-    if (uses_tk && !tempkey_usable(mode)) {
+    const bool over_key_id = tk_.gen_dig_data && tk_.key_id == key_id;
+    const bool fixed_refused = b1_tk && defects.tempkey_proof_wants_random && tk_.source_fixed &&
+                               (key_config(key_id & 0x0FU) & 0x0040U) != 0U;
+    if (uses_tk && (!tempkey_usable(mode) || fixed_refused || (tk_.no_mac && checkmac_refuses_no_mac_tempkey))) {
       tk_invalidate();
       return kExec;
     }
@@ -1367,13 +1430,16 @@ class SimAtecc608 {
     msg[84] = sn[0];
     msg[85] = sn[1];
     std::memcpy(msg + 86, other + 11, 2U);
+    if (b1_tk && defects.tempkey_proof_other_hash) msg[68] = 0x01U;
     std::uint8_t expect[32];
     knd::crypto::sha256(msg, sizeof(msg), expect);
     const bool ok = knd::crypto::ct_equal(expect, d + 32, 32U) || defects.checkmac_always_matches;
     if (uses_tk && !defects.checkmac_keeps_tempkey) tk_invalidate();
     // Only a match over the nonce sets AuthValid; a miss leaves it alone (508A
     // data sheet).
-    if (ok && (b1_tk ? defects.auth_by_tempkey : (b2_tk || defects.auth_without_nonce))) {
+    const bool without_key = defects.auth_by_tempkey || (defects.auth_by_tempkey_twice && b2_tk) ||
+                             (defects.auth_by_gendig_tempkey && over_key_id);
+    if (ok && (b1_tk ? without_key : (b2_tk || defects.auth_without_nonce))) {
       auth_valid_ = true;
       auth_key_ = static_cast<std::uint8_t>(key_id);
     }
@@ -1461,7 +1527,10 @@ class SimAtecc608 {
         bool limited = false;
         unsigned slot = 0;
         if (p2 == 0xFFFFU) {
-          if (!tk_.valid) return kExec;
+          if (!tk_.valid || (tk_.no_mac && defects.no_mac_tempkey_no_hmac) ||
+              (tk_.gen_dig_data && defects.gendig_tempkey_no_hmac)) {
+            return kExec;
+          }
           std::memcpy(key, tk_.value, 32U);
           tk_invalidate();  // GUESS: TempKey is used up
         } else {
@@ -1646,6 +1715,10 @@ class SimAtecc608 {
     switch (tgt) {
       case 0U:
         tk_set(result, rlen, true);
+        if (src == 2U && defects.kdf_from_slot_marks) {
+          tk_.gen_dig_data = true;
+          tk_.key_id = static_cast<std::uint8_t>(src_slot);
+        }
         break;
       case 1U:
         if (rlen != 32U || !tk_.valid) {
@@ -1854,6 +1927,7 @@ class SimAtecc608 {
     using namespace atecc_detail;
     if ((mode & ~0x04U) != 0U || (n != 0U && n != 32U) || target > 15U) return kParse;
     if (!config_locked()) return kExec;
+    if (defects.derive_key_parse) return kParse;
     // WriteConfig bit 13 (001x, 1x1x) allows DeriveKey; 0x8 and 0x4 do not.
     if (((slot_config(target) >> 12) & 0x02U) == 0U) {
       note("DeriveKey into slot %u: WriteConfig does not allow it", target);
@@ -1861,6 +1935,23 @@ class SimAtecc608 {
     }
     note("DeriveKey is not modelled: refused");
     return kExec;
+  }
+
+  // ECDH with the private key in TempKey and the result back into TempKey, for
+  // the private key 1 only: then the result is the x of the point that was sent,
+  // which is how a value of somebody's choice gets there.
+  std::uint8_t cmd_ecdh(std::uint8_t mode, const std::uint8_t* d, std::size_t n) {
+    using namespace atecc_detail;
+    static constexpr std::uint8_t kFromAndToTempKey = 0x09U;
+    if ((mode & 0xF0U) != 0U || n != 64U) return kParse;
+    std::uint8_t one[32] = {};
+    one[31] = 1U;
+    if (!config_locked() || mode != kFromAndToTempKey || !tk_.valid || std::memcmp(tk_.value, one, 32U) != 0) {
+      note("ECDH mode 0x%02X is not modelled for this key: refused", mode);
+      return kExec;
+    }
+    tk_set(d, 32U, !ecdh_tempkey_random);
+    return kOk;
   }
 
   std::uint8_t cmd_private_key(std::uint8_t op, std::uint16_t key_id) {

@@ -236,7 +236,8 @@ The first version of this file said that IO protection could encrypt the answer 
 The host tests (`ctest`, see [firmware/vault/README.md](../../firmware/vault/README.md)) cover this:
 
 - `shared_test_sim_atecc608`: a simulated ATECC608B, written byte by byte from the fact sheet and not from our driver, with switches for the points that we don't know.
-- `bringup_test_atecc_setup`: the bench commands with a power cut and a disturbed answer at every command. The spare test on 53 kinds of chips: 13 harmless ones must pass, and 40 bad ones must fail in the right tests. `bringup_test_lock_callers`: nothing else in the firmware can lock a chip.
+- `bringup_test_atecc_setup`: the bench commands with a power cut and a disturbed answer at every command. The spare test on 73 kinds of chips: 18 harmless ones must pass, 4 must end in `NOT DONE`, and 51 bad ones must fail in the right tests. `bringup_test_lock_callers`: nothing else in the firmware can lock a chip.
+- `bringup_test_atecc_cuttest`: `atecc cuttest` with a power cut at every command, a second cut in the repair, and a chip where a cut write damages another slot too.
 - `vault_test_atecc_limit`: the commands on the bus, compared with values from Microchip's library. Then the refill and the hand-overs with one bus fault or one power cut at every transfer.
 - `vault_test_pin_limit_stack`, `_cuts`, `_noise`: the vault, the flash and the simulated chip together. 10 guesses with a reset STM32 counter, 41 after the worst cut, an attacker who mixes flash images and chip commands at random, a device in the middle, power cuts at every step of every flow, a bad joint in the I2C wires, and the table in section 8.3.
 - `vault_test_chip_swap`, `_storage`, `_restore`, `_app`, `_app_monkey_chip`: another chip and a damaged link, the strike log, the Restore and the screens of section 1, with a simple stand-in for the chip. The last one presses random buttons while the chip fails or is swapped.
@@ -245,46 +246,71 @@ This shows that the firmware does what we planned. It does **not** show that a r
 
 ### 8.2 To measure on a spare chip
 
-`atecc sparetest` runs 25 tests with one command. On the simulated chip it uses 448 counts and takes about a minute (59 s with the longest command times). The setup before it (`atecc setup data`) takes about 11 s and leaves the count at 54. At the end the chip has the factory key and 10 tries again.
+`atecc sparetest` runs 27 tests with one command. On the simulated chip it uses 448 counts and takes a bit more than a minute (66 s with the longest command times). The setup before it (`atecc setup data`) takes about 11 s and leaves the count at 54. At the end the chip has the factory key and 10 tries again.
 
-**After any FAIL: stop and send the output.** `HARD STOP` means: we already know that no real chip may be locked with this plan. It also comes when a hard-stop test could not be run, and when the tool can't bring the chip back to the factory key and 10 tries.
+**Always send the output. The last line says what to do:**
+
+- `OK every test passed`: comes only if every test ran and passed. Then do P17 and CUT by hand (below).
+- `HARD STOP: lock no real chip with this plan`: the chip has a hole that this plan does not close. It also comes when the tool can't bring the chip back to the factory key and 10 tries.
+- `HARD STOP: lock no real chip yet`: only tests with a `*` in the table failed. For these, table 8.3 also knows chips that are safe. Maybe only the firmware has to change. Keep the chip.
+- `NOT DONE`: no hole was found, but at least one test got no clear answer. That says nothing against the chip. Run it again, then send the output. Lock no real chip yet.
+- `... failed that are no hard stop`: find out why first.
+
+If an answer is missing, the tool runs that test a second time by itself. So one bad contact does not decide anything.
 
 | Test | What it shows | What a FAIL means | Hard stop |
 | :--- | :--- | :--- | :-: |
-| **P1** | One HMAC on slot 2 costs one count, at the start, however it is ended | All numbers here are wrong. If it is always 2: `kCountsPerTry` = 2 is the fix (10 tries, at most 25 guesses after a cut refill). The tool follows by itself | Yes |
-| **P2** | The last try answers, the next one is refused, and the count stays | There is no limit | Yes |
-| **P3** | The Counter command can't raise the count past the match | The refill order rests on it. If P23 passes, the limit still holds | Yes |
-| **P4** | A blank, zero or half-written match is refused. The low 5 bits don't count. A good match repairs it | One cut refill could remove the limit | Yes |
+| **P1** | One HMAC on slot 2 costs one count, at the start, however it is ended | All numbers here are wrong. If it is always 2: `kCountsPerTry` = 2 is the fix (10 tries, at most 25 guesses after a cut refill). The tool follows by itself | Yes* |
+| **P2** | The last try answers, the next one is refused, and the count stays | There is no limit | Yes* |
+| **P3** | The Counter command can't raise the count past the match | The refill order rests on it. If P23 passes, the limit still holds | Yes* |
+| **P4** | A blank, zero or half-written match is refused. The low 5 bits don't count. A good match repairs it | One cut refill could remove the limit | Yes* |
 | **P5** | One start gives one answer. The HMAC state can't be read or written | One count could buy many answers | Yes |
-| **P6**, **P6b** | KDF, MAC, GenDig, CheckMac and AES with slot 2 count or are refused, and are refused at the match. No KDF result leaves the chip. P6b: the same for a slot number with extra high bits | A second way to use slot 2. For KDF: if P24 passes, the limit still holds, because KDF can't calculate our 224-byte value | Yes |
+| **P6**, **P6b** | KDF, MAC, GenDig, CheckMac and AES with slot 2 count or are refused, and are refused at the match. No KDF result leaves the chip. P6b: the same for a slot number with extra high bits | A second way to use slot 2. For KDF: if P24 passes, the limit still holds, because KDF can't calculate our 224-byte value | Yes* |
 | **P7** | UpdateExtra can't lower the count | Anybody could give himself new tries | Yes |
-| **P26** | The write keys in slots 7 and 1 open once, after the right proof and a Nonce. Not without, not with a wrong one or the one for the other slot, not twice, not after sleep | Anybody could write the match. If the line says `no hole`: the proof gets lost too early, and our firmware can't refill | Yes |
-| **P27** | The MAC command does not work with slots 4 and 5. The line also says what SHA HMAC does with them, for information | The chip would make the proof for a thief | Yes |
-| **P28** | An old proof does not work again, tried in 4 ways. Nor does one made without the key | A recording of one unlock gives refills without end | Yes |
-| **P28b** | Information: the same with the old random number rebuilt by SHA or Nonce | `WORKS` is the known limit of section 6, point 2 | Value |
-| **P8** | Writes to slots 3, 4 and 5 with no or a wrong proof, a wrong check value, a wrong write key or in clear are refused | Whoever can write slot 3 owns the limit | Yes |
-| **P8b** | Forged writes to slot 3 without a proof are refused: GenDig over all slots and zones, with a TempKey that the attacker knows | The hole of section 3 is still open | Yes |
+| **P26** | The write keys in slots 7 and 1 open once, after the right proof and a Nonce. Not without, not with a wrong one or the one for the other slot, not twice, not after sleep | Anybody could write the match. If the line says `no hole`: the proof gets lost too early, and our firmware can't refill | Yes* |
+| **P27** | The MAC command does not work with slots 4 and 5, also not with 6 slot numbers that only look like them (`0014`, `8005` and so on). The line also says what SHA HMAC does with them, for information | The chip would make the proof for a thief | Yes |
+| **P28** | Nothing but a proof with the owner key opens the write keys. Tried on both pairs: an old proof in 4 ways, a proof with TempKey in place of the key (CheckMac modes 02, 03, 06 and 07, also after GenDig over the owner slot), and the Verify command. After each one the tool also sends the write itself | An old recording, or nothing but the serial number, gives refills without end | Yes |
+| **P28b** | Information: the same with the old random number rebuilt by SHA or Nonce, and with a value of our choice from ECDH | `WORKS` is the known limit of section 6, point 2 | Value |
+| **P28c** | Information: would the chip take a proof with Counter 1 in it? An old one would be worth nothing after the counter has moved. Our firmware does not use this | `works` means: a later firmware could close the known limit of P28b this way | Value |
+| **P29** | The first random number after a sleep is always a new one (3 sleeps, Nonce modes 00 and 01) | Somebody who recorded one unlock waits for the same number and sends the old proof again | Yes |
+| **P8** | Writes to slots 3, 4 and 5 are refused with no or a wrong proof, a wrong check value, a wrong write key, in clear, or with zone byte `82`. Without a good proof the tool sends the write although GenDig was refused | Whoever can write slot 3 owns the limit | Yes |
+| **P8b** | Forged writes without a proof are refused: GenDig over all slots and zones, or a KDF over the write key, with a TempKey that the attacker knows | The hole of section 3 is still open | Yes |
 | **P8c** | Information: does the mark stay after Nonce `0x8000`? | `ReqAuth is needed` means that the hole of section 3 is real on this chip, and closed | Value |
 | **P25** | The proof for one write key does not write the slots of the other. Hand-over and back works | A torn write could not be repaired, or a slot could replace itself | Yes |
 | **P11** | A start that is broken off by sleep costs a count too | Send it | No |
 | **P13** | A higher match makes a refused chip work again | The words could not free the chip after `CHIP LIMIT` | Yes |
 | **P15** | The chip's HMAC of 0, 32, 64, 65 and 224 bytes is the normal HMAC-SHA256 | Repair the driver first | No |
 | **P20** | The real times. All steps are shorter than the time the chip stays awake | Change the times in the driver | No |
-| **P22** | Information: KDF with slot 2, then an HMAC with its result | No FAIL possible, unless it could not be run | Value |
-| **P23** | Slot 2 stays shut when the count is above the match | One extra count could open slot 2 again | Yes |
-| **P24** | Our 224-byte message costs the same as a short one, and is refused at the match | `kCountsPerTry` must get the real cost first | Yes |
-| **P14** | No secret slot can be read. No other command writes to slots 1 to 7 or to the counter | A stranger could read or replace a key | Yes |
+| **P22** | Information: KDF with slot 2, then an HMAC with its result | No FAIL possible | Value |
+| **P23** | Slot 2 stays shut when the count is above the match | One extra count could open slot 2 again | Yes* |
+| **P24** | Our 224-byte message costs the same as a short one, and is refused at the match | `kCountsPerTry` must get the real cost first | Yes* |
+| **P14** | No secret slot can be read. No other command writes to slots 1 to 7 or to the counter | A stranger could read or replace a key. If slot 2 was overwritten, the tool says so: never use that chip for a vault | Yes |
 | **P18** | No slot can be locked alone | A stranger could freeze the match for ever. It is damage, not a leak | No |
 
-**How to read the output.** The answers with which the chip refused stand at the end of the line in `[ ]`: `0f` = not allowed, `01` = wrong key, `03` = can't parse. **`03` is never a pass.** It means that our packet was wrong, so the rule was not tested. The tool then says `could not be run`, and that is a FAIL. The only exception: a slot number that does not exist. There `03` is the right answer. A line with `! ACCEPTED` names something that the chip took although it must not.
+**How to read the output.** The answers with which the chip refused stand at the end of the line in `[ ]`: `0f` = not allowed, `01` = wrong key, `03` = can't parse. **`03` is never a pass.** It means that our packet was wrong, so the rule was not tested. The tool then says `NOT TESTED`. There are only two exceptions: a slot number that does not exist, and in P8 the encrypted write without its check value, which has a wrong length. There `03` is the right answer. A line with `! ACCEPTED` names something that the chip took although it must not. `! not tried` names an attack that our own tool could not carry out. That is no PASS either.
 
-**Compare two chips.** `atecc plan`, `atecc setup config` and `atecc sparetest` print a CRC (check number) of all settings that must be the same in every chip. For this plan it is `0x8aa5`. The spare chip and the real one must show the same number.
+**`00` in P28.** On a good chip, CheckMac says yes to a proof with TempKey in place of the key: the response is right, everybody can work it out. What counts is that nothing opens after it. If the chip says `01` there, our formula is wrong, and the line becomes `NOT TESTED`.
 
-**By hand.** The tool prints these as `HAND`. P9 and P19 need nothing more: `atecc setup data` has done P9, and P19 is not part of this plan. Older notes also name P10 (now `atecc setup data` refuses a chip that has already counted), P16 (now in P27) and P21 (gone: the bytes behind the match are zero).
+**Compare two chips.** `atecc plan`, `atecc setup config` and `atecc sparetest` print a CRC (check number) of all settings that must be the same in every chip. For this plan it is `0x8aa5`. The spare chip and the real one must show the same number. `atecc setup config` wants this number as its last word (`8aa5` or `0x8aa5`). Without it, or with another one, it writes nothing. So an old image can't lock an old plan by mistake. `atecc setup data` needs only the serial number: it compares every one of these settings in the chip with the plan.
 
-- **P12:** cut the chip's 3.3 V at random moments during HMACs. The count must never fall. Write down jumps of more than 1. The tool has no command for this yet.
+**By hand.** The tool prints these as `HAND`.
+
+Do these two before a real chip is locked:
+
 - **P17:** `atecc plan` on every untouched chip. Our expected bytes come from two blank 608A chips. If a byte is unexpected: lock nothing and send the output.
-- **VCC:** P1 again while the supply voltage of the chip falls. Each answer must have raised the count.
+- **CUT:** `atecc cuttest`, only on a spare chip that has passed the spare test. It is in the normal image and can't lock anything. It writes slots 3, 4 and 5 again and again: to a test owner and back, with the same code as the Key. You pull the supply about 30 times. The reason: after a cut the firmware repairs a half-written slot with the help of another slot. That works only if a cut write never damages a second slot, and no data sheet promises that. Steps: [bringup_plan.md](../bringup_plan.md) section 4.4.
+  - Each start first says what it has found, for example `slot 4 half written`. Then it repairs the chip and checks slots 2, 4 and 5 and the 10 tries.
+  - `ERR slot 2 has CHANGED`, or an `ERR` that stays when you start it again: lock no real chip, keep this one and send the output.
+  - Wear: one start writes a slot at most 302 times. 30 starts are about 9,000 writes, and the chip is made for 400,000. One start uses about 32 counts, so 30 starts use about 1,000 of 2,097,151.
+
+These are optional:
+
+- **P9** (clear writes before the lock): `atecc setup data` has already done it, and the chip itself compared the contents before the lock.
+- **P12** (cut the 3.3 V during HMACs; the count must never fall, write down jumps of more than 1): 3 extra counts in a cut are safe (section 8.3), and `atecc cuttest` shows the count at every start.
+- **P19** (a Counter 0 that does not start at 0): not part of this plan.
+- **VCC** (P1 while the supply voltage of the chip falls; each answer must have raised the count): needs a supply that you can turn down slowly. The chip counts before it answers (P1, P11), so a weak supply should cost an answer and not a count.
+
+Older notes also name P10 (now `atecc setup data` refuses a chip that has already counted), P16 (now in P27) and P21 (gone: the bytes behind the match are zero).
 
 ### 8.3 If the real chip is different
 
@@ -305,6 +331,13 @@ From `vault_test_pin_limit_stack` (2026-12-22): the whole firmware on a simulate
 | takes a SHA result as a random number | 10 | 41 | Safe, if nobody recorded the bus | P28b |
 | the same, and somebody recorded an unlock before | no limit | no limit | **Unsafe.** Known limit, section 6 point 2 | P28b |
 | is 20 % or 40 % slower than its table | 10 | 41 | Safe. It still works at 60 % | P20 |
+| opens the write keys after a proof without the owner key, or after Verify | no limit | no limit | **Unsafe** | P28 |
+| makes the proof itself for a slot number that only looks like slot 4 or 5 | no limit | no limit | **Unsafe** | P27 |
+| takes a write after a refused GenDig, with zone byte `82`, or after a KDF over the write key | no limit | no limit | **Unsafe** | P8, P8b |
+| gives the same random number again after a sleep, and somebody recorded an unlock before | no limit | no limit | **Unsafe** | P29 |
+| damages a second slot when a write is cut | 10 | 41 | Safe against guessing, but the chip can be lost, and with it the vault on this Key. The 24 words bring the vault back on a new chip | CUT |
+
+The last five rows were added on 2026-12-22 and are not from that test. They are worked out from the simulated chips of the spare test and of the cut test: on the first four somebody without the owner key can write the match, on the last one no try is won.
 
 ## 9. What changed from the first version, and why
 
