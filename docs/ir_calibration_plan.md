@@ -1,6 +1,6 @@
 # 940 nm IR Link Calibration Plan (#7)
 
-Status: **plan, not run yet.** Written 2026-12-11 for the Rev A board, retargeted 2026-12-15 to the modular set (#17), the only dev board being ordered, and updated 2026-12-17 for its v2, which moves the optics onto two small cabled IR boards (§1a, drawn, not ordered yet). Needs a modular set that passed stages 0–3 of [bringup_plan.md](bringup_plan.md).
+Status: **plan, not run yet.** Written 2026-12-11 for the Rev A board, retargeted 2026-12-15 to the modular set (#17), the only dev board being built, and updated 2026-12-17 for its v2, which moves the optics onto two small cabled IR boards (§1a, ordered 2026-12-18). Needs a modular set that passed stages 0–3 of [bringup_plan.md](bringup_plan.md).
 
 Goal: prove the Key ↔ Dock IR link works with margin in every realistic condition, pick the final threshold/load/LED resistor values for #12/#13, and decide whether IR message layout V0 ([protocols.md](protocols.md) §3.1a, decision D8) can stay as it is.
 

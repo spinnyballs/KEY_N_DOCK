@@ -1,6 +1,6 @@
 # dev_board_mod (#17) in JLC EDA Pro: progress log
 
-Native JLC EDA design (not a KiCad import). Resume from here if a session ends. **Current version: v2 (2026-12-17) with the fix list of 2026-12-18, drawn and checked, not ordered.** The v1 files of 12 Dec are in git history (commit 5308381 and before).
+Native JLC EDA design (not a KiCad import). Resume from here if a session ends. **Current version: v2 (2026-12-17) with the fix list of 2026-12-18, ordered 2026-12-18 (carrier, STM32 board and nRF board singly, IR boards as `pair_ir`).** The v1 files of 12 Dec are in git history (commit 5308381 and before).
 
 - Project: `C:/Users/spinn/Documents/LCEDA-Pro/projects/KND dev_board_mod/` (eprj3, uuid `5488655b…3499`)
 - Boards in the project (schematic / PCB):

@@ -18,7 +18,7 @@ When specifications or part numbers conflict across files, **always trust the hi
 5. **[docs/phase1_breadboard_guide.md](docs/phase1_breadboard_guide.md)** + **[docs/phase1_breadboard_bom.csv](docs/phase1_breadboard_bom.csv)** — **Superseded / Archived** (pivoted to Rev A Dev Board; do not build against these).
 
 > [!NOTE]
-> **Dev board actually being built (Roshan, 2026-12-15):** only the modular set **[hardware/dev_board_mod/](hardware/dev_board_mod/)** (#17: `carrier_100x100` + `u1_stm32l431_breakout` + `u2_mdbt50q_breakout`, Dock = stock Raspberry Pi Pico) is ordered. Rev A (`hardware/dev_board/`) is **not** ordered; it stays as the circuit reference the carrier's Key half was generated from, so source 1 above is still the circuit truth. The modular boards' netlists are `hardware/dev_board_mod/jlceda/spec/*.json` (design log: `jlceda/PROGRESS.md`). Since v2 (2026-12-17) the set also has two small cabled IR boards, `ir_key_module` and `ir_dock_module`, which carry the optics instead of the carrier. New boards are drawn natively in JLC EDA (no KiCad imports). Bench plans: [docs/bringup_plan.md](docs/bringup_plan.md), [docs/ir_calibration_plan.md](docs/ir_calibration_plan.md), [docs/day_one_checklist.md](docs/day_one_checklist.md).
+> **Dev board actually being built (Roshan, 2026-12-15):** only the modular set **[hardware/dev_board_mod/](hardware/dev_board_mod/)** (#17: `carrier_100x100` + `u1_stm32l431_breakout` + `u2_mdbt50q_breakout`, Dock = stock Raspberry Pi Pico) is built; it was ordered on 2026-12-18. Rev A (`hardware/dev_board/`) is **not** ordered; it stays as the circuit reference the carrier's Key half was generated from, so source 1 above is still the circuit truth, except that the Rev A KiCad files, BOM and Gerbers still have the two power errors corrected on 2026-12-18 (invariant 6 and trap 2 below). The modular boards' netlists are `hardware/dev_board_mod/jlceda/spec/*.json` (design log: `jlceda/PROGRESS.md`). Since v2 (2026-12-17) the set also has two small cabled IR boards, `ir_key_module` and `ir_dock_module`, which carry the optics instead of the carrier. New boards are drawn natively in JLC EDA (no KiCad imports). Bench plans: [docs/bringup_plan.md](docs/bringup_plan.md), [docs/ir_calibration_plan.md](docs/ir_calibration_plan.md), [docs/day_one_checklist.md](docs/day_one_checklist.md).
 
 **Never re-introduce superseded parts:**
 - Use `STM32L431CCT6` (`C486681`), **NOT** `STM32U083` / `STM32U073` / `STM32L432`.
@@ -71,15 +71,17 @@ gh project item-list 2 --owner spinnyballs
 ```
 
 - **Phase 0 (`#1`–`#3`):** Closed / Done.
-- **Phase 1 (`#4`–`#7`, `#17`):** `#4` (schematic capture & 4-layer routing for Rev A Dev Board) is Done. Active: `#17` (modular `dev_board_mod` carrier + U1/U2 breakouts), which since 2026-12-15 is the only dev board ordered; `#5`–`#7` (order, bring-up, IR calibration) now run on the modular set (issue texts rewritten 2026-12-15); `#6`–`#7` are Todo.
-- **Phases 2–4 (`#8`–`#16`):** Todo.
+- **Phase 1 (`#4`–`#7`, `#17`):** `#4` (Rev A schematic & routing) and `#17` (modular `dev_board_mod` set, ordered 2026-12-18) are Done. Active: `#5` (solder the boards when they arrive); then `#6` (bring-up) and `#7` (IR calibration).
+- **Phase 2 (`#8`–`#11`):** In progress. `#8`–`#10` are written and host-tested, nothing has run on silicon; `#11` needs the boards.
+- **Phase 3 (`#12`–`#13`):** Todo.
+- **Phase 4 (`#14`–`#16`):** `#14` has a draft housing (v0.2); `#15`–`#16` are Todo.
 
 ---
 
 ## 4. Locked User & Tooling Preferences
 
 - **Schematic & PCB Routing Tool:** **EasyEDA Pro** (capture from [docs/pin_connections_netlist.md](docs/pin_connections_netlist.md) using official LCSC `Cxxxxx` symbols so pin numbers are factory-verified). KiCad files in `hardware/` are mechanical placement/DFM reference generators.
-- **PCBA Manufacturing:** **JLCPCB Economic Single-Sided PCBA** only (`F.Cu` on Rev A Dev Board and Dock PCB; `B.Cu` on final miniature Key PCB). `U2` (`MDBT50Q-1MV2`) is always `DNP` and hand-reflowed with `138 °C` `Sn42/Bi58` low-temp paste onto a flat empty opposite side. (Exception, modular dev set only: the exported `u2_mdbt50q_breakout` BOM has JLC place the MDBT50Q on the breakout, so no hand reflow there.)
+- **PCBA Manufacturing:** **JLCPCB Economic Single-Sided PCBA** only (`F.Cu` on Rev A Dev Board and Dock PCB; `B.Cu` on final miniature Key PCB). `U2` (`MDBT50Q-1MV2`) is always `DNP` and hand-reflowed with `138 °C` `Sn42/Bi58` low-temp paste onto a flat empty opposite side. (Modular dev set: Roshan solders these boards himself, so the MDBT50Q is hand-reflowed there too, although the exported `u2_mdbt50q_breakout` BOM lists it.)
 - **Locked Silicon:** Bare `RP2040` (`C2040`) on Dock; populated `ATECC608B-MAHDA-T` (`C17561150`) on Key. (The modular dev carrier uses a stock Raspberry Pi Pico for the Dock, decided 2026-12-09; the final Dock PCB stays bare RP2040.)
 - **Enclosures:** **JLC3DP** multi-process (`SLM` metal unibody + `MJF PA12-HP` sled/back door/Dock + clear `SLA` lens tinted on the inside with dye-based smoke that passes `940 nm` IR — **never** carbon-black pigment in the optical path).
 - **Firmware Stack:** C/C++17 (`STM32L431` + `RP2040`) and Zephyr C / nRF Connect SDK (`nRF52840`). Keep [docs/protocols.md](docs/protocols.md) and `firmware/shared/include/knd/` strictly in sync.
