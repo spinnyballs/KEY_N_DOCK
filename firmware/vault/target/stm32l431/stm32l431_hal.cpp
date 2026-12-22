@@ -1,6 +1,7 @@
 #include "stm32l431_hal.hpp"
 
 #include <cstring>
+#include <initializer_list>
 
 #include "knd/hw_config.hpp"
 #include "knd/vault/board_rev_a.hpp"
@@ -63,6 +64,10 @@ void clock_init_80mhz() noexcept {
 }
 
 void clock_restore_after_stop() noexcept {
+  // Not stopped at all (a wake event was already pending at the WFI)? Then the
+  // PLL still drives the core and must be left alone: it can't be restarted
+  // while in use.
+  if (((reg(kRccCfgr) >> kRccCfgrSwsShift) & 3U) == 3U) return;
   // STOPWUCK = 1: we woke on HSI16 with the PLL off.
   reg(kRccCr) |= kRccCrHsion;
   (void)spin_until([] { return (reg(kRccCr) & kRccCrHsirdy) != 0U; });
@@ -573,9 +578,71 @@ void IrPort::on_irq() noexcept {
   }
 }
 
+// ------------------------------------------------------------------ sleep timer (LPTIM1 on LSI)
+namespace {
+volatile bool g_timer_done = false;  // set by the interrupt
+std::uint16_t g_timer_ticks = 0;
+
+// The whole timer is reset through the RCC, before use and after it. Clearing
+// its ENABLE bit instead can leave the wake-up signal stuck (errata ES0318,
+// 2.14.1), and with it the Key could not enter STOP2 any more.
+void lptim1_reset() noexcept {
+  reg(kRccApb1Rstr1) |= kRccApb1Lptim1;
+  reg(kRccApb1Rstr1) &= ~kRccApb1Lptim1;
+  readback(kRccApb1Rstr1);
+}
+}  // namespace
+
+bool SleepTimer::start(std::uint32_t ms) noexcept {
+  reg(kRccCsr) |= kRccCsrLsion;
+  const bool lsi = spin_until([] { return (reg(kRccCsr) & kRccCsrLsirdy) != 0U; });
+  reg(kRccCcipr) = (reg(kRccCcipr) & ~kRccCciprLptim1Mask) | kRccCciprLptim1Lsi;
+  reg(kRccApb1Enr1) |= kRccApb1Lptim1;
+  readback(kRccApb1Enr1);
+  lptim1_reset();
+  g_timer_done = false;
+  g_timer_ticks = sleep_timer_ticks(ms);
+  reg(kLptim1Ier) = kLptimArrm;  // IER and CFGR before ENABLE, ARR after it
+  reg(kLptim1Cfgr) = kLptimCfgrPresc128;
+  reg(kLptim1Cr) = kLptimCrEnable;
+  reg(kLptim1Arr) = g_timer_ticks;
+  bool ok = lsi && spin_until([] { return (reg(kLptim1Isr) & kLptimArrok) != 0U; });
+  if (ok) {
+    reg(kLptim1Cr) = kLptimCrEnable | kLptimCrSngstrt;
+    // Seen to count (a few ms), or the session must not go to sleep on it.
+    ok = spin_until([] { return reg(kLptim1Cnt) != 0U || (reg(kLptim1Isr) & kLptimArrm) != 0U; });
+  }
+  if (!ok) (void)stop();
+  return ok;
+}
+
+std::uint32_t SleepTimer::stop() noexcept {
+  const bool done = g_timer_done || (reg(kLptim1Isr) & kLptimArrm) != 0U;
+  lptim1_reset();
+  reg(kRccApb1Enr1) &= ~kRccApb1Lptim1;
+  reg(kRccCsr) &= ~kRccCsrLsion;  // nothing else in this firmware uses the LSI
+  nvic_clear_pending(kIrqLptim1);
+  g_timer_done = false;
+  return done ? sleep_timer_least_ms(g_timer_ticks) : 0U;
+}
+
 // ------------------------------------------------------------------ STOP2
 namespace {
 volatile WakeSource g_wake = WakeSource::kNone;
+void note_wake(WakeSource w) noexcept { g_wake = stronger_wake(g_wake, w); }  // interrupt handlers only
+
+// Interrupts held back (PRIMASK). A pending one still ends a WFI at once.
+void irq_hold() noexcept {
+#if defined(__arm__)
+  __asm volatile("cpsid i" ::: "memory");
+#endif
+}
+void irq_release() noexcept {
+#if defined(__arm__)
+  __asm volatile("cpsie i\n isb" ::: "memory");  // the handlers of pending ones have run after this
+#endif
+}
+
 // The lines come from the board header (host-tested there); the EXTICR
 // fields, interrupts and handlers below are written out for exactly these.
 constexpr std::uint32_t kWakeLines = board::kStop2WakeFalling | board::kStop2WakeRising;
@@ -587,8 +654,19 @@ static_assert(board::kRtcIntN == (hal::PinId{hal::Port::C, 13}) && (kAlarmLine &
               "clock INT pin changed: update EXTICR4, the IRQ and EXTI15_10_IRQHandler");
 }  // namespace
 
-WakeSource enter_stop2(bool rtc_alarm_wake) noexcept {
+WakeSource enter_stop2(bool docked, bool rtc_alarm_wake) noexcept {
   Gpio gpio;
+  // The OLED never stays powered through STOP2: with PB0 LOW, R_OLED_PU alone
+  // draws ~33 uA. Callers have normally done this already (and stopped I2C2
+  // first); doing the pin part here too means no image can forget it.
+  board::oled_power_off(gpio);
+
+  // From here to the wake no handler may run. One that ran between arming the
+  // lines and the WFI would use up its event, and the core would then sleep
+  // through it: with the sleep timer that means asleep with the vault open.
+  // Held back, the event stays pending and the WFI returns at once.
+  irq_hold();
+  g_wake = WakeSource::kNone;
   const std::uint32_t alarm = rtc_alarm_wake ? kAlarmLine : 0U;
   reg(kRccApb2Enr) |= kRccApb2Syscfg;
   readback(kRccApb2Enr);
@@ -602,32 +680,37 @@ WakeSource enter_stop2(bool rtc_alarm_wake) noexcept {
   reg(kExtiRtsr1) |= board::kStop2WakeRising;                    // Hall lift, USB plug
   reg(kExtiPr1) = kWakeLines | kAlarmLine;
   reg(kExtiImr1) |= kWakeLines | alarm;
-  nvic_enable(kIrqExti0);
-  nvic_enable(kIrqExti1);
-  nvic_enable(kIrqExti4);
-  nvic_enable(kIrqExti9_5);
+  reg(kExtiImr2) |= kExti2Lptim1;  // the sleep timer; silent while it is off
+  for (const unsigned irq : {kIrqExti0, kIrqExti1, kIrqExti4, kIrqExti9_5}) {
+    nvic_clear_pending(irq);  // left over from the last wake; a line that is active now sets it again
+    nvic_enable(irq);
+  }
+  nvic_enable(kIrqLptim1);
   if (rtc_alarm_wake) nvic_enable(kIrqExti15_10);
 
-  // The OLED never stays powered through STOP2: with PB0 LOW, R_OLED_PU alone
-  // draws ~33 uA. Callers have normally done this already (and stopped I2C2
-  // first); doing the pin part here too means no image can forget it.
-  board::oled_power_off(gpio);
-
-  g_wake = WakeSource::kNone;
-  SysTickClock::stop();
-  Trng::disable_clock();
-  reg(kPwrCr1) = (reg(kPwrCr1) & ~7U) | kPwrCr1LpmsStop2;
-  reg(kScbScr) |= kScbScrSleepdeep;
+  // The lines listen now. Did a pin change before that, after the caller's
+  // last look at it?
+  const WakeSource missed = missed_wake(!gpio.read(board::kBtnUp), !gpio.read(board::kBtnSel),
+                                        !gpio.read(board::kBtnDn), !gpio.read(board::kHallDockN), docked);
+  if (missed == WakeSource::kNone) {
+    SysTickClock::stop();
+    reg(kScbIcsr) = kScbIcsrPendstclr;  // a tick held back would end the WFI too
+    Trng::disable_clock();
+    reg(kPwrCr1) = (reg(kPwrCr1) & ~7U) | kPwrCr1LpmsStop2;
+    reg(kScbScr) |= kScbScrSleepdeep;
 #if defined(__arm__)
-  __asm volatile("dsb" ::: "memory");
-  __asm volatile("wfi");
-  __asm volatile("isb");
+    __asm volatile("dsb" ::: "memory");
+    __asm volatile("wfi");
+    __asm volatile("isb");
 #endif
-  reg(kScbScr) &= ~kScbScrSleepdeep;
-
-  clock_restore_after_stop();
-  SysTickClock::start(g_core_hz);
+    reg(kScbScr) &= ~kScbScrSleepdeep;
+    clock_restore_after_stop();
+    SysTickClock::start(g_core_hz);
+  }
+  irq_release();  // now the handlers of whatever woke the Key run and note it
   reg(kExtiImr1) &= ~(kWakeLines | kAlarmLine);  // awake: the main loop polls these pins
+  reg(kExtiImr2) &= ~kExti2Lptim1;
+  nvic_disable(kIrqLptim1);
   nvic_disable(kIrqExti0);
   nvic_disable(kIrqExti1);
   nvic_disable(kIrqExti4);
@@ -637,7 +720,7 @@ WakeSource enter_stop2(bool rtc_alarm_wake) noexcept {
     reg(kExtiFtsr1) &= ~kAlarmLine;
     gpio.configure(board::kRtcIntN, hal::PinMode::kAnalog);  // nothing listens to it while awake
   }
-  return g_wake;
+  return stronger_wake(missed, g_wake);
 }
 
 }  // namespace knd::stm32
@@ -652,26 +735,33 @@ void USART2_IRQHandler() {
 
 void EXTI0_IRQHandler() {
   knd::stm32::reg(knd::stm32::kExtiPr1) = 1U << 0;
-  knd::stm32::g_wake = knd::stm32::WakeSource::kButtonUp;
+  knd::stm32::note_wake(knd::stm32::WakeSource::kButtonUp);
 }
 void EXTI1_IRQHandler() {
   knd::stm32::reg(knd::stm32::kExtiPr1) = 1U << 1;
-  knd::stm32::g_wake = knd::stm32::WakeSource::kButtonSelect;
+  knd::stm32::note_wake(knd::stm32::WakeSource::kButtonSelect);
 }
 void EXTI4_IRQHandler() {
   knd::stm32::reg(knd::stm32::kExtiPr1) = 1U << 4;
-  knd::stm32::g_wake = knd::stm32::WakeSource::kButtonDown;
+  knd::stm32::note_wake(knd::stm32::WakeSource::kButtonDown);
 }
 void EXTI9_5_IRQHandler() {
   const std::uint32_t pr = knd::stm32::reg(knd::stm32::kExtiPr1);
   knd::stm32::reg(knd::stm32::kExtiPr1) = pr & 0x3E0U;
-  if ((pr & (1U << 7)) != 0U) knd::stm32::g_wake = knd::stm32::WakeSource::kHall;
-  else if ((pr & (1U << 5)) != 0U) knd::stm32::g_wake = knd::stm32::WakeSource::kVbus;
+  if ((pr & (1U << 7)) != 0U) knd::stm32::note_wake(knd::stm32::WakeSource::kHall);
+  if ((pr & (1U << 5)) != 0U) knd::stm32::note_wake(knd::stm32::WakeSource::kVbus);
 }
 
 void EXTI15_10_IRQHandler() {  // only EXTI13 is ever unmasked: the clock chip's INT on PC13
   knd::stm32::reg(knd::stm32::kExtiPr1) = knd::stm32::reg(knd::stm32::kExtiPr1) & 0xFC00U;
-  knd::stm32::g_wake = knd::stm32::WakeSource::kRtcAlarm;
+  knd::stm32::note_wake(knd::stm32::WakeSource::kRtcAlarm);
+}
+
+void LPTIM1_IRQHandler() {  // the sleep timer ran out; it only has this one interrupt
+  knd::stm32::reg(knd::stm32::kLptim1Icr) = knd::stm32::kLptimArrm;
+  knd::stm32::readback(knd::stm32::kLptim1Isr);
+  knd::stm32::g_timer_done = true;
+  knd::stm32::note_wake(knd::stm32::WakeSource::kTimer);
 }
 
 // Flash ECC double error on a torn double-word (handoff #8 item 9): clear it
