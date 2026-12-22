@@ -19,8 +19,9 @@ hand = set(part) if bare else set(dnp[spec["board"]])
 below = {"J1", "J2"} if name.startswith("u") else set()      # headers on the bottom side: only pins and solder on top
 pads = {}
 for pin, net, layer, x, y, s, rot, hole in cu["pads"]:
-    if s[0] == "POLYGON": w, h = 0.6, 1.3                    # USB-C double pads
-    else: w, h = s[1], s[2]
+    if s[0] == "POLYGON":                                    # cut corners (RX8900) or double pads (USB-C): the outline on the board, in mil
+        q = [v * .0254 for v in s[1] if v != "L"]; pads.setdefault(pin.split(".")[0], []).append((min(q[::2]), min(q[1::2]), max(q[::2]), max(q[1::2]), layer, x, y)); continue
+    w, h = s[1], s[2]
     a = math.radians(rot); W, H = abs(w * math.cos(a)) + abs(h * math.sin(a)), abs(w * math.sin(a)) + abs(h * math.cos(a))
     pads.setdefault(pin.split(".")[0], []).append((x - W / 2, y - H / 2, x + W / 2, y + H / 2, layer, x, y))
 def body(d):
