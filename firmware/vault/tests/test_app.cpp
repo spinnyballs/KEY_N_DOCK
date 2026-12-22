@@ -1110,6 +1110,36 @@ void app_forgotten_pin() {
   CHECK_EQ(k.gpio.invariant2_violations, 0);
 }
 
+// The flash dies at every possible step of a PIN change. "PIN SAVED" and "NOT
+// SAVED" must match the PIN that opens the vault afterwards: the config save
+// that follows the change repeats only the PIN's length and type.
+void app_pin_change_message_is_true() {
+  constexpr const char* kNew = "UDEUDEUDEu";
+  int saved = 0, not_saved = 0;
+  for (long cut = 0;; ++cut) {
+    sim::KeyRig k(16);
+    (void)setup_key(k);
+    CHECK(k.pick("SETTINGS"));
+    k.presses(kPin);
+    CHECK(k.pick("NEW PIN"));
+    k.presses(kNew);
+    const long before = k.flash.ops;
+    k.flash.ops_until_cut = cut;
+    k.presses(kNew);
+    const bool cut_happened = k.flash.dead;
+    const bool says_saved = k.shows("PIN SAVED");
+    CHECK(says_saved != k.shows("NOT SAVED"));
+    ++(says_saved ? saved : not_saved);
+    CHECK(k.flash.ops > before);
+    k.boot();
+    k.presses(says_saved ? kNew : kPin);
+    CHECK(k.view() == View::kHome);
+    if (!cut_happened) break;
+  }
+  CHECK(not_saved > 0);
+  CHECK(saved > 1);  // also while only the config save failed
+}
+
 // The new PIN after the 24 words can't be saved (the secure element does not
 // answer, a low battery): the vault stays open, and that session is not asked
 // for a PIN its owner doesn't have. Any lock, a saved PIN or a wipe ends it.
@@ -1507,6 +1537,7 @@ int main() {
   app_pin_before_restore_from_lock_menu();
   app_restore_on_a_blank_key();
   app_forgotten_pin();
+  app_pin_change_message_is_true();
   app_words_session_when_the_new_pin_fails();
   app_unfinished_setup_times_out();
   app_typed_secrets_time_out_when_locked();

@@ -26,7 +26,7 @@ To put everything on `PATH` in a PowerShell window:
 
 | Image | Command (from the repo root, after `knd_env.ps1`) | Output |
 | :--- | :--- | :--- |
-| Host tests | `cmake -S firmware -B firmware/build-host -G Ninja` then `cmake --build firmware/build-host` and `ctest --test-dir firmware/build-host` | 22 test programs |
+| Host tests | `cmake -S firmware -B firmware/build-host -G Ninja` then `cmake --build firmware/build-host` and `ctest --test-dir firmware/build-host` | 24 test programs |
 | Key / Vault (STM32L431) | `cmake -S firmware -B firmware/build-vault -G Ninja -DCMAKE_TOOLCHAIN_FILE=firmware/cmake/arm-none-eabi-stm32l431.cmake -DCMAKE_BUILD_TYPE=MinSizeRel` then `cmake --build firmware/build-vault` | `build-vault/vault/knd_vault_fw.elf` / `.hex` / `.bin` |
 | Dock (RP2040) | `cmake -S firmware/dock/target/rp2040 -B firmware/build-dock -G Ninja -Dpicotool_DIR=$env:USERPROFILE/embedded/picotool/picotool -Dpioasm_DIR=$env:USERPROFILE/embedded/pico-tools/pioasm` then `cmake --build firmware/build-dock` | `build-dock/knd_dock_fw.uf2` / `.elf` |
 | Comms (nRF52840) | in an NCS shell (`nrfutil sdk-manager toolchain launch --ncs-version v3.4.3 --shell`): `west build --no-sysbuild -b knd_comms_reva firmware/comms/zephyr -d firmware/build-comms` (no MCUboot, so no sysbuild; sysbuild also can't see the app's own board folder) | `build-comms/zephyr/zephyr.hex` (185 KB of the 992 KB program area, 40 KB of 256 KB RAM). Real Keys: add `-- -DEXTRA_CONF_FILE=release.conf` and use `-d firmware/build-comms-release` |

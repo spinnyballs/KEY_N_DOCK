@@ -465,7 +465,9 @@ void App::handle(Btn b, std::uint32_t now_ms) noexcept {
       }
       if (view_ == View::kNewPinConfirm) {
         st = d_.session.change_pin(pin_.buffer(), pin_.length());
-        if (st == Status::kOk) st = d_.config.save();
+        // The new PIN counts from here on. The config record only repeats its
+        // length and type, so a failed save there must not say NOT SAVED.
+        if (st == Status::kOk) (void)d_.config.save();
         pin_.clear();
         // After the 24 words this is where the open vault begins. If the PIN
         // could not be saved, its owner still has none to give: this session
