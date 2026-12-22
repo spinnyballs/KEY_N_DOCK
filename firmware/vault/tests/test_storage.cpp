@@ -894,6 +894,8 @@ void attacker_gets_ten_answers() {
       std::uint8_t out[32];
       std::uint8_t guess[10];
       (void)dice.fill(guess, sizeof(guess));
+      std::uint8_t raw[32] = {};
+      std::memcpy(raw, guess, sizeof(guess));
       if (roll(6) == 0U) {  // a fault somewhere in what comes next
         const FaultCase& f = kFaults[roll(6)];
         chip.fault = f.fault;
@@ -915,7 +917,7 @@ void attacker_gets_ten_answers() {
         case 9: (void)victim.session.wipe(); break;
         case 10: (void)victim.session.release_chip(kOtherWords); break;
         case 11: (void)victim.session.chip_free_for(roll(2) == 0U ? nullptr : own_root.b); break;
-        case 12: (void)chip.bind(guess, out); break;
+        case 12: (void)chip.bind(raw, out); break;
         case 13: (void)chip.refill(roll(2) == 0U ? nullptr : own_root.b); break;
         case 14: (void)(roll(2) == 0U ? chip.adopt(own_root.b) : chip.release(own_root.b)); break;
         default: (void)chip.settle(); break;
