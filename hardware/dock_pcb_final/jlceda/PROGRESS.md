@@ -28,7 +28,7 @@ The specs come from `../make_spec.py`; change the circuit there, never in the JS
 10. Layer 2 is a solid ground plane, layer 3 carries 3.3 V.
 
 **Front board**
-11. The OLED module lies 1.5 mm above the board over x 17.3 to 44.7 mm: parts there up to 1.0 mm high. The buttons and the LED must stay on the given points (the case presses on them).
+11. The OLED module lies 2.5 mm above the board over x 17.3 to 44.7 mm and has small parts on its own back: parts there up to 1.0 mm high. The buttons and the LED must stay on the given points (the case presses on them).
 12. `J201` on the back; all other parts on the front.
 
 **Both:** black mask, solder bridges at least 0.13 mm between pads, JLC published limits (`pcb_rules_jlc4.js`), every part name readable or left out, `KEY_N_DOCK` + board name + v0.1 on the back.
