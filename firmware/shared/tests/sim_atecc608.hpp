@@ -22,6 +22,7 @@
 // I2C transfer time (100 kHz, the slowest standard rate: worse for the
 // watchdog budget) and by every delay_us() of the driver.
 
+#include <algorithm>
 #include <cstdarg>
 #include <cstddef>
 #include <cstdint>
@@ -330,6 +331,11 @@ class SimAtecc608 {
   // P10: the fact sheet says "assume not": before the data lock LimitedUse
   // neither counts nor refuses, and Counter(increment) has no match limit.
   bool limit_before_data_lock = false;
+  // P23: false = the limit only bites at count == match, and a LimitedUse key
+  // works again once the counter is above it.
+  bool over_match_refuses = true;
+  // P21: true = a match block whose bytes 8-31 are not zero counts as damaged.
+  bool match_spare_must_be_zero = false;
   // Which 4-byte words of a 32-byte block are new after a torn write (bit i =
   // word i). The default leaves words 0, 2, 4, 6 new: the two copies of a match
   // value then differ, which is worse for the host than a clean half.
@@ -600,7 +606,9 @@ class SimAtecc608 {
     const std::uint32_t a = atecc_detail::le32(m);
     const std::uint32_t b = atecc_detail::le32(m + 4);
     // GUESS: a multiple of 32 above the counter range is treated as damaged too.
-    if (a == b && a % 32U == 0U && a <= atecc_detail::kMatchMax) {
+    const bool spare_ok =
+        !match_spare_must_be_zero || std::all_of(m + 8, m + 32, [](std::uint8_t v) { return v == 0U; });
+    if (a == b && a % 32U == 0U && a <= atecc_detail::kMatchMax && spare_ok) {
       limit = a;
       return true;
     }
@@ -620,7 +628,8 @@ class SimAtecc608 {
       return atecc_detail::kExec;
     }
     const std::uint32_t c = nvm.counter[0];
-    if (c >= limit || cost > limit - c) return atecc_detail::kExec;
+    const bool above = c > limit && !over_match_refuses;
+    if (!above && (c >= limit || cost > limit - c)) return atecc_detail::kExec;
     counter_add(0, cost);
     return atecc_detail::kOk;
   }
