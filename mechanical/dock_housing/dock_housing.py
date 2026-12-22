@@ -79,6 +79,9 @@ P = dict(
     pad_x=22.6, sw_body=5.1, sw_pads=7.0, sw_h=1.5, sw_dx=5.4, sw_dy=6.4,
     pad_arm=7.5, pad_half=(6.6, 7.4), pad_up=1.2, pad_air=0.4, pad_flange=(1.7, 2.7), pad_lip=1.0, pad_room=0.4,
     ok_d=5.0, ok_hole=5.8, ok_up=0.7,
+    # Flat cable between the boards: 12 x 0.5 mm, 100 mm, contacts on the SAME side at both ends, 3.5 mm in each plug.
+    # Main plug opens toward the back, front plug opens up the slope, so the cable makes one wide loop.
+    ffc_x=-20.0, ffc_len=100.0, ffc_in=3.5, ffc_w=6.5, ffc_body=(11.5, 5.5, 2.0), ffc_y0=20.5, ffc_s0=6.0,
     led_x=-22.6,
 
     # Bottom
@@ -192,6 +195,34 @@ def body(inset=0.0):
 # ----------------------------------------------------------------------------
 # Reference bodies (boards, parts, cell, Key)
 # ----------------------------------------------------------------------------
+def cable_path():
+    """Loop of the flat cable in the Y-Z plane, plug mouth to plug mouth, and its length."""
+    a = math.radians(p["slope_deg"])
+    o = face_xyz(0, p["ffc_s0"] + p["ffc_body"][1], p["ui_d0"] + p["ui_t"] + 0.9)
+    pts = [(o[1], o[2])]
+
+    def go(n):
+        pts.append((pts[-1][0] + n * math.cos(go.h), pts[-1][1] + n * math.sin(go.h)))
+
+    def turn(radius, to):
+        n = 12
+        step = (to - go.h) / n
+        for _ in range(n):
+            go.h += step / 2
+            go(abs(2 * radius * math.sin(step / 2)))
+            go.h += step / 2
+    go.h = a
+    go(9.7)
+    turn(8.0, 0.0)                        # stays under the pocket's side (Z 17.3)
+    go(57.0 - pts[-1][0])
+    low = p["pcb_z1"] + 1.8
+    turn((pts[-1][1] - low) / 2, -math.pi)
+    y1 = p["ffc_y0"] + p["ffc_body"][1]
+    go(pts[-1][0] - (y1 + 6.0))
+    pts.extend([(y1 + 3.0, p["pcb_z1"] + 0.95), (y1 + 0.05, p["pcb_z1"] + 0.9)])
+    return pts, sum(math.dist(q, w) for q, w in zip(pts, pts[1:]))
+
+
 def ref_bodies():
     z0, z1 = p["pcb_z0"], p["pcb_z1"]
     hw = p["pcb_w"] / 2
@@ -211,7 +242,8 @@ def ref_bodies():
     holder = box(p["cell_x"] - cb[0] / 2, p["cell_x"] + cb[0] / 2, p["cell_y"] - cb[1] / 2, p["cell_y"] + cb[1] / 2, z0 - 1.2, z0)
     cell = cyl_z(p["cell_x"], p["cell_y"], p["cell_d"] / 2, z0 - 1.4 - p["cell_t"], z0 - 1.4)
     chip = box(-24.0, -17.0, 38.0, 45.0, z1, z1 + 0.9)
-    ffc = [box(-22.5, -11.0, 20.5, 26.0, z1, z1 + 2.0)]
+    fx, (fw, fl, fh) = p["ffc_x"], p["ffc_body"]
+    ffc = [box(fx - fw / 2, fx + fw / 2, p["ffc_y0"], p["ffc_y0"] + fl, z1, z1 + fh)]
     bl = p["ballast"]
     ballast = [box(s * 25.5 - bl[0] / 2, s * 25.5 + bl[0] / 2, 45.5 - bl[1] / 2, 45.5 + bl[1] / 2, p["base_t"], p["base_t"] + bl[2])
                for s in (-1, 1)]
@@ -232,10 +264,12 @@ def ref_bodies():
         w = fbox(x - q, x + q, y - q, y + q, u0 - 1.0, u0)
         w = w.union(fbox(x - (1.9 if along_s else l), x + (1.9 if along_s else l), y - (l if along_s else 1.9), y + (l if along_s else 1.9), u0 - 0.3, u0))
         sw.append(w.union(fcyl(x, y, 2.56, u1, u0 - 0.9)))
-    ffc.append(fbox(-24.0, -12.5, 6.0, 11.5, u0 + p["ui_t"], u0 + p["ui_t"] + 2.0))
+    ffc.append(fbox(fx - fw / 2, fx + fw / 2, p["ffc_s0"], p["ffc_s0"] + fl, u0 + p["ui_t"], u0 + p["ui_t"] + fh))
+    path, _ = cable_path()
+    cable = cq.Workplane("YZ", origin=(fx - p["ffc_w"] / 2, 0, 0)).polyline(path).offset2D(0.15).extrude(p["ffc_w"])
     key = {k: to_dock(w) for k, w in kh.build().items()}
     return dict(pcb=pcb, usb=usb, sd=sd, card=card, ir=ir, holder=holder, cell=cell, chip=chip, ffc=ffc, ballast=ballast,
-                module=module, glass=glass, ui=ui, header=hdr, switch=sw), key
+                module=module, glass=glass, ui=ui, header=hdr, switch=sw, cable=cable), key
 
 
 # ----------------------------------------------------------------------------
@@ -506,7 +540,7 @@ def checks(parts, refs, key):
                 res["part_key"][f"{a} x key {kn}"] = round(v, 3)
     rn = list(fr)
     res["ref_ref"] = {f"{a} x {b}": round(v, 3) for i, a in enumerate(rn) for b in rn[i + 1:]
-                      if {a, b} not in ({"holder", "cell"}, {"sd", "card"}, {"ui", "header"}, {"module", "header"})
+                      if {a, b} not in ({"holder", "cell"}, {"sd", "card"}, {"ui", "header"}, {"module", "header"}, {"ffc1", "cable"}, {"ffc2", "cable"})
                       and (v := inter(fr[a], fr[b])) > 1e-3}
     # lifting the Key straight out must not catch
     res["key_lift_mm3"] = {f"{h} mm": round(inter(parts["shell"], key_solid(0, h)), 3) for h in (0.0, 3.0, 8.0, 15.0, 30.0)}
@@ -528,6 +562,9 @@ def checks(parts, refs, key):
     # a 4 mm screwdriver from below onto the front board's screws
     res["screwdriver_blocked_mm3"] = [round(inter(parts["shell"], fcyl(u, ss, 4.0, p["ui_d0"] + p["ui_t"] + 0.1, 45)), 2)
                                       for (u, ss) in p["ui_holes"]]
+    n = cable_path()[1]
+    res["cable_mm"] = dict(loop_drawn=round(n, 1), free_length=p["ffc_len"] - 2 * p["ffc_in"],
+                           slack=round(p["ffc_len"] - 2 * p["ffc_in"] - n, 1))
     # pressing one arm of the D-pad 0.3 mm down: does the cross touch the case or the other parts?
     res["dpad_pressed_mm3"] = {}
     top = p["ui_d0"] - p["sw_h"]
@@ -596,15 +633,16 @@ def placement():
                   J101_usb_c=dict(at=m(p["usb_x"], p["pcb_y0"] + p["pcb_l"]), mouth="0.5 past the back edge"),
                   J102_microsd=dict(at=m(hw, p["sd_y"]), mouth="0.3 past the right edge"),
                   BT101_coin_cell_bottom=m(p["cell_x"], p["cell_y"]),
-                  J103_cable=m(-16.75, 23.25),
+                  J103_cable=dict(at=m(p["ffc_x"], p["ffc_y0"] + p["ffc_body"][1] / 2), opens_toward="back edge (+y)"),
                   keepout=[dict(what="IR tube foot, no part above 0.3 mm except the IR part itself", at=m(s * h, p["ir_y"]), d=p["ir_tube_d"]) for s in (-1, 1)]
                   + [dict(what="under the pocket: parts up to 3.4 mm", x=[m(-19, 0)[0], m(19, 0)[0]], y=[m(0, 29)[1], m(0, 57)[1]]),
-                     dict(what="under the magnets: parts up to 2.8 mm", at=m(0, p["ir_y"]), d=14.0)]),
+                     dict(what="under the magnets: parts up to 2.8 mm", at=m(0, p["ir_y"]), d=14.0),
+                     dict(what="under the cable: parts up to 1.5 mm", x=[m(p["ffc_x"] - 3.5, 0)[0], m(p["ffc_x"] + 3.5, 0)[0]], y=[m(0, 26)[1], p["pcb_l"]])]),
         front=dict(size=[p["ui_w"], round(p["ui_s"][1] - p["ui_s"][0], 2), p["ui_t"]], holes_d2_4=[f(*q) for q in p["ui_holes"]],
                    J202_oled_pins=[f(-3.81 + 2.54 * i, p["module_s0"] + p["module"][1] - 1.35) for i in range(4)],
                    dpad_buttons={n: dict(at=f(p["pad_x"] + dx, p["active_s"] + dy), pads_along="y" if al else "x")
                                  for n, (dx, dy, al) in zip(("SW201_press", "SW202_up", "SW203_down", "SW204_left", "SW205_right"), SWITCHES)},
-                   LED_D=f(p["led_x"], p["active_s"]), J201_cable_back_side=f(-18.25, 8.75)))
+                   LED_D=f(p["led_x"], p["active_s"]), J201_cable_back_side=dict(at=f(p["ffc_x"], p["ffc_s0"] + p["ffc_body"][1] / 2), opens_toward="top edge (+y)")))
 
 
 def build():

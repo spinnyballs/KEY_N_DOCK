@@ -33,3 +33,4 @@ C25190,27R 1% 0603,yes,2,0,R104A R104B,404500,0.0017,"not looked up (common valu
 C25804,10k 1% 0603,yes,7,0,R_RUN R_INT R_TXPD R_DTH1 R_DTH2 R_SDCS_PU R_SDMISO_PU,4964500,0.0017,"1,087,109 (Yageo RC0603FR-0710KL, GBP 0.08)",
 C25819,47k 1% 0603,yes,2,0,R_SDD1 R_SDD2,2188300,0.0034,"not looked up (common value, many makers)",
 none,OLED module holes,no,0,1,J202,,,,no part
+C5151956,"Flat cable 12P 0.5 mm, 100 mm, contacts on the SAME side (JS05A-12P-100-3-4)",between the boards,,,,1450,0.102,"3,988 (Wurth 687612100002, GBP 2.40)",not the 'reverse' kind

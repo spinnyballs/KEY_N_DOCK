@@ -1,6 +1,6 @@
 {
  "board": "dock_main",
- "schematic": "dock_final_sch",
+ "schematic": "dock_main_sch",
  "page": "main",
  "generatedFrom": "hardware/dock_pcb_final/make_spec.py",
  "parts": [

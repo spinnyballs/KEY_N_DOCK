@@ -159,11 +159,15 @@ two(MAIN, "R_SDD2", "C25819", "47k", V3, "SD_DAT2")
 FFC = [G, V3, "D_I2C_SDA", "D_I2C_SCL", "JOY_UP", "JOY_DN", "JOY_LT", "JOY_RT", "JOY_OK", "DOCK_LED_N", V3, G]
 ffc = {i + 1: n for i, n in enumerate(FFC)}
 ffc.update({13: G, 14: G})
+# The cable (contacts on the SAME side at both ends) makes one loop from the front board's plug to the main board's,
+# and both plugs are the same bottom-contact part. That puts pin 1 of one plug on pin 12 of the other, so the front
+# board's plug has the list backwards. Geometry: cable_path() in mechanical/dock_housing/dock_housing.py.
+ffc_front = {**{13 - k: n for k, n in ffc.items() if k <= 12}, 13: G, 14: G}
 add(MAIN, "J103", "C88360", "FFC 12P 0.5", ffc, note="pads 13/14 = solder tabs, check numbering on the symbol")
 two(MAIN, "C_J103", "C19702", "10uF", V3, G)
 
 # ---------------------------------------------------------------- front board
-add(UI, "J201", "C88360", "FFC 12P 0.5", ffc)
+add(UI, "J201", "C88360", "FFC 12P 0.5", ffc_front, note="back side of the board; pins run backwards against J103, on purpose")
 two(UI, "C201", "C19702", "10uF", V3, G)
 two(UI, "C202", "C14663", "100nF", V3, G)
 add(UI, "J202", None, "OLED 0.96in 1x4", {1: G, 2: V3, 3: "D_I2C_SCL", 4: "D_I2C_SDA"}, dnp=True,
@@ -205,7 +209,11 @@ def check():
     # comparator polarity (trap 6)
     if "U105.3" not in nets["main"]["DOCK_IR_ANA"] or "U105.4" not in nets["main"]["DOCK_IR_VREF"]:
         bad.append("TLV3201 inputs swapped")
-    # a cable put in the other way round must not put 3V3 on GND
+    # pin k of J103 reaches pin 13-k of J201: every wire must carry the same net at both ends
+    pins = {p["des"]: p["nets"] for b in (MAIN, UI) for p in b}
+    bad += [f"cable wire {k}: {pins['J103'][str(k)]} / {pins['J201'][str(13 - k)]}" for k in range(1, 13)
+            if pins["J103"][str(k)] != pins["J201"][str(13 - k)]]
+    # the wrong cable (contacts on opposite sides) must not put 3V3 on GND
     for i, a in enumerate(FFC):
         b = FFC[11 - i]
         if {a, b} == {G, V3} or ({a, b} & {G, V3} and a != b):
@@ -219,9 +227,9 @@ def digikey(l):
 
 def main():
     (HERE / "spec").mkdir(exist_ok=True)
-    for fn, page, board in (("dock_main", "main", MAIN), ("dock_ui", "front", UI)):
+    for fn, page, board in (("dock_main", "main", MAIN), ("dock_ui", "front", UI)):   # one schematic per board
         (HERE / "spec" / f"{fn}.json").write_text(json.dumps(
-            {"board": fn, "schematic": "dock_final_sch", "page": page, "generatedFrom": "hardware/dock_pcb_final/make_spec.py",
+            {"board": fn, "schematic": f"{fn}_sch", "page": page, "generatedFrom": "hardware/dock_pcb_final/make_spec.py",
              "parts": board}, indent=1) + "\n")
     rows = defaultdict(lambda: [[], 0, 0])
     for name, board in (("main", MAIN), ("front", UI)):
@@ -245,6 +253,8 @@ def main():
             else:
                 part, st, usd, dk, note = "OLED module holes", "", "", "", "no part"
             w.writerow([l, part, "no" if dnp else "yes", nm, nu, " ".join(des), st, usd, dk, note])
+        w.writerow(["C5151956", "Flat cable 12P 0.5 mm, 100 mm, contacts on the SAME side (JS05A-12P-100-3-4)", "between the boards", "", "", "", 1450, 0.102,
+                    "3,988 (Wurth 687612100002, GBP 2.40)", "not the 'reverse' kind"])
     bad = check()
     fitted = [sum(not p["dnp"] for p in b) for b in (MAIN, UI)]
     print(f"main {len(MAIN)} parts ({fitted[0]} fitted), front {len(UI)} ({fitted[1]} fitted), "

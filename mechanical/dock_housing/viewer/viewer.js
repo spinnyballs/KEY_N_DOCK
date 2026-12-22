@@ -30,12 +30,12 @@ const STYLE = {
   key_lens: { color: 0x08090b, roughness: 0.12, metalness: 0.1 }, key_ir_window: { color: 0xa8d8f0, transparent: true, opacity: 0.6 }, key_button_cap: { color: 0x121212, roughness: 0.6 },
   ref_pcb: { color: 0x1a3d25, roughness: 0.6 }, ref_ui: { color: 0x1a3d25, roughness: 0.6 }, ref_module: { color: 0x1d4d8f, roughness: 0.6 }, ref_glass: { color: 0x050508, roughness: 0.12 },
   ref_usb: { color: 0xc8c8c8, metalness: 0.8, roughness: 0.35 }, ref_sd: { color: 0xc8c8c8, metalness: 0.8, roughness: 0.35 }, ref_card: { color: 0xd23b2f }, ref_ir: { color: 0x8a3cb8 },
-  ref_holder: { color: 0xd8c27a, metalness: 0.7, roughness: 0.4 }, ref_cell: { color: 0xd0d0d2, metalness: 0.9, roughness: 0.3 }, ref_chip: { color: 0x0d0d0d }, ref_ffc: { color: 0xe6e1d2 },
+  ref_holder: { color: 0xd8c27a, metalness: 0.7, roughness: 0.4 }, ref_cell: { color: 0xd0d0d2, metalness: 0.9, roughness: 0.3 }, ref_chip: { color: 0x0d0d0d }, ref_ffc: { color: 0xe6e1d2 }, ref_cable: { color: 0xf3f1ea, roughness: 0.7 },
   ref_ballast: { color: 0x8c9096, metalness: 0.8, roughness: 0.45 }, ref_header: { color: 0xc9a74a, metalness: 0.8, roughness: 0.4 }, ref_switch: { color: 0x9a9da3, metalness: 0.6, roughness: 0.4 },
 };
 // how far each group moves when the slider pulls the case apart (x, y, z)
 const PULL = { key: [0, 0, 1.6], shell: [0, 0, 0.55], dpad: [0, -0.35, 0.95], dpad_ok: [0, -0.5, 1.15], base: [0, 0, -1.0], hatch: [0, 0, -1.5], ref_cell: [0, 0, -1.25], ref_ballast: [0, 0, -0.7], ref_holder: [0, 0, 0], ref_pcb: [0, 0, 0],
-  ref_ui: [0, -0.75, 0.1], ref_module: [0, -1.05, 0.35], ref_glass: [0, -1.05, 0.35], ref_header: [0, -0.9, 0.25], ref_switch: [0, -0.75, 0.1], ref_ffc2: [0, -0.75, 0.1] };
+  ref_ui: [0, -0.75, 0.1], ref_module: [0, -1.05, 0.35], ref_glass: [0, -1.05, 0.35], ref_header: [0, -0.9, 0.25], ref_switch: [0, -0.75, 0.1], ref_ffc2: [0, -0.75, 0.1], ref_cable: [-1.2, 0, 0] };
 const pick = (table, n, other) => { for (const k of Object.keys(table).sort((a, b) => b.length - a.length)) if (n.startsWith(k)) return table[k]; return other; };
 
 const clip = new THREE.Plane(new THREE.Vector3(0, 0, 0), 0);

@@ -1,6 +1,6 @@
 {
  "board": "dock_ui",
- "schematic": "dock_final_sch",
+ "schematic": "dock_ui_sch",
  "page": "front",
  "generatedFrom": "hardware/dock_pcb_final/make_spec.py",
  "parts": [
@@ -11,21 +11,22 @@
    "dnp": false,
    "half": "dock",
    "nets": {
-    "1": "DOCK_GND",
-    "2": "DOCK_3V3",
-    "3": "D_I2C_SDA",
-    "4": "D_I2C_SCL",
-    "5": "JOY_UP",
-    "6": "JOY_DN",
-    "7": "JOY_LT",
-    "8": "JOY_RT",
-    "9": "JOY_OK",
-    "10": "DOCK_LED_N",
-    "11": "DOCK_3V3",
     "12": "DOCK_GND",
+    "11": "DOCK_3V3",
+    "10": "D_I2C_SDA",
+    "9": "D_I2C_SCL",
+    "8": "JOY_UP",
+    "7": "JOY_DN",
+    "6": "JOY_LT",
+    "5": "JOY_RT",
+    "4": "JOY_OK",
+    "3": "DOCK_LED_N",
+    "2": "DOCK_3V3",
+    "1": "DOCK_GND",
     "13": "DOCK_GND",
     "14": "DOCK_GND"
-   }
+   },
+   "note": "back side of the board; pins run backwards against J103, on purpose"
   },
   {
    "des": "C201",

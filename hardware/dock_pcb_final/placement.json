@@ -49,10 +49,13 @@
    31.0,
    21.5
   ],
-  "J103_cable": [
-   14.25,
-   3.75
-  ],
+  "J103_cable": {
+   "at": [
+    11.0,
+    3.75
+   ],
+   "opens_toward": "back edge (+y)"
+  },
   "keepout": [
    {
     "what": "IR tube foot, no part above 0.3 mm except the IR part itself",
@@ -88,6 +91,17 @@
      19.5
     ],
     "d": 14.0
+   },
+   {
+    "what": "under the cable: parts up to 1.5 mm",
+    "x": [
+     7.5,
+     14.5
+    ],
+    "y": [
+     6.5,
+     40.0
+    ]
    }
   ]
  },
@@ -174,9 +188,12 @@
    8.4,
    12.8
   ],
-  "J201_cable_back_side": [
-   12.75,
-   6.35
-  ]
+  "J201_cable_back_side": {
+   "at": [
+    11.0,
+    6.35
+   ],
+   "opens_toward": "top edge (+y)"
+  }
  }
 }

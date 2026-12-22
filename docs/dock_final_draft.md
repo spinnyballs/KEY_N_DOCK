@@ -26,7 +26,8 @@ The IR parts have to look straight up at the Key and the screen has to face the 
 
 - **Main board**, 62.0 × 40.0 mm, 4 layers, black, lies flat: chip, power, IR link, microSD (right edge), USB-C (back edge), clock. The coin cell holder is on its bottom side and is soldered by hand.
 - **Front board**, 62.0 × 28.6 mm, 2 layers, black, behind the sloped front: 0.96" OLED module on its own four pins, five buttons, status LED.
-- **Cable:** 12-way 0.5 mm flat cable, 80 mm (`C3025474`), `FH12-12S-0.5SH(55)` on both boards. The order is `GND 3V3 SDA SCL UP DN LT RT OK LED 3V3 GND`, so a cable put in the wrong way round never puts 3.3 V on ground.
+- **Cable:** 12-way 0.5 mm flat cable, 100 mm, contacts on the **same side** at both ends (`C5151956`, 1,450 in stock, or Würth `687612100002` at DigiKey, 3,988), `FH12-12S-0.5SH(55)` on both boards. It makes one loop beside the Key's pocket, long enough to plug in with the main board outside the case. The order is `GND 3V3 SDA SCL UP DN LT RT OK LED 3V3 GND` on the main board and backwards on the front board, because the loop turns the cable over. The other kind of cable ("reverse") would not work, but it never puts 3.3 V on ground.
+- **By hand:** the cable plug on the back of the front board and the coin cell holder under the main board. Everything else is on one side of each board.
 
 ## 3. Circuit
 
@@ -72,7 +73,7 @@ Not looked up at DigiKey: the other resistors and capacitors (common values from
 - **D-pad:** the cross rests on four buttons and tilts, the middle button moves on its own. Both have a rim behind the panel, so they can't fall out; they go in from behind, before the front board. The cross stands 1.2 mm proud of the front.
 - **microSD** on the right with a finger dip, **USB-C** at the back, **coin cell door** in the bottom, two stick-on steel weights, four Ø8 feet.
 - **Screws:** 4 × M2 × 16 from below hold bottom plate, main board and shell together; 4 × M2 × 5 for the front board; 1 × M2 × 5 for the cell door.
-- **Assembly:** D-pad and middle button into the shell, front board behind them (straight up from below, then 4 screws), cable, main board, bottom plate.
+- **Assembly:** D-pad and middle button into the shell, front board behind them (cable already in its plug, straight up from below, then 4 screws), the cable into the main board, main board, bottom plate.
 
 What the model checks (`out/report.json`, `out/mesh_check.json`): no part touches another, a board, the coin cell or the Key; the Key lifts straight out; both light paths are open; an 11 mm fingertip reaches all three Key buttons; the Key's screen starts above the front lip; the front board fits in through the bottom; a screwdriver reaches its four screws; each arm of the D-pad can be pressed without touching the case or the middle button, and neither part can fall out; all five parts are closed solids.
 
@@ -82,4 +83,4 @@ What the model checks (`out/report.json`, `out/mesh_check.json`): no part touche
 - How the D-pad feels: print the shell front, the cross and the middle button first.
 - Real sizes to measure before printing: your OLED module (glass and pin positions), the microSD card's end position in the Molex socket, the height of the coin cell holder.
 - `check_jlc3dp_dfm.py` from the skill box has not been run on these STLs. Thinnest walls: 0.6 mm above the magnets (on purpose), 0.9 to 1.0 mm at the finger dip, the cable plug recess and the window edge.
-- Both boards still have to be drawn and routed.
+- Both boards still have to be drawn and routed: rules and progress in [`hardware/dock_pcb_final/jlceda/PROGRESS.md`](../hardware/dock_pcb_final/jlceda/PROGRESS.md).
