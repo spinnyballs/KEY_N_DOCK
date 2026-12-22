@@ -98,20 +98,12 @@ std::vector<std::string> setup_key(sim::KeyRig& k) {
 
 void add_entry(sim::KeyRig& k, const char* name) {
   CHECK(k.pick("+ NEW"));
-  CHECK(k.pick("16 ALNUM"));
-  CHECK(k.pick("NO USER"));
-  const char* cs = knd::ui::SplitPicker::kCharset;
-  for (const char* c = name; *c; ++c) {
-    const std::size_t idx = static_cast<std::size_t>(std::strchr(cs, *c) - cs);
-    std::size_t lo = 0, hi = std::strlen(cs);
-    while (hi - lo > 1U) {
-      const std::size_t mid = lo + (hi - lo + 1U) / 2U;
-      if (idx < mid) { k.press(Btn::kUp); hi = mid; } else { k.press(Btn::kDown); lo = mid; }
-    }
-  }
-  k.press(Btn::kEnter);
+  CHECK(k.pick("16 ABC123"));
+  CHECK(k.pick("(NONE)"));
+  k.type_name(name);
   CHECK(k.pick("SAVE"));
   k.press(Btn::kEnter);
+  k.press(Btn::kBack);  // from the new entry
   CHECK(k.view() == View::kHome);
 }
 

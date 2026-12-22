@@ -96,7 +96,7 @@ Status VaultStore::read_entry(const std::uint8_t mvk[32], std::uint16_t slot,
   EncryptedSlot raw;
   read_raw_slot(slot, raw);
   // Cheap structural checks before the MAC (the MAC covers these bytes anyway).
-  if (raw.aad.slot_id != slot || raw.aad.record_version != kRecordVersion || raw.aad.flags != 0U ||
+  if (raw.aad.slot_id != slot || (raw.aad.record_version != kRecordVersion && raw.aad.record_version != kRecordVersionWide) || raw.aad.flags != 0U ||
       raw.aad.vault_generation > header_.generation) {
     return Status::kAuthFailed;
   }
@@ -131,7 +131,7 @@ Status VaultStore::write_entry(const std::uint8_t mvk[32], std::uint16_t slot,
     }
     sealed.aad.vault_generation = header_.generation + 1U;  // the generation this commit gets
     sealed.aad.slot_id = slot;
-    sealed.aad.record_version = kRecordVersion;
+    sealed.aad.record_version = record_version_for(entry->entry_flags);
     sealed.aad.flags = 0U;
     crypto::aead_seal(mvk, sealed.nonce, reinterpret_cast<const std::uint8_t*>(&sealed.aad),
                       sizeof(sealed.aad), reinterpret_cast<const std::uint8_t*>(entry),
