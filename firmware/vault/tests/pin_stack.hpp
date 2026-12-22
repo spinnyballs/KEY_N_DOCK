@@ -465,6 +465,7 @@ inline Status finish_restore(Key& k, const Image& im, const Pin& pin) {
 class Raw {
  public:
   explicit Raw(sim::SimAtecc608& chip) : wire(chip), chip_(chip) { chip_.power_cycle(); }
+  const sim::SimAtecc608& chip() const { return chip_; }
 
   static constexpr int kSilent = -1;  // no answer, or one with a bad CRC
   struct Answer {
@@ -569,6 +570,39 @@ class Raw {
     return s;
   }
   static Key32 first_temp(const Sealed& s) { return sha(cat({s.rand_out, s.num_in, {0x16U, 0x00U, 0x00U}})); }
+
+  // One proof of a key slot as it crossed the bus: Nonce, CheckMac mode 0x01.
+  struct Proof {
+    unsigned key_slot = 0;
+    Bytes rand_out, num_in, body;  // body = 32 unused | response | OtherData
+    int status = kSilent;
+  };
+  Bytes proof_body(const Key32& temp, const Key32& key) const {
+    const Bytes sn = sn_part();
+    return cat({zeros(32U),
+                bytes_of(sha(cat({bytes_of(key), bytes_of(temp), zeros(15U), {sn[0]}, zeros(4U), {sn[1], sn[2]},
+                                  zeros(2U)}))),
+                zeros(13U)});
+  }
+  Proof prove(unsigned key_slot, const Key32& key) {
+    Proof p;
+    p.key_slot = key_slot;
+    p.num_in = Bytes(20U, 0xA5U);
+    const Answer n = run(0x16U, 0x00U, 0x0000U, p.num_in);
+    if (n.status != 0 || n.data.size() != 32U) return p;
+    p.rand_out = n.data;
+    p.body = proof_body(sha(cat({p.rand_out, p.num_in, {0x16U, 0x00U, 0x00U}})), key);
+    p.status = run(0x28U, 0x01U, key_slot, p.body).status;
+    return p;
+  }
+  // The owner's write to slot 3, 4 or 5: slot 5 authorises slot 4, slot 4 the
+  // others. The write key it opens is the factory key for everybody.
+  int write_owned(unsigned slot, const Key32& owner, const Bytes& plain) {
+    const int st = prove(slot == 4U ? 5U : 4U, owner).status;
+    if (st != 0) return st;
+    return write_sealed(block0(slot), slot == 4U ? 1U : 7U, factory_key(serial_of(chip_)), plain).status;
+  }
+
   Key32 session_of(const Key32& temp, unsigned key_slot, const Key32& key) const {
     return sha(cat({bytes_of(key), {0x15U, 0x02U, static_cast<std::uint8_t>(key_slot), 0x00U}, sn_part(), zeros(25U),
                     bytes_of(temp)}));
@@ -612,8 +646,8 @@ inline Door factory_door(sim::SimAtecc608 chip) {
   Raw t(chip);
   const Key32 f = factory_key(serial_of(chip));
   const Bytes higher = match_block((chip.nvm.counter[0] / 32U + 4U) * 32U);
-  if (t.write_sealed(Raw::block0(3U), 4U, f, higher).status == 0) return Door::kMatch;
-  if (t.write_sealed(Raw::block0(4U), 5U, f, bytes_of(f)).status == 0) return Door::kBack;
+  if (t.write_owned(3U, f, higher) == 0) return Door::kMatch;
+  if (t.write_owned(4U, f, bytes_of(f)) == 0) return Door::kBack;
   return Door::kShut;
 }
 

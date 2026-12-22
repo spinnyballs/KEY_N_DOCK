@@ -356,6 +356,7 @@ void flash_rollback() {
 struct Recorded {
   State now;
   std::vector<Raw::Sealed> writes;
+  std::vector<Raw::Proof> proofs;
 };
 Recorded life_on_tape(const std::function<void(sim::SimAtecc608&)>& tweak) {
   State s = fresh_state();
@@ -374,13 +375,22 @@ Recorded life_on_tape(const std::function<void(sim::SimAtecc608&)>& tweak) {
   CHECK(k.unlock(kPin) == Status::kOk);
   CHECK(chip_is_good(k.chip, kWords));
 
-  Recorded r{k.save(), {}};
+  Recorded r{k.save(), {}, {}};
   Bytes rand_out, num_in;
   unsigned key_slot = 0;
   for (const KeyBus::Frame& f : k.bus.tape) {  // sent: count, op, p1, p2, data, CRC; got: count, data, CRC
     if (f.sent[1] == 0x16U && f.got.size() == 35U) {
       num_in.assign(f.sent.begin() + 5, f.sent.begin() + 25);
       rand_out.assign(f.got.begin() + 1, f.got.begin() + 33);
+    }
+    if (f.sent[1] == 0x28U) {
+      Raw::Proof p;
+      p.key_slot = f.sent[3];
+      p.rand_out = rand_out;
+      p.num_in = num_in;
+      p.body.assign(f.sent.begin() + 5, f.sent.begin() + 82);
+      p.status = f.got.size() == 4U ? f.got[1] : Raw::kSilent;
+      r.proofs.push_back(p);
     }
     if (f.sent[1] == 0x15U) key_slot = f.sent[3];
     if (f.sent[1] != 0x12U) continue;
@@ -400,20 +410,17 @@ Recorded life_on_tape(const std::function<void(sim::SimAtecc608&)>& tweak) {
     if (w.status == 0) ++per_slot[w.address >> 3];
   }
   CHECK(per_slot[3] > 5 && per_slot[4] == 3 && per_slot[5] == 3);  // adopt, release, adopt
+  CHECK(r.proofs.size() >= r.writes.size());
   return r;
 }
 
-// What must not have changed, whatever he did.
-struct Sealed3 {
-  Bytes bind, match, owner, owner2;
-  explicit Sealed3(const sim::SimAtecc608& c)
-      : bind(c.nvm.data[2], c.nvm.data[2] + 36),
-        match(c.nvm.data[3], c.nvm.data[3] + 36),
-        owner(c.nvm.data[4], c.nvm.data[4] + 36),
-        owner2(c.nvm.data[5], c.nvm.data[5] + 36) {}
-  bool operator==(const Sealed3& o) const {
-    return bind == o.bind && match == o.match && owner == o.owner && owner2 == o.owner2;
+// What must not have changed, whatever he did: slots 1 to 7.
+struct Slots {
+  Bytes all;
+  explicit Slots(const sim::SimAtecc608& c) {
+    for (unsigned s = 1; s <= 7U; ++s) all.insert(all.end(), c.nvm.data[s], c.nvm.data[s] + 36);
   }
+  bool operator==(const Slots& o) const { return all == o.all; }
 };
 
 void try_all_writes(Raw& t, const Recorded& r) {
@@ -433,9 +440,10 @@ void try_all_writes(Raw& t, const Recorded& r) {
       CHECK(t.run(0x12U, 0x02U, at, le32(0x40U)).status > 0);
       CHECK(t.run(0x12U, 0x42U, at, cat({le32(0x40U), high})).status > 0);
     }
-    // Under every key slot, as if it held the factory key; or the match value, which anyone can read.
+    // Under every key slot, as if it held the factory key (slots 7 and 1 do); or the match value, which anyone
+    // can read.
     for (unsigned key = 0; key < 16U; ++key) {
-      if (slot != 3U && slot != 4U && slot != 5U && key != 4U) continue;
+      if (slot != 3U && slot != 4U && slot != 5U && key != 7U && key != 1U) continue;
       if (key == 2U) continue;  // costs tries; see below
       CHECK(t.write_sealed(Raw::block0(slot), key, f, slot == 3U ? high : bytes_of(f)).status != 0);
       CHECK(t.write_sealed(Raw::block0(slot), key, match_as_key, high).status != 0);
@@ -450,43 +458,63 @@ void try_all_writes(Raw& t, const Recorded& r) {
 }
 
 // The TempKey an old session started from, rebuilt by the SHA command.
-bool rebuild_nonce(Raw& t, const Raw::Sealed& w) {
-  const Bytes m = cat({w.rand_out, w.num_in, {0x16U, 0x00U, 0x00U}});
+bool rebuild_nonce(Raw& t, const Bytes& rand_out, const Bytes& num_in) {
+  const Bytes m = cat({rand_out, num_in, {0x16U, 0x00U, 0x00U}});
   return t.run(0x47U, 0x00U, 0x0000U).status == 0 &&
          t.run(0x47U, 0x02U, static_cast<unsigned>(m.size()), m).status == 0;
 }
 
+// Is a write key open? Then the match value is whatever he likes.
+bool write_key_open(Raw& t) {
+  const Key32 f = factory_key(serial_of(t.chip()));
+  return t.write_sealed(Raw::block0(3U), 7U, f, match_block(2097120U)).status == 0 ||
+         t.write_sealed(Raw::block0(4U), 1U, f, bytes_of(f)).status == 0;
+}
+
+// Every proof and every write somebody heard earlier, once more. How many of
+// them the chip took.
 int replay_all(Raw& t, const Recorded& r, bool with_sha) {
   int accepted = 0;
+  for (const Raw::Proof& p : r.proofs) {
+    const Key32 old_temp = sha(cat({p.rand_out, p.num_in, {0x16U, 0x00U, 0x00U}}));
+    auto open_after = [&](unsigned mode) {
+      (void)t.run(0x28U, mode, p.key_slot, p.body);
+      accepted += write_key_open(t) ? 1 : 0;
+    };
+    (void)t.run(0x16U, 0x00U, 0x0000U, p.num_in);  // a fresh nonce
+    open_after(0x01U);
+    for (const unsigned mode : {0x01U, 0x05U}) {  // the old one, put there by hand: not random
+      (void)t.run(0x16U, 0x03U, 0x0000U, bytes_of(old_temp));
+      open_after(mode);
+    }
+    // The old one as the challenge, which a CheckMac takes from the host.
+    const Bytes as_challenge = cat({bytes_of(old_temp), Bytes(p.body.begin() + 32, p.body.end())});
+    (void)t.run(0x28U, 0x00U, p.key_slot, as_challenge);
+    accepted += write_key_open(t) ? 1 : 0;
+    if (with_sha && rebuild_nonce(t, p.rand_out, p.num_in)) open_after(0x01U);
+  }
   for (const Raw::Sealed& w : r.writes) {
     for (const unsigned slot : {3U, 4U, 5U}) {
       for (const unsigned p1 : {0xC2U, 0x82U}) {
-        // A fresh nonce.
         (void)t.run(0x16U, 0x00U, 0x0000U, w.num_in);
-        (void)t.run(0x15U, 0x02U, w.key_slot);
-        accepted += t.run(0x12U, p1, Raw::block0(slot), w.body).status == 0 ? 1 : 0;
-        // The old nonce, put there by the pass-through mode: not random, so slots 4 and 5 won't have it.
-        (void)t.run(0x16U, 0x03U, 0x0000U, bytes_of(Raw::first_temp(w)));
-        CHECK(t.run(0x15U, 0x02U, w.key_slot).status > 0);
+        CHECK(t.run(0x15U, 0x02U, w.key_slot).status > 0);  // no proof, no GenDig
         accepted += t.run(0x12U, p1, Raw::block0(slot), w.body).status == 0 ? 1 : 0;
         // The old session straight away, without GenDig.
+        (void)t.run(0x16U, 0x03U, 0x0000U, bytes_of(t.session_of(Raw::first_temp(w), w.key_slot,
+                                                                 factory_key(serial_of(t.chip())))));
         accepted += t.run(0x12U, p1, Raw::block0(slot), w.body).status == 0 ? 1 : 0;
-        if (!with_sha) continue;
-        if (rebuild_nonce(t, w) && t.run(0x15U, 0x02U, w.key_slot).status == 0) {
-          accepted += t.run(0x12U, p1, Raw::block0(slot), w.body).status == 0 ? 1 : 0;
-        }
       }
     }
   }
   return accepted;
 }
 
-// GenDig over slot 4, then a Nonce calculated from TempKey, which the chip
-// hands out: if that TempKey still counts as "made from slot 4", anybody can
-// seal a write with it and never knew the key.
+// GenDig over a slot, then a Nonce calculated from TempKey, which the chip
+// hands out and which still counts as "made from that slot": anybody could
+// seal a write with it. So the chip must refuse the GenDig over a write key.
 bool forge_with_nonce(Raw& t, unsigned slot, unsigned key_slot, const Bytes& plain) {
   if (t.run(0x16U, 0x00U, 0x0000U, zeros(20U)).status != 0) return false;
-  if (t.run(0x15U, 0x02U, key_slot).status != 0) return false;
+  if (t.run(0x15U, 0x02U, key_slot, key_slot == 4U || key_slot == 5U ? zeros(4U) : Bytes{}).status != 0) return false;
   const Raw::Answer n = t.run(0x16U, 0x00U, 0x8000U, zeros(20U));
   if (n.data.size() != 32U) return false;
   return t.run(0x12U, 0xC2U, Raw::block0(slot), t.seal(n.key(), 0xC2U, Raw::block0(slot), plain)).status == 0;
@@ -718,20 +746,19 @@ void kdf_around_the_counter() {
 }
 
 void every_other_command() {
-  // Two readings of the chip are worse than we can live with, see chip_table().
-  const auto as_hoped = [](sim::SimAtecc608& c) {
-    c.nonce_calc_keeps_flags = false;
-    c.sha_tempkey_random = false;
-  };
+  // One reading of the chip lets a recording of the bus work again, see chip_table().
+  const auto as_hoped = [](sim::SimAtecc608& c) { c.sha_tempkey_random = false; };
   const Recorded r = life_on_tape(as_hoped);
-  const Sealed3 before(r.now.chip);
+  const Slots before(r.now.chip);
   sim::SimAtecc608 chip = r.now.chip;
   const std::uint32_t answered = chip.hmacs_answered;
   Raw t(chip);
   try_all_writes(t, r);
   CHECK_EQ(replay_all(t, r, true), 0);
   for (const unsigned slot : {3U, 4U, 5U}) {
-    for (const unsigned key : {4U, 5U}) CHECK(!forge_with_nonce(t, slot, key, match_block(2097120U)));
+    for (unsigned key = 0; key < 16U; ++key) {
+      if (key != 2U) CHECK(!forge_with_nonce(t, slot, key, match_block(2097120U)));
+    }
   }
   other_ways_to_the_counter(t, chip);
   read_every_slot(t, chip);
@@ -741,7 +768,7 @@ void every_other_command() {
     const std::optional<Key32> a = t.hmac(slot, bind_message(pattern(1, 1)));
     CHECK(a && *a != owner_key(kWords, serial_of(chip)) && *a != hmac(chip_secret(), bind_message(pattern(1, 1))));
   }
-  CHECK(Sealed3(chip) == before);
+  CHECK(Slots(chip) == before);
   CHECK_EQ(chip.nvm.counter[0], r.now.chip.nvm.counter[0]);
   CHECK_EQ(chip.hmacs_answered, answered);
   CHECK_EQ(guesses_left(chip), 10U);
@@ -762,14 +789,15 @@ void every_other_command() {
     for (int i = 0; i < 1500; ++i, ++run) {
       const unsigned op = dice(20) == 0U ? dice(256) : kOps[dice(sizeof(kOps))];
       const unsigned p2 = dice(3) == 0U ? dice(65536) : dice(2) == 0U ? dice(16) : dice(16) << 3;
-      const bool heard = dice(4) == 0U && !r.writes.empty();
-      const Bytes d = heard ? r.writes[dice(static_cast<std::uint32_t>(r.writes.size()))].body
-                            : dice.bytes(kLen[dice(sizeof(kLen))]);
+      const unsigned from = dice(8);
+      const Bytes d = from == 0U   ? r.writes[dice(static_cast<std::uint32_t>(r.writes.size()))].body
+                      : from == 1U ? r.proofs[dice(static_cast<std::uint32_t>(r.proofs.size()))].body
+                                   : dice.bytes(kLen[dice(sizeof(kLen))]);
       const unsigned p1 = dice(2) == 0U ? dice(256) : dice(8);
       (void)w.run(op, p1, p2, d);
       if (dice(40) == 0U) c.power_cycle();
     }
-    CHECK(Sealed3(c) == before);
+    CHECK(Slots(c) == before);
     CHECK(c.hmacs_answered - a0 <= 10U);
     CHECK(guesses_left(c) + (c.hmacs_answered - a0) <= 10U);
   }
@@ -778,26 +806,39 @@ void every_other_command() {
   CHECK(k.boot() == Status::kOk);
   CHECK(k.unlock(kPin) == Status::kOk);
   check_after_good_unlock(k, kWords);
-  std::printf("  raw commands: %zu recorded writes replayed, %d random commands, chip unchanged\n", r.writes.size(),
-              run);
+  std::printf("  raw commands: %zu recorded proofs and %zu writes replayed, %d random commands, chip unchanged\n",
+              r.proofs.size(), r.writes.size(), run);
 }
 
-// Somebody between the STM32 and the chip while the owner unlocks. A listener
-// there has won anyway (docs/security, "what is not protected"), but he must
-// not get the chip itself on top: cipher XOR plain is the session key, the
-// match value is no secret, so the 24 bytes after it have to be. The chip can
-// be asked for HMACs with slot 4 as often as one likes.
+// Somebody between the STM32 and the chip while the owner unlocks. He has won
+// anyway (docs/security, "what is not protected"): the answer to the right PIN
+// goes past him. He can also put his own match value in place of the owner's,
+// because the session key is no secret once the owner's proof opened the write
+// key. But the Key reads the value back, so he has to stay there for good.
 class Middle final : public knd::drv::II2c {
  public:
-  Middle(sim::SimAtecc608& chip, sim::SimAteccBus& wire) : chip_(chip), wire_(wire) {}
+  Middle(const sim::SimAtecc608& chip, sim::SimAteccBus& wire) : copy_(chip), maker_(copy_), wire_(wire) {}
   int forged = 0;
-  bool only_listen = false;
-  bool try_zeros = false;  // his guess for the 24 bytes: zeros, or an HMAC from the chip
+  int swaps = 0;  // match writes still to be swapped
   bool write(std::uint8_t addr, const std::uint8_t* d, std::size_t n) noexcept override {
-    if (!only_listen && addr == 0x60U && n == 72U && d[2] == 0x12U && d[4] == 0x18U) swap_match_write(d);
-    nonce_ = addr == 0x60U && n > 3U && d[0] == 0x03U && d[2] == 0x16U;
-    if (nonce_) rand_out_.clear();
-    return wire_.write(addr, d, n);
+    const bool is_match_write = addr == 0x60U && n == 72U && d[2] == 0x12U && d[4] == 0x18U;
+    if (addr == 0x60U && n > 3U && d[0] == 0x03U) {
+      nonce_ = d[2] == 0x16U;
+      if (nonce_) {
+        rand_out_.clear();
+        num_in_.assign(d + 6, d + 26);
+      }
+    }
+    if (!is_match_write || swaps == 0) return wire_.write(addr, d, n);
+    --swaps;
+    ++forged;
+    const Key32 temp = sha(cat({Bytes(rand_out_.begin() + 1, rand_out_.begin() + 33), num_in_, {0x16U, 0x00U, 0x00U}}));
+    const Key32 session = maker_.session_of(temp, 7U, factory_key(serial_of(copy_)));
+    Bytes p = cat({{0x03U, 71U, 0x12U, 0xC2U, 0x18U, 0x00U}, maker_.seal(session, 0xC2U, 0x0018U, match_block(2097120U))});
+    const std::uint16_t c = sim::atecc_detail::crc16(p.data() + 1, p.size() - 1U);
+    p.push_back(static_cast<std::uint8_t>(c));
+    p.push_back(static_cast<std::uint8_t>(c >> 8));
+    return wire_.write(addr, p.data(), p.size());
   }
   bool read(std::uint8_t addr, std::uint8_t* out, std::size_t n) noexcept override {
     const bool ok = wire_.read(addr, out, n);
@@ -808,49 +849,13 @@ class Middle final : public knd::drv::II2c {
     return false;
   }
   void delay_us(std::uint32_t us) noexcept override { wire_.delay_us(us); }
-  // The random number of the last Nonce, as it crossed the bus.
-  Bytes rand_out() const { return Bytes(rand_out_.begin() + 1, rand_out_.begin() + 33); }
 
  private:
-  Bytes ask(const Bytes& body) {  // op, p1, p2, data
-    Bytes p{0x03U, static_cast<std::uint8_t>(body.size() + 3U)};
-    p.insert(p.end(), body.begin(), body.end());
-    const std::uint16_t c = sim::atecc_detail::crc16(p.data() + 1, p.size() - 1U);
-    p.push_back(static_cast<std::uint8_t>(c));
-    p.push_back(static_cast<std::uint8_t>(c >> 8));
-    Bytes r(35U);
-    if (!wire_.write(0x60U, p.data(), p.size())) return {};
-    for (int ms = 0; ms < 60; ++ms) {
-      wire_.delay_us(1000U);
-      if (wire_.read(0x60U, r.data(), r.size())) break;
-    }
-    return r;
-  }
-  void swap_match_write(const std::uint8_t* d) {
-    if (rand_out_.size() < 33U) return;
-    // What the chip itself can tell about the 24 bytes.
-    const Bytes m = cat({ascii("KND-ATECC-FILL-v1"), rand_out()});
-    Bytes fill = zeros(35U);
-    if (!try_zeros) {
-      (void)ask({0x47U, 0x04U, 0x04U, 0x00U});
-      fill = ask(cat({{0x47U, 0xC2U, static_cast<std::uint8_t>(m.size()), 0x00U}, m}));
-      if (fill.size() != 35U || fill[0] != 35U) return;
-    }
-    const std::uint32_t match = (chip_.nvm.counter[0] + 41U) / 32U * 32U;
-    const Bytes plain = cat({le32(match), le32(match), Bytes(fill.begin() + 1, fill.begin() + 25)});
-    Key32 session;
-    for (std::size_t i = 0; i < 32U; ++i) session[i] = static_cast<std::uint8_t>(d[6U + i] ^ plain[i]);
-    Raw maker(copy_);  // only for its arithmetic
-    const Bytes ours = maker.seal(session, 0xC2U, 0x0018U, match_block(2097120U));
-    const Bytes r = ask(cat({{0x12U, 0xC2U, 0x18U, 0x00U}, ours}));
-    if (r[0] == 4U && r[1] == 0U) ++forged;
-  }
-
-  sim::SimAtecc608& chip_;
+  sim::SimAtecc608 copy_;
+  Raw maker_;  // only for its arithmetic
   sim::SimAteccBus& wire_;
-  sim::SimAtecc608 copy_ = chip_;
   bool nonce_ = false;
-  Bytes rand_out_;
+  Bytes rand_out_, num_in_;
 };
 
 void somebody_in_the_middle() {
@@ -860,19 +865,20 @@ void somebody_in_the_middle() {
   Middle middle(chip, wire);
   knd::drv::Atecc608 se(middle);
   knd::vault::AteccLimit limit(se);
-  for (const bool z : {false, true}) {
-    middle.try_zeros = z;
-    (void)limit.refill(owner_root(kWords).data());
-    CHECK_EQ(middle.forged, 0);
-    CHECK(le32_at(chip.nvm.data[3]) < 1000U);
-  }
-  // What he can't know: a plain hash with the key in the middle. The chip has
-  // no command that computes this from slot 4.
-  middle.only_listen = true;
+  // Once: noticed, and written again.
+  middle.swaps = 1;
   CHECK(limit.refill(owner_root(kWords).data()) == SeStatus::kOk);
-  const Key32 k = owner_key(kWords, serial_of(chip));
-  const Key32 fill = sha(cat({ascii("KND-ATECC-FILL-v1"), bytes_of(k), middle.rand_out()}));
-  CHECK(std::equal(fill.begin(), fill.begin() + 24, &chip.nvm.data[3][8]));
+  CHECK_EQ(middle.forged, 1);
+  CHECK_EQ(guesses_left(chip), 10U);
+  // Every time: his value stays, and the Key says that the refill failed.
+  middle.swaps = 100;
+  CHECK(limit.refill(owner_root(kWords).data()) == SeStatus::kNoAnswer);
+  CHECK(middle.forged > 1);
+  CHECK_EQ(guesses_left(chip), kUnlimited);
+  // The next unlock without him puts it right.
+  middle.swaps = 0;
+  CHECK(limit.refill(owner_root(kWords).data()) == SeStatus::kOk);
+  CHECK_EQ(guesses_left(chip), 10U);
 }
 
 // Everything together, in any order: his own firmware, ours, any flash image,
@@ -883,10 +889,7 @@ void thief_with_everything() {
   CHECK(own_maker.provision(kThirdPin, kThiefWords) == Status::kOk);
   const Image own = image_of(own_maker, kThiefWords, "");
   const Bytes own_flash = own_maker.flash.mem;
-  const State s = vault_state({}, [](sim::SimAtecc608& c) {
-    c.nonce_calc_keeps_flags = false;
-    c.sha_tempkey_random = false;
-  });
+  const State s = vault_state();
   const Bytes blank(s.mem.size(), 0xFFU);
   std::uint32_t most = 0;
   for (std::uint64_t seed = 1; seed <= 12U; ++seed) {
@@ -962,7 +965,7 @@ using Tweak = std::function<void(sim::SimAtecc608&)>;
 
 // The best a thief can do with this chip, with every trick of this file that
 // needs no secret. `tape`: what somebody recorded on the bus earlier, or null.
-std::uint32_t best_of_a_thief(const sim::SimAtecc608& chip, const std::vector<Raw::Sealed>* tape, std::string& how) {
+std::uint32_t best_of_a_thief(const sim::SimAtecc608& chip, const std::vector<Raw::Proof>* tape, std::string& how) {
   std::uint32_t best = guesses_left(chip);
   how = "he just asks";
   auto better = [&](std::uint32_t n, const char* trick) {
@@ -974,7 +977,20 @@ std::uint32_t best_of_a_thief(const sim::SimAtecc608& chip, const std::vector<Ra
   if (best < kUnlimited) {
     sim::SimAtecc608 c = chip;
     Raw t(c);
-    if (forge_with_nonce(t, 3U, 4U, match_block(2097120U))) better(guesses_left(c), "forged write (Nonce 0x8000)");
+    if (write_key_open(t)) better(guesses_left(c), "write key open without a proof");
+  }
+  if (best < kUnlimited) {  // slot 3 is a key he knows: what is in it can be read
+    sim::SimAtecc608 c = chip;
+    Raw t(c);
+    Key32 match_as_key;
+    std::copy_n(c.nvm.data[3], 32U, match_as_key.begin());
+    if (t.prove(3U, match_as_key).status == 0 && write_key_open(t)) better(guesses_left(c), "proof of a public key");
+  }
+  for (unsigned key = 0; key < 16U && best < kUnlimited; ++key) {
+    if (key == 2U) continue;
+    sim::SimAtecc608 c = chip;
+    Raw t(c);
+    if (forge_with_nonce(t, 3U, key, match_block(2097120U))) better(guesses_left(c), "forged write (Nonce 0x8000)");
   }
   if (best < kUnlimited) {  // push the counter over the match: by hand, or with power cuts in a try
     sim::SimAtecc608 c = chip;
@@ -996,12 +1012,10 @@ std::uint32_t best_of_a_thief(const sim::SimAtecc608& chip, const std::vector<Ra
   if (best < kUnlimited && tape != nullptr) {
     sim::SimAtecc608 c = chip;
     Raw t(c);
-    for (const Raw::Sealed& w : *tape) {
-      // The old release: slot 4 gets the factory key again.
-      if (w.status != 0 || w.address != Raw::block0(4U)) continue;
-      if (!rebuild_nonce(t, w) || t.run(0x15U, 0x02U, w.key_slot).status != 0) continue;
-      if (t.run(0x12U, w.param1, w.address, w.body).status == 0 && factory_door(c) != Door::kShut) {
-        better(kUnlimited, "replay of a recorded hand-over");
+    for (const Raw::Proof& p : *tape) {
+      if (!rebuild_nonce(t, p.rand_out, p.num_in)) continue;
+      if (t.run(0x28U, 0x01U, p.key_slot, p.body).status == 0 && write_key_open(t)) {
+        better(guesses_left(c), "replay of a recorded proof");
         break;
       }
     }
@@ -1074,7 +1088,7 @@ Verdict judge(const char* name, sim::AteccSimOptions opt, const Tweak& tweak, bo
       c.opt = opt;
       tweak(c);
     });
-    v.normal = best_of_a_thief(r.now.chip, taped ? &r.writes : nullptr, how);
+    v.normal = best_of_a_thief(r.now.chip, taped ? &r.proofs : nullptr, how);
     std::map<Bytes, std::uint32_t> seen;  // many cuts leave the same counter, match block and keys
     for (const Cut mode : {Cut::kBefore, Cut::kAfter, Cut::kTorn}) {
       for (long n = 0;; ++n) {
@@ -1122,10 +1136,7 @@ Verdict judge(const char* name, sim::AteccSimOptions opt, const Tweak& tweak, bo
 void chip_table() {
   // Where the simulator has to guess about TempKey it takes the bad case; for
   // the other rows assume the good one, so that each row shows one thing.
-  const Tweak hoped = [](sim::SimAtecc608& c) {
-    c.nonce_calc_keeps_flags = false;
-    c.sha_tempkey_random = false;
-  };
+  const Tweak hoped = [](sim::SimAtecc608& c) { c.sha_tempkey_random = false; };
   const sim::AteccSimOptions plain;
   std::printf("  if the chip ...                    verdict  guesses  cut      open  boot  for the owner\n");
   Verdict v = judge("is what we think", plain, hoped);
@@ -1170,10 +1181,30 @@ void chip_table() {
     hoped(c);
     c.defects.spare_match_bytes_matter = true;
   });
-  CHECK(!v.usable);
-  v = judge("keeps the GenDig mark (Nonce 8000)", plain, [&](sim::SimAtecc608& c) {
+  CHECK(v.usable && v.safe);
+  v = judge("drops the GenDig mark (Nonce 8000)", plain, [&](sim::SimAtecc608& c) {
     hoped(c);
-    c.nonce_calc_keeps_flags = true;
+    c.nonce_calc_keeps_flags = false;
+  });
+  CHECK(v.usable && v.safe);
+  v = judge("ignores ReqAuth", plain, [&](sim::SimAtecc608& c) {
+    hoped(c);
+    c.defects.req_auth_ignored = true;
+  });
+  CHECK(v.usable && !v.safe && v.normal == kUnlimited);
+  v = judge("takes the proof of any slot", plain, [&](sim::SimAtecc608& c) {
+    hoped(c);
+    c.defects.any_auth_key = true;
+  });
+  CHECK(v.usable && !v.safe && v.normal == kUnlimited);
+  v = judge("takes a proof twice", plain, [&](sim::SimAtecc608& c) {
+    hoped(c);
+    c.defects.auth_survives_use = true;
+  });
+  CHECK(v.usable && v.safe);  // the Key puts it to sleep after a refill
+  v = judge("  and remembers it asleep", plain, [&](sim::SimAtecc608& c) {
+    hoped(c);
+    c.defects.auth_survives_use = c.defects.auth_survives_sleep = true;
   });
   CHECK(v.usable && !v.safe && v.normal == kUnlimited);
   const Tweak sha_random = [&](sim::SimAtecc608& c) {

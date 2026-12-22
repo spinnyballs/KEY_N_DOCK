@@ -44,11 +44,11 @@ std::uint32_t load_le32(const std::uint8_t* b) noexcept {
 bool open_chip(Atecc608& se) noexcept { return se.open() || se.open(); }
 
 // Did the chip itself turn a command down? 0xFF (the command arrived damaged),
-// 0xEE (watchdog) and 0x11 (it had just woken up) say nothing about the key,
-// and a self-test or RNG failure means a broken chip, not another owner.
+// 0xEE (watchdog), 0x11 (it had just woken up) and 0x03 (it can't make sense of
+// it) say nothing about the key, and a self-test or RNG failure means a broken
+// chip, not another owner.
 bool is_refusal(std::uint8_t status) noexcept {
-  return status == Atecc608::kStatusExecution || status == Atecc608::kStatusMiscompare ||
-         status == Atecc608::kStatusParse;
+  return status == Atecc608::kStatusExecution || status == Atecc608::kStatusMiscompare;
 }
 
 // Counter 0 and the block that holds the match value.

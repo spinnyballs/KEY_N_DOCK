@@ -39,7 +39,7 @@ class AteccLimit final : public hal::IHardwareBinder {
  public:
   // Counts one HMAC costs. ASSUMPTION: one, at HMAC start (all sources say
   // so, none shows it for HMAC on a 608B). Bring-up E4 step P1 measures it. If
-  // it is 2: change it here and in the bench tests P1 and P2 (atecc_setup.cpp).
+  // it is 2, change it here; the bench tests follow.
   static constexpr std::uint32_t kCountsPerTry = 1U;
   static constexpr std::uint32_t kWindowCounts = hal::kSeTryWindow * kCountsPerTry;
   static constexpr std::uint32_t kMatchStep = 32U;
