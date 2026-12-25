@@ -1,0 +1,17 @@
+<section id="ir-tune">
+<div class="top"><p class="eyebrow">IR LINK · TUNING</p><div class="pills"><p class="pill any">Runs without the RTC and the nRF board</p></div></div>
+<h2>If a limit fails: one part at a time</h2>
+<table>
+<tr><th style="width:33%">Symptom</th><th style="width:42%">First change</th><th style="width:25%">Parts</th></tr>
+<tr><td class="k">Room light pulls the level low with the LED off</td><td>Lower the load resistor from 2 kΩ to 1 kΩ</td><td>R_KLD on the Key, R_DLD on the Dock</td></tr>
+<tr><td class="k">Weak signal with the LED on</td><td>Lower the LED resistor from 100 Ω to 68 Ω. Check the LED rating first</td><td>R_KIR, R_DIR</td></tr>
+<tr><td class="k">Stretched bits, or extra edges</td><td>Lower the load resistor. Then fit 1 MΩ in the empty position</td><td>R_KHYS, R_DHYS</td></tr>
+<tr><td class="k">Threshold in the wrong place</td><td>Change the lower divider resistor</td><td>R_KTH2, R_DTH2 (10 kΩ now)</td></tr>
+<tr><td class="k">Noise from the cable</td><td>Shorter cable. Twist S with G. Keep it away from the Pico and the boost coil</td><td>The cable</td></tr>
+<tr><td class="k">Echo bytes</td><td>A guard time in the firmware first</td><td>No part</td></tr>
+</table>
+<p class="note"><b>Timing without rebuilding:</b> flash the Dock with knd_flash.ps1 dock app-dev -Dock pico. Its console then takes IR? to list every timeout, and IR name value to change one. The Key's console takes the same lines. Values reset at power-off.</p>
+<p class="note">After each change, repeat the levels slide and the first three rows of the link tests.</p>
+<div class="foot"><p>KEY_N_DOCK bench guide · IR link</p><p class="pn"></p></div>
+<aside>docs/ir_calibration_plan.md 5.7. The two empty 1 MΩ positions were added in the 18 December fixes for exactly this.</aside>
+</section>

@@ -1,0 +1,132 @@
+{
+  "v": 5,
+  "createdOnFiles": {
+    "v": 1,
+    "at": "2026-12-18T10:33:06Z"
+  },
+  "lists": "css",
+  "format": {
+    "v": 1,
+    "shared": [
+      "project/deck.css"
+    ]
+  },
+  "title": "KEY_N_DOCK modular v2 bench guide",
+  "cover": "cover",
+  "order": [
+    "cover",
+    "kit",
+    "rules",
+    "roadmap",
+    "late",
+    "asm-flow",
+    "paste",
+    "polarity",
+    "chips",
+    "map-ics-key",
+    "map-ics-dock",
+    "map-caps",
+    "map-res-a",
+    "map-res-b",
+    "map-dock-passives",
+    "tht",
+    "u1",
+    "u2",
+    "irboards",
+    "inspect",
+    "base",
+    "probes",
+    "probes-2",
+    "probes-dock",
+    "s0-rails",
+    "s0-isolation",
+    "p-aaa",
+    "p-usb",
+    "p-ovp",
+    "p-plug",
+    "swd",
+    "selftest",
+    "vault",
+    "rng",
+    "rtca-build",
+    "rtca-key",
+    "rtca-dock",
+    "rtca-first",
+    "rtca-more",
+    "rtc",
+    "oled-atecc",
+    "comms",
+    "ble",
+    "comms-lock",
+    "dock",
+    "sd",
+    "sleep",
+    "sleep-lock",
+    "rig-parts",
+    "rig-build",
+    "rig-checks",
+    "rig-settings",
+    "rig-options",
+    "ir-setup",
+    "ir-first",
+    "ir-levels",
+    "ir-sweeps",
+    "ir-tune",
+    "product",
+    "atecc-spare",
+    "atecc-lock",
+    "atecc-test",
+    "atecc-cut",
+    "blocked",
+    "record"
+  ],
+  "sections": {
+    "start": {
+      "description": "What is on the bench, the rules that protect the boards, and the order of work.",
+      "start": "cover"
+    },
+    "assembly": {
+      "description": "Paste, place and reflow: where every part goes, which way round, and how to read its polarity mark. Then the printed base plate under the carrier.",
+      "start": "asm-flow"
+    },
+    "unpowered": {
+      "description": "Where to probe, and the checks to pass before any power is applied.",
+      "start": "probes"
+    },
+    "power": {
+      "description": "Power rails and protections on the carrier alone, with the reading to expect at each step.",
+      "start": "p-aaa"
+    },
+    "chips": {
+      "description": "Flashing and the chip by chip tests: STM32 and its random numbers, the clock adapter with the RX8900 of the final Key, OLED, secure element, nRF52840 with its Bluetooth and flash lock, Pico and microSD.",
+      "start": "swd"
+    },
+    "sleep": {
+      "description": "Sleep currents, the boot state of the security pins, and the vault that locks itself while the Key sleeps.",
+      "start": "sleep"
+    },
+    "ir": {
+      "description": "Printing, building and checking the test rig in PLA, then setting up and calibrating the infrared link with the two IR boards.",
+      "start": "rig-parts"
+    },
+    "finish": {
+      "description": "Product images, the PIN limit in the secure element on a spare chip first, what to do when stuck, and where the results go.",
+      "start": "product"
+    }
+  },
+  "faces": {
+    "space-grotesk": {
+      "family": "Space Grotesk",
+      "href": "https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400..700&display=swap"
+    },
+    "inter": {
+      "family": "Inter",
+      "href": "https://fonts.googleapis.com/css2?family=Inter:wght@400;600&display=swap"
+    },
+    "jetbrains-mono": {
+      "family": "JetBrains Mono",
+      "href": "https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&display=swap"
+    }
+  },
+  "designSystems": []
+}

@@ -1,0 +1,15 @@
+<section id="p-ovp">
+<div class="top"><p class="eyebrow">STAGE 1 · CARRIER ALONE</p><div class="pills"><p class="pill any">Runs without the RTC and the nRF board</p></div></div>
+<h2>Over-voltage cut-off on USB</h2>
+<table>
+<tr><th style="width:7%">Step</th><th style="width:43%">Do</th><th style="width:18%">Probe</th><th style="width:32%">Pass</th></tr>
+<tr><td class="k">1.8</td><td>JP_OVP open. Supply into J1 through a USB-C breakout, limit 100 mA. Ramp 5.0 to 6.5 V in 0.1 V steps</td><td>USB_5V (5)</td><td class="pass">Follows the input, then drops to 0 V between 5.5 and 6.0 V (5.73 nominal). Returns when you ramp down</td></tr>
+<tr><td class="k">1.8</td><td>JP_OVP closed. Same ramp</td><td>USB_5V (5)</td><td class="pass">Drops out between 5.3 and 5.75 V (5.51 nominal)</td></tr>
+<tr><td class="k">1.8</td><td>JP_OVP still closed. Plug in each charger and PC port you plan to use</td><td>USB_5V (5)</td><td class="pass">Stays on with every one of them</td></tr>
+<tr><td class="k">1.9</td><td>Hot plug: supply preset to 9 V, then 12 V. Then a PD trigger board at 9, 12, 15 and 20 V</td><td>USB_5V (5) on the scope, TP_V33 (2)</td><td class="pass">Peak under 6.0 V, then 0 V. TP_V33 stays up from the AAA. Afterwards 5 V works again</td></tr>
+</table>
+<p class="note"><b>Why two settings:</b> open, the cut-off sits 0.2 V above the 5.5 V rating of the two load switches. Closed, it comes down to about that rating, but a charger that idles above 5.25 V could then trip it. Your result picks the value for the final Key.</p>
+<p class="note">The carrier's USB-C socket has 5.1 kΩ resistors on both CC pins, so a plain plug breakout is enough to feed it from the bench supply.</p>
+<div class="foot"><p>KEY_N_DOCK bench guide · Stage 1, power</p><p class="pn"></p></div>
+<aside>docs/bringup_plan.md steps 1.8 and 1.9. The 6.0 V peak limit is the absolute maximum of the TPS22919.</aside>
+</section>

@@ -1,0 +1,30 @@
+<section id="inspect">
+<div class="top"><p class="eyebrow">ASSEMBLY · INSPECTION</p><div class="pills"></div></div>
+<h2>Look before you power</h2>
+<div class="two">
+<div>
+<h3>Under the loupe</h3>
+<ul class="tight">
+<li><b>Bridges</b> on U10, U9, U12, U3, the USB-C pins of J1, the STM32's legs and the edge pads of the nRF module.</li>
+<li><b>Pin 1</b> of every ringed part, once more against the maps.</li>
+<li><b>The three red LEDs</b> and the IR parts: cathode on the ringed pad.</li>
+<li><b>0603 parts standing on one end</b> or lying off their pads.</li>
+<li><b>Solder balls and splashes,</b> above all in the isolation gap and in the strip between the two chip sockets.</li>
+<li><b>USB-C socket J1:</b> its four shell legs are soldered. They take the plugging force.</li>
+</ul>
+</div>
+<div>
+<h3>Fixes</h3>
+<ul class="tight">
+<li><b>Bridge:</b> flux, then wick or a clean iron tip.</li>
+<li><b>Dull or grainy joint:</b> flux and reheat. Low-temperature joints look a little duller than normal ones; that alone is fine.</li>
+<li><b>Chip turned the wrong way:</b> hot air, lift it straight up, clean the pads with wick, fresh paste, place again.</li>
+<li><b>Leadless chip you cannot see under:</b> the meter decides. Stage 0 finds shorts, the power tests find open pins.</li>
+</ul>
+<p class="note">Wash off flux with IPA before measuring. Flux residue leaks a few microamps and spoils the sleep-current readings.</p>
+<p class="note"><b><span class="warn">Do not use an ultrasonic cleaner.</span></b> It can break the quartz crystal inside the clock chip, the RX8900 on the adapter or an RV-3028.</p>
+</div>
+</div>
+<div class="foot"><p>KEY_N_DOCK bench guide · Assembly</p><p class="pn"></p></div>
+<aside>Inspection list from docs/bringup_plan.md stage 0 step 1, widened for hand assembly.</aside>
+</section>

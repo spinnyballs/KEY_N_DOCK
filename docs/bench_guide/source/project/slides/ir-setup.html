@@ -1,0 +1,28 @@
+<section id="ir-setup">
+<div class="top"><p class="eyebrow">IR LINK · SETUP</p><div class="pills"><p class="pill any">Runs without the RTC and the nRF board</p></div></div>
+<h2>Cables, magnet and consoles</h2>
+<div class="two">
+<div>
+<table>
+<tr><th style="width:18%">Pin</th><th style="width:22%">Letter</th><th style="width:60%">Wire</th></tr>
+<tr><td class="k">1</td><td>S</td><td>Receiver signal</td></tr>
+<tr><td class="k">2</td><td>G</td><td>Ground of that side</td></tr>
+<tr><td class="k">3</td><td>K</td><td>LED cathode</td></tr>
+<tr><td class="k">4</td><td>A</td><td>LED anode</td></tr>
+</table>
+<p class="note">The letters are printed at both ends. Key IR board to J_KIR, Dock IR board to J_DIR, never crossed over: the two halves have separate grounds.</p>
+<p class="note"><b>Check the cable before soldering J_KIR and J_DIR.</b> Ready-made cables come straight or crossed. Ribs of both plugs on the same side of the cable: crossed. A crossed cable breaks nothing, but the link is dead. Fix: solder the carrier plug turned by half a turn.</p>
+</div>
+<div>
+<ul class="tight">
+<li><b>Meter check with the cable in:</b> S to S, G to G, K to K, A to A, and no short between S and G.</li>
+<li><b>Tape a magnet on U13</b> (Key probe point 25). The Key powers its IR parts only while the magnet is there.</li>
+<li><b>Key console:</b> the RTT window. <b>Dock console:</b> its COM port.</li>
+<li><b>Hold the boards</b> in the printed test rig, slides 49 to 53: the Key IR board lies flat, the Dock IR board stands in front of it, gap bars set 0 to 8 mm. For a first try, Blu Tack is enough.</li>
+<li><b>Scope:</b> TP_KIRA (13) against TP_KGND_IR (14) on the Key, TP_DIRA (Dock 4) against TP_DGND_IR (Dock 5) on the Dock.</li>
+</ul>
+</div>
+</div>
+<div class="foot"><p>KEY_N_DOCK bench guide · IR link</p><p class="pn"></p></div>
+<aside>docs/ir_calibration_plan.md section 1a. The IR boards are passive: the LED driver, the resistors and the comparator stay on the carrier.</aside>
+</section>

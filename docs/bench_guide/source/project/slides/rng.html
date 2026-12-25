@@ -1,0 +1,19 @@
+<section id="rng">
+<div class="top"><p class="eyebrow">STAGE 2 · KEY</p><div class="pills"><p class="pill any">Runs without the RTC and the nRF board</p></div></div>
+<h2>The Key app and its random numbers</h2>
+<p class="note">Everything secret in the Key starts as a random number. The Key app mixes three sources, the STM32, the secure element and the chip's own ID, and tests them at every start. This needs the Key app, not the test image:</p>
+<p class="cmd">.\firmware\tools\knd_flash.ps1 key app -Rtt</p><table>
+<tr><th style="width:20%">Test</th><th style="width:46%">Do</th><th style="width:34%">Pass</th></tr>
+<tr><td class="k">V7a First start</td><td>Read the start-up lines in the RTT window</td><td class="pass">RNG self-test ok (fault 0), ATECC608B random counts: no</td></tr>
+<tr><td class="k">V7a 20 resets</td><td>NRST (J3 pin 4) to GND for a moment, 20 times</td><td class="pass">ok (fault 0) every time</td></tr>
+<tr><td class="k">V7a No vault yet</td><td>Pick NEW VAULT once</td><td class="pass">CHIP / NOT SET UP, before it asks for a PIN</td></tr>
+<tr><td class="k">V7a Later, once</td><td>After the secure element of a Key is locked (E4, slide 61), before key app-release: flash key app again</td><td class="pass">counts: yes. A real Key must say yes</td></tr>
+</table>
+<div class="two">
+<div><p class="note"><b>Why no and NOT SET UP are right for now:</b> until its settings are locked for good, the secure element only gives a fixed pattern and counts no PIN tries. The Key then uses the numbers of the STM32 alone, which is fine on a test board.</p></div>
+<div><p class="note"><b><span class="warn">FAILED instead of ok:</span></b> fault 1 is the random generator of the STM32 itself, the next request tries again. Faults 2 to 6 mean the numbers repeat or lean to one side. Write the number down.</p></div>
+</div>
+<p class="note">Then flash key bringup again: the next slides need the test image.</p>
+<div class="foot"><p>KEY_N_DOCK bench guide · Stage 2, chip tests</p><p class="pn"></p></div>
+<aside>docs/bringup_plan.md test V7a, added 22 December. The boot line is printed by firmware/vault/target/stm32l431/main.cpp; the fault numbers are in firmware/vault/include/knd/vault/entropy.hpp: 1 the TRNG reported an error, 2 the same byte too often in a row, 3 one byte too often in a window, 4 too many ones or zeros, 5 a bit that never changes, 6 the same bytes over again. If the test fails, the Key refuses everything that needs a new number: setup, new passwords, pairing. The release image has no RTT window, so the check for counts: yes has to happen before it. The lock of the secure element (E4) is permanent; the normal test image cannot do it. Since pull request 53 the Key checks the secure element before the PIN and the 24 words, so on an unlocked chip NEW VAULT stops at once; before, setup failed at its very end. Nothing here has run on real boards yet.</aside>
+</section>

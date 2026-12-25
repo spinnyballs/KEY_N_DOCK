@@ -1,0 +1,23 @@
+<section id="swd">
+<div class="top"><p class="eyebrow">STAGE 2 · FLASHING</p><div class="pills"><p class="pill any">Runs without the RTC and the nRF board</p></div></div>
+<h2>Connect the probe and flash</h2>
+<table>
+<tr><th style="width:22%">Header</th><th style="width:18%">Pin 1</th><th style="width:15%">Pin 2</th><th style="width:15%">Pin 3</th><th style="width:15%">Pin 4</th><th style="width:15%">Pin 5</th></tr>
+<tr><td class="k">STM32 board, J3</td><td>3V3, leave free</td><td>SWDIO</td><td>SWCLK</td><td>NRST</td><td>GND</td></tr>
+<tr><td class="k">nRF board, J4</td><td>3V3, leave free</td><td>SWDIO</td><td>SWDCLK</td><td>RESET</td><td>GND</td></tr>
+<tr><td class="k">Pico, 3 pads</td><td>SWCLK</td><td>GND</td><td>SWDIO</td><td></td><td></td></tr>
+</table>
+<div class="two">
+<div>
+<p class="cmd">. .\firmware\tools\knd_env.ps1</p><p class="cmd">.\firmware\tools\knd_flash.ps1 key bringup -Rtt</p><p class="cmd">.\firmware\tools\knd_flash.ps1 dock bringup -Dock pico</p><p class="cmd">.\firmware\tools\knd_flash.ps1 comms bringup -Rtt</p>
+</div>
+<div>
+<p class="note"><b>First:</b> pull main and run knd_build.ps1 once, even if you have built before: the images changed several times, last on 22 December (clock adapter, Bluetooth, PIN limit). knd_flash.ps1 warns if your build is from another commit.</p>
+<p class="note"><b>Dock:</b> hold BOOTSEL while plugging the Pico in, and always pass -Dock pico. The default builds for a different board.</p>
+<p class="note"><b>Consoles:</b> the Key talks through the probe (RTT window). The Dock talks on its COM port: open it in PuTTY at any baud rate.</p>
+<p class="note"><b>Keep a log:</b> knd_rtt.ps1 key -Log key_A.txt saves the session to a file.</p>
+</div>
+</div>
+<div class="foot"><p>KEY_N_DOCK bench guide · Stage 2, chip tests</p><p class="pn"></p></div>
+<aside>docs/day_one_checklist.md B3 to B5. The Pi Debug Probe has no reset or power wire.</aside>
+</section>

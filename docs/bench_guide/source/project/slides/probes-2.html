@@ -1,0 +1,13 @@
+<section id="probes-2">
+<div class="top"><p class="eyebrow">STAGE 0 · WHERE TO PROBE</p><div class="pills"><p class="pill any">Runs without the RTC and the nRF board</p></div></div>
+<h2>Key half probe points, 14 to 25</h2>
+<div class="map">
+<div class="col">
+<img src="/_blob/d52db81fbbb33821390f3bae8ff27dc4" style="width:1170px; height:603px" alt="The same Key half map with its 25 numbered markers; this slide lists markers 14 to 25: the Comms test points, the current jumpers, the logic headers and the test jumpers.">
+<p class="note">J_LA_K from the bottom pin up: 1 V_TX, 2 C_EN, 3 U_EN, 4 SCL, 5 SDA, 6 IR_TX, 7 IR_RX, 8 GND. J_LA_C from the bottom: 1 3V3, 2 5V, 3 RX, 4 GND.</p>
+</div>
+<div class="legend"><div class="plist"><p><b>14</b>&nbsp; TP_KGND_IR: scope ground for 13</p><p><b>15</b>&nbsp; TP_C33: COMMS_3V3</p><p><b>16</b>&nbsp; TP_CVB: COMMS_VBUS</p><p><b>17</b>&nbsp; TP_CGND: ground, Comms side</p><p><b>18</b>&nbsp; JP_VAULT: µA meter, vault side</p><p><b>19</b>&nbsp; JP_COMMS: µA meter, Comms side</p><p><b>20</b>&nbsp; J_LA_K: logic header, Key</p><p><b>21</b>&nbsp; J_LA_C: logic header, Comms</p><p><b>22</b>&nbsp; JP_OVP: cut-off 5.73 or 5.51 V</p><p><b>23</b>&nbsp; JP_OI2C: OLED bus, I2C1 or I2C2</p><p><b>24</b>&nbsp; JP_KOLED: OLED power bypass</p><p><b>25</b>&nbsp; U13 Hall sensor: magnet goes here</p></div></div>
+</div>
+<div class="foot"><p>KEY_N_DOCK bench guide · Stage 0, unpowered</p><p class="pn"></p></div>
+<aside>The µA meter goes across JP_VAULT or JP_COMMS only after the matching 0 Ω link (R_JMP_V, R_JMP_C) is removed.</aside>
+</section>

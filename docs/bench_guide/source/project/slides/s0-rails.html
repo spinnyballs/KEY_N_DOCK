@@ -1,0 +1,38 @@
+<section id="s0-rails">
+<div class="top"><p class="eyebrow">STAGE 0 · NO POWER</p><div class="pills"><p class="pill any">Runs without the RTC and the nRF board</p></div></div>
+<h2>Short-circuit check on every rail</h2>
+<p class="lead">Meter on resistance. Measure each rail to its ground with both probe polarities and write both values down.</p>
+<div class="two">
+<div><table>
+<tr><th style="width:62%">Key half rail</th><th style="width:38%">Probe point</th></tr>
+<tr><td class="k">AAA_VIN</td><td>1</td></tr>
+<tr><td class="k">BOOST_3V3</td><td>4</td></tr>
+<tr><td class="k">VAULT_3V3</td><td>2</td></tr>
+<tr><td class="k">USB_VBUS_RAW</td><td>7</td></tr>
+<tr><td class="k">USB_5V</td><td>5</td></tr>
+<tr><td class="k">USB_LDO_3V3</td><td>6</td></tr>
+</table></div>
+<div><table>
+<tr><th style="width:62%">Key half rail</th><th style="width:38%">Probe point</th></tr>
+<tr><td class="k">COMMS_3V3</td><td>15</td></tr>
+<tr><td class="k">COMMS_VBUS</td><td>16</td></tr>
+<tr><td class="k">VBACKUP_RTC</td><td>9</td></tr>
+<tr><td class="k">IR_PWR</td><td>10</td></tr>
+<tr><td class="k">IR_RX_PWR</td><td>11</td></tr>
+<tr><td class="k">KOLED_VCC</td><td>12</td></tr>
+</table></div>
+<div><table>
+<tr><th style="width:56%">Dock half and chip boards</th><th style="width:44%">Probe point</th></tr>
+<tr><td class="k">DOCK_3V3</td><td>Dock 1</td></tr>
+<tr><td class="k">PICO_3V3</td><td>Dock 2</td></tr>
+<tr><td class="k">DOCK_VBACKUP</td><td>Dock 8</td></tr>
+<tr><td class="k">STM32 board 3V3</td><td>Pin 40 to pin 19</td></tr>
+<tr><td class="k">nRF board 3V3</td><td>Pin 40 to pin 19</td></tr>
+<tr><td class="k">nRF board VBUS</td><td>Pin 18 to pin 19</td></tr>
+</table></div>
+</div>
+<p><b><span class="ok">Pass:</span></b> nothing below about 100 Ω once the reading settles. The big capacitors charge first, so wait for the number to stop moving.</p>
+<p class="note">Repeat this slide after the sockets and headers are soldered, and once more for COMMS_3V3, COMMS_VBUS and COMMS_RX after the nRF board is plugged in.</p>
+<div class="foot"><p>KEY_N_DOCK bench guide · Stage 0, unpowered</p><p class="pn"></p></div>
+<aside>docs/bringup_plan.md stage 0 step 3. With a second set built later, the two carriers should read alike; a rail that differs is a fault.</aside>
+</section>

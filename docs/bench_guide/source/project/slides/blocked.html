@@ -1,0 +1,20 @@
+<section id="blocked">
+<div class="top"><p class="eyebrow">FINISH · WHEN STUCK</p><div class="pills"></div></div>
+<h2>If something blocks you</h2>
+<table>
+<tr><th style="width:27%">What you see</th><th style="width:33%">Likely cause</th><th style="width:40%">Do</th></tr>
+<tr><td class="k">Probe cannot reach the STM32</td><td>The chip is asleep, or J4 has a cap on it</td><td>Hold reset (J3 pin 4 to GND) while it connects. Take the cap off J4</td></tr>
+<tr><td class="k">No RPI-RP2 drive</td><td>BOOTSEL was not held</td><td>Hold it while plugging in. Or copy the .uf2 file to the drive</td></tr>
+<tr><td class="k">nRF says protected</td><td>Factory read protection, or a newer chip that was left empty</td><td>knd_flash.ps1 comms recover, then flash at once</td></tr>
+<tr><td class="k">Key says CHIP / NOT SET UP</td><td>The secure element is not locked yet</td><td>Tests: key app-dev. Real Key: slide 60</td></tr>
+<tr><td class="k">TP_V33 wrong in 1.1</td><td>U3 turned, or a wrong R_FB value</td><td>Do not plug any chip board in until it reads 3.19 to 3.40 V</td></tr>
+<tr><td class="k">USB_5V about 2.8 V on AAA alone</td><td>U6 is not blocking</td><td>Check which way round U6 sits</td></tr>
+<tr><td class="k">OLED stays dark</td><td>Module pin order, or the two JP_OI2C caps on different ends</td><td>oled bus shows where it was found</td></tr>
+<tr><td class="k">Sleep current too high</td><td>Flux, OLED pin LOW, or RTC clock output on</td><td>Wash the board. See the sleep slide</td></tr>
+<tr><td class="k">rtc_tick fails with the adapter</td><td>Flux at U1 on the INT side, or a bad joint under U1</td><td>Type rtc fix. Clean with IPA, reflow U1 with hot air</td></tr>
+<tr><td class="k">IR link dead, nothing hot</td><td>Crossed cable, no magnet, or an LED the wrong way round</td><td>Meter check letter to letter. Diode test on the LED</td></tr>
+</table>
+<p class="note">Save the console to a file with knd_rtt.ps1 key -Log key_A.txt and paste it to Claude with the readings you took.</p>
+<div class="foot"><p>KEY_N_DOCK bench guide · Finish</p><p class="pn"></p></div>
+<aside>docs/day_one_checklist.md part D, plus the likely hand-assembly faults.</aside>
+</section>

@@ -1,0 +1,131 @@
+/* KEY_N_DOCK bench guide. Paper slides for reading at the bench, board-dark slides for the cover and rules. */
+body { font-family: 'Inter', Arial, sans-serif; }
+
+section {
+  --paper: #F5F3EE;
+  --card: #FFFFFF;
+  --line: #D9D4C7;
+  --ink: #171C1F;
+  --soft: #49535A;
+  --board: #171C1F;
+  --copper: #A8551F;
+  --copper-lt: #E7A679;
+  --teal: #0C6A70;
+  --teal-lt: #7FD6D0;
+  --tint: #ECE8DE;
+  counter-increment: page;
+  background: #F5F3EE;
+  color: #171C1F;
+  padding: 84px 104px 132px;
+  display: flex;
+  flex-direction: column;
+  gap: 26px;
+  font-family: 'Inter', Arial, sans-serif;
+}
+section.dark { background: #171C1F; color: #F5F3EE; }
+
+h1 { font-family: 'Space Grotesk', Arial, sans-serif; font-size: 120px; font-weight: 600; line-height: 1.02; letter-spacing: -2px; }
+h2 { font-family: 'Space Grotesk', Arial, sans-serif; font-size: 52px; font-weight: 600; line-height: 1.12; letter-spacing: -0.5px; }
+h3 { font-family: 'Space Grotesk', Arial, sans-serif; font-size: 30px; font-weight: 600; line-height: 1.2; }
+p { font-size: 26px; line-height: 1.38; }
+
+.eyebrow { font-size: 24px; font-weight: 600; letter-spacing: 2px; color: #A8551F; line-height: 1.2; }
+.dark .eyebrow { color: #E7A679; }
+.lead { font-size: 30px; line-height: 1.38; color: #49535A; }
+.dark .lead { color: #C9D2D4; }
+.note { font-size: 24px; line-height: 1.38; color: #49535A; }
+.dark .note { color: #C9D2D4; }
+.ok { color: #0C6A70; font-weight: 600; }
+.dark .ok { color: #7FD6D0; }
+.warn { color: #A8551F; font-weight: 600; }
+.dark .warn { color: #E7A679; }
+
+/* footer band */
+.foot { position: absolute; left: 104px; right: 104px; bottom: 52px; display: flex; justify-content: space-between; }
+.foot p { font-size: 24px; line-height: 1.2; color: #6B747A; }
+.dark .foot p { color: #8E999E; }
+.pn::after { content: counter(page); }
+
+/* layout helpers */
+.row { display: flex; gap: 32px; }
+.col { display: flex; flex-direction: column; gap: 18px; }
+.grow { flex: 1; }
+.cards { display: flex; gap: 28px; }
+.card { flex: 1; background: #FFFFFF; border: 1px solid #D9D4C7; border-radius: 16px; padding: 28px 30px; display: flex; flex-direction: column; gap: 12px; box-sizing: border-box; }
+.card .body { font-size: 24px; line-height: 1.38; color: #49535A; }
+.dark .card { background: #20272B; border: 1px solid #36424A; }
+.dark .card .body { color: #C9D2D4; }
+.card .num { font-family: 'Space Grotesk', Arial, sans-serif; font-size: 30px; font-weight: 600; color: #A8551F; line-height: 1.1; }
+.dark .card .num { color: #E7A679; }
+
+/* tables */
+table { font-size: 24px; line-height: 1.34; color: #171C1F; width: 100%; table-layout: fixed; }
+th { text-align: left; font-weight: 600; color: #49535A; background: #ECE8DE; }
+td.k { font-weight: 600; }
+td.pass { color: #0C6A70; font-weight: 600; }
+td.stop { color: #A8551F; font-weight: 600; }
+
+/* command lines */
+.cmd { font-family: 'JetBrains Mono', 'Courier New', monospace; font-size: 24px; line-height: 1.4; background: #E6E1D5; color: #171C1F; padding: 12px 18px; border-radius: 10px; }
+.dark .cmd { background: #0F1315; color: #F5F3EE; }
+
+/* pills */
+.pill { white-space: nowrap; font-size: 24px; font-weight: 600; line-height: 1.2; padding: 8px 18px; border-radius: 999px; background: #ECE8DE; color: #171C1F; align-self: flex-start; }
+.pill.rtc { background: #F3DCCB; color: #6B3410; }
+.pill.nrf { background: #CFE7E5; color: #084A4E; }
+.pill.any { background: #E2E6D5; color: #33401A; }
+
+/* lists */
+ul, ol { font-size: 26px; line-height: 1.38; padding-left: 34px; }
+li { margin-top: 8px; margin-bottom: 8px; }
+.tight { font-size: 24px; }
+
+/* board maps */
+.map { display: flex; gap: 40px; align-items: flex-start; }
+.map img { border-radius: 10px; }
+.legend { flex: 1; display: flex; flex-direction: column; gap: 14px; }
+.key { display: flex; gap: 16px; align-items: flex-start; }
+.sw { width: 30px; height: 30px; border-radius: 6px; margin-top: 3px; flex-shrink: 0; border: 2px solid #171C1F; box-sizing: border-box; }
+.key p { font-size: 24px; line-height: 1.32; }
+
+/* cover */
+.cover { padding: 104px 104px 132px; gap: 30px; }
+.cover .sub { font-size: 34px; line-height: 1.35; color: #C9D2D4; width: 860px; }
+.cover .meta { font-size: 24px; line-height: 1.4; color: #8E999E; width: 860px; }
+.cover img { position: absolute; right: 104px; top: 150px; width: 780px; height: 780px; object-fit: cover; border-radius: 14px; border: 2px solid #36424A; }
+
+/* content slides: a little more room than the cover */
+section { padding: 72px 96px 120px; gap: 22px; }
+.foot { left: 96px; right: 96px; bottom: 44px; }
+th, td { padding: 8px 14px; }
+.top { display: flex; justify-content: space-between; align-items: center; gap: 24px; min-height: 46px; }
+.pills { display: flex; gap: 12px; }
+.pills .pill { align-self: center; }
+.two { display: flex; gap: 40px; }
+.two > div { flex: 1; display: flex; flex-direction: column; gap: 16px; }
+.grid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 24px; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 20px 48px; }
+.dark ol, .dark ul { color: #F5F3EE; }
+.fig { display: flex; gap: 40px; align-items: flex-start; }
+.fig img { border-radius: 10px; }
+.fig .txt { flex: 1; display: flex; flex-direction: column; gap: 14px; }
+
+/* map legend swatches: same colours as the boxes drawn on the maps */
+.sw.a { background: #FFD21F; }
+.sw.b { background: #35D0FF; }
+.sw.c { background: #FF6FB5; }
+.sw.d { background: #7CF06A; }
+.sw.e { background: #FF8A3D; }
+.sw.f { background: #C9A2FF; }
+.sw.g { background: #FFFFFF; }
+.sw.h { background: #A0E8D0; }
+.sw.j { background: #FF9C9C; }
+.sw.x { background: #171C1F; border: 2px solid #171C1F; }
+.sw.ring-y { background: #171C1F; border: 6px solid #FFE600; border-radius: 50%; }
+.sw.ring-p { background: #171C1F; border: 6px solid #FF5AAA; border-radius: 50%; }
+.sw.num { background: #FFE600; border-radius: 50%; }
+.plist { display: flex; flex-direction: column; gap: 7px; }
+.plist p { font-size: 24px; line-height: 1.3; }
+.map .col { width: 1170px; flex-shrink: 0; }
+.fig .col.w5 { width: 500px; flex-shrink: 0; }
+.fig .col.w6 { width: 600px; flex-shrink: 0; }

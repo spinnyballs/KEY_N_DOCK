@@ -1,0 +1,16 @@
+<section id="sleep-lock">
+<div class="top"><p class="eyebrow">STAGE 3 · SLEEP</p><div class="pills"><p class="pill any">Runs without the RTC and the nRF board</p></div></div>
+<h2>An open vault locks while the Key sleeps</h2>
+<p class="note">A Key that falls asleep with its vault open wakes itself to lock it. The µA meter across JP_VAULT (18) shows this, not to scale:</p>
+<img src="/_blob/b2881ecc46e9be7bd8bf5ee880189157" alt="Current over 4 minutes: display on until 30 s, asleep with the vault open until 2 min, one short pulse, then asleep and locked" style="width:1728px; height:226px">
+<table>
+<tr><th style="width:16%">3.6b</th><th style="width:43%">Do</th><th style="width:41%">Pass</th></tr>
+<tr><td class="k">The timer alone</td><td>Test image: stop2 10, then stop2 100, and touch nothing</td><td class="pass">woke: timer after 9.7 to 10.4 s, and after 97 to 104 s. sleep timer: ran out</td></tr>
+<tr><td class="k">The real thing</td><td>key app-dev. Vault open, no magnet, Comms off. Wait 4 min</td><td class="pass">Display off at 30 s, one pulse at 2 min, ± 4 s</td></tr>
+<tr><td class="k">The log</td><td>After the 4 min press a button, then read the RTT window</td><td class="pass">lock due in about 90000 ms: sleep timer set. Then woke by the sleep timer: vault locked</td></tr>
+<tr><td class="k">A short press</td><td>Run it again and tap a button once at about 1 min</td><td class="pass">Display stays dark. Locks at 2 min, or at this press with no clock fitted</td></tr>
+</table>
+<p class="note"><b>With no clock fitted the PIN screen proves nothing,</b> because then any wake locks the Key: go by the pulse and the log. <b><span class="warn">No pulse, or pulse after pulse,</span></b> is a fault. With a clock, two or three within the last few seconds are fine.</p>
+<div class="foot"><p>KEY_N_DOCK bench guide · Stage 3, sleep</p><p class="pn"></p></div>
+<aside>docs/bringup_plan.md step 3.6b and the text below the table, added 22 December. The timer is LPTIM1 on the internal 32 kHz oscillator of the STM32, so no clock chip is needed. Over the whole temperature range the 100 s sleep can take 94 to 109 s. The sleep level before the pulse is about 0.1 to 0.5 uA higher than after it, because the oscillator and the timer run (estimate). The probe cannot read a chip that is in STOP2, so wait and then wake it. No pulse at all means the timer did not start: then the Key must have locked at 30 s already, and the log says sleep timer FAILED. Tested on a PC only so far.</aside>
+</section>

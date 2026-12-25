@@ -1,0 +1,16 @@
+<section id="ble">
+<div class="top"><p class="eyebrow">STAGE 2 · NRF BOARD</p><div class="pills"><p class="pill nrf">Needs the nRF board</p></div></div>
+<h2>Bluetooth: who can see and join the Key</h2>
+<p class="note">Test images on both chips, comms on, and C7 passed, so phone A is paired in slot 0. Phone B is a stranger. The test sheets name the menus of the Key app: PAIR HOST is pair here, slot 1 is ble 0.</p>
+<table>
+<tr><th style="width:18%">Test</th><th style="width:45%">Do</th><th style="width:37%">Pass</th></tr>
+<tr><td class="k">C9 Reconnect time</td><td>comms off, comms on, ble 0, and type hello straight after. 20 times per host, on a phone and on a PC</td><td class="pass">hello arrives every time. Write down the middle and the longest time. After 8 s the text is dropped</td></tr>
+<tr><td class="k">C10 Hidden</td><td>Bluetooth off on phone A, then ble 0. Look with phone B: its Bluetooth settings, then the nRF Connect app with its filters off</td><td class="pass">Settings lists nothing. The app shows at most one advert with no name, at a new address after each power-up. CONNECT never works</td></tr>
+<tr><td class="k">C11 Private addresses</td><td>C9 with a recent iPhone or Android phone and a Windows PC. Once more than 15 min after pairing, once with all four slots paired</td><td class="pass">All reconnect, and the host still lists KEY_N_DOCK</td></tr>
+<tr><td class="k">C12 No way in</td><td>ble 0, forget the Key on phone A, try to pair again. Then ble 3 with nothing paired there</td><td class="pass">Never pairs, types nothing. Empty slot: LED_C blinks fast at once</td></tr>
+<tr><td class="k">C13 One try</td><td>pair 0 123456 three times: a wrong code on the phone, then the right one, then leave it alone</td><td class="pass">Wrong: thrown out, LED_C blinks fast, name gone. Right: LED_C stays on. Alone: gone after 180 s</td></tr>
+</table>
+<p class="note"><b>Forget the old KEY_N_DOCK entry on a phone before you pair it again.</b> Each pairing gives the slot a new identity, so the old entry is dead. A phone sits in one slot only, so four slots need four hosts.</p>
+<div class="foot"><p>KEY_N_DOCK bench guide · Stage 2, chip tests</p><p class="pn"></p></div>
+<aside>docs/bringup_plan.md tests C9 to C13, added or reworded on 22 December. The plan describes them with PAIR HOST in the Key app; this slide uses the commands of the test image, which send the same frames: pair is PAIR HOST, ble is choosing a slot. With the Key app: SETTINGS, OUT: BLE1, PAIR HOST. C9: the plan also wants the time from connecting to encrypted, which should stay under 1.5 s because the nRF cuts a link that takes longer than 3 s; the 8 s the nRF keeps text waiting must stay clear of the longest time. C10: the advert also carries no service and no discoverable flag. C11: if only hosts with changing addresses fail, suspect the resolving list in ble_hid.c. This has run in a Bluetooth simulation on a PC, not on real boards.</aside>
+</section>
