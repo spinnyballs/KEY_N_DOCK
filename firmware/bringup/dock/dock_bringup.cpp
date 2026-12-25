@@ -46,7 +46,7 @@ constexpr std::uint32_t kScratch = kStagingDataAddr + (kStagingDataSectors - 1U)
 rp2040::I2c0 g_i2c;
 rp2040::Rtc g_rtc(g_i2c);  // U104: RV-3028 (0x52) or the RX8900 adapter board on its pads (0x32)
 using RtcKind = drv::RtcChip::Kind;
-constexpr const char* kNoRtc = "no clock chip at 0x52 (RV-3028) or 0x32 (RX8900)";
+constexpr const char* kNoRtc = "no clock chip at 0x52 (RV-3028) or 0x32 (RX8900), RTC functions unavalible.";
 rp2040::Display g_disp(g_i2c);
 rp2040::NorFlash g_flash;
 rp2040::SdStore g_sd;
@@ -103,7 +103,7 @@ bool rtc_dock_config(std::uint8_t& bk, std::uint8_t& ck) {
 bool sd_test(std::uint32_t size, std::uint32_t& wr_kbs, std::uint32_t& rd_kbs, const char*& why) {
   why = "";
   if (!g_sd.card_present()) {
-    why = "no card (CD pin)";
+    why = "no SD card (CD pin)";
     return false;
   }
   (void)g_sd.remove("KNDTEST.BIN");

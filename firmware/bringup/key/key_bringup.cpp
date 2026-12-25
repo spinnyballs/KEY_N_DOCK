@@ -128,7 +128,7 @@ bool flash_test(std::uint32_t& erase_us, std::uint32_t& prog_us) {
     if (!g_flash.program_dword(kScratchAddr + i * 8U, v)) return false;
   }
   prog_us = (now_ms() - t0) * 1000U / (hw::kFlashPageBytes / 8U);
-  bool ok = true;
+  bool ok = true; //can't just use true?
   for (std::uint32_t i = 0; i < hw::kFlashPageBytes / 8U; ++i) {
     std::uint8_t b[8];
     g_flash.read(kScratchAddr + i * 8U, b, 8U);
@@ -787,7 +787,7 @@ void c_ir(const Args& a) {
     if (!ir_ready(a, idle ? 99 : 2)) return;
     (void)a.u32(idle ? 2 : 3, secs);
     if (!g_ir->rx_enable(true)) {
-      out("ERR receiver not enabled (not docked?)");
+      out("ERR! receiver not enabled (not docked?)");
       return;
     }
     bringup::IrCalRx rx;
@@ -823,7 +823,7 @@ void c_ir(const Args& a) {
     std::uint32_t n = 100;
     (void)a.u32(3, n);
     if (!g_ir->rx_enable(true)) {
-      out("ERR receiver not enabled (not docked?)");
+      out("ERR! receiver not enabled (not docked?)");
       return;
     }
     bringup::IrCalRx rx;
