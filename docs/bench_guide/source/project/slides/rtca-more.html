@@ -1,0 +1,17 @@
+<section id="rtca-more">
+<div class="top"><p class="eyebrow">STAGE 2 · CLOCK ADAPTER</p><div class="pills"><p class="pill rtc">Needs the clock adapter</p></div></div>
+<h2>Clock adapter: battery swap, accuracy, alarm</h2>
+<table>
+<tr><th style="width:20%">Test</th><th style="width:48%">Do</th><th style="width:32%">Pass</th></tr>
+<tr><td class="k">RA4 Key battery swap</td><td>SJ1 fitted. Leave the Key powered for 10 min or more. Then, with USB unplugged, pull the AAA and put it back after 1 min. Repeat with 2, 3 and 5 min. Each time: read VBACKUP_RTC (9), then type rtc</td><td class="pass">Write down the longest gap that leaves the time set. Expect 1.5 to 3 min. Under 1 min: check SJ1 and the VBK wire</td></tr>
+<tr><td class="k">RA6 Accuracy</td><td>Set the time from the PC and compare after a week. On the Dock, leave USB unplugged for part of it</td><td class="pass">Within 3 s after the week</td></tr>
+<tr><td class="k">3.6a Alarm wire, optional</td><td>Key only. Wire from the INT hole to PC13, the top pin of the left header row of the STM32 board. Logic analyzer on it, rtc alarm 5. Stop with rtc alarm 0</td><td class="pass">PC13 sits HIGH and goes LOW for 7.8 ms every 5 s</td></tr>
+<tr><td class="k">3.6a Alarm wake</td><td>rtc alarm 10, then stop2, and touch nothing</td><td class="pass">After about 10 s: woke: RTC alarm</td></tr>
+</table>
+<div class="two">
+<div><p class="note"><b>Battery swap:</b> the final Key keeps the same 88 µF. If a swap takes longer, the Key shows no 2FA codes until it has been docked again. <b>Accuracy:</b> about 10 s a month, against 3 s for an RV-3028.</p></div>
+<div><p class="note"><b>Sleep:</b> about 0.7 µA more in step 3.1, 1.4 µA at most. <b>Not tested here:</b> a clock that stops counting locks the Key. The crystal is inside the chip, so it cannot be stopped at the bench. <b>lse</b> prints SKIP with this adapter.</p></div>
+</div>
+<div class="foot"><p>KEY_N_DOCK bench guide · Stage 2, chip tests</p><p class="pn"></p></div>
+<aside>docs/bringup_plan.md section 4.2a, tests RA4 and RA6, and step 3.6a of section 5. The 1.5 to 3 min estimate: 88 µF from about 2.9 V down to 1.6 V at 0.7 µA typical, 1.4 µA at most. Roshan accepted the short hold-up for the final Key on 22 December. 5 ppm is 3.0 s a week, and setting and reading by hand adds up to 1 s. RA7, the stopped clock test of the older adapter, is dropped; the rule itself is tested on a PC. The alarm wake is switched off in the product image. The chip pulls INT LOW for only 7.8 ms, so the text that rtc alarm prints always shows PC13 HIGH: use the logic analyzer. The test image keeps the pull-up of the STM32 on PC13 on while an alarm is set (changed 22 December, commit 9a17385), so no resistor is needed. If PC13 does not sit HIGH with an alarm set, the image is older than that. An RV-3028 pulses once, the RX8900 every 5 s until rtc alarm 0. Nothing here has run on real boards yet.</aside>
+</section>

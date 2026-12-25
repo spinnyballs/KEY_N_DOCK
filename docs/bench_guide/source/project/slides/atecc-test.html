@@ -1,0 +1,20 @@
+<section id="atecc-test">
+<div class="top"><p class="eyebrow">FINISH · PIN LIMIT</p><div class="pills"><p class="pill rtc">Needs a spare chip</p></div></div>
+<h2>Test the spare chip: read the last line</h2>
+<p class="cmd">atecc sparetest &lt;serial&gt;</p>
+<p class="note">Step 8, still with the lock image. 27 tests in 1 to 2 minutes. Each prints PASS, FAIL, NOT TESTED or a value. It uses about 450 of the 2 million counts of the chip. If the power fails, run it again. Then read the last line:</p>
+<table>
+<tr><th style="width:31%">Last line</th><th style="width:35%">What it means</th><th style="width:34%">Do</th></tr>
+<tr><td class="k pass">OK every test passed</td><td>All 27 ran, none failed</td><td>Go on with the cut test, next slide</td></tr>
+<tr><td class="k">NOT DONE</td><td>A test got no clear answer. That says nothing against the chip</td><td>Check the wires and run it again. Lock no other chip before it says OK</td></tr>
+<tr><td class="k">... failed that are no hard stop</td><td>Something is off, but not the limit itself</td><td>Stop until the reason is found</td></tr>
+<tr><td class="k stop">HARD STOP: lock no real chip yet</td><td>Maybe only the firmware has to change</td><td>Stop. Keep this chip</td></tr>
+<tr><td class="k stop">HARD STOP: lock no real chip with this plan</td><td>The chip has a hole that the plan does not close</td><td>Stop. Keep this chip</td></tr>
+</table>
+<div class="two">
+<div><p class="note"><b>Step 9: send the log to Claude every time,</b> also when everything passed. The lines marked HAND at the end are for you: P17 is step 3 on every new chip, CUT is the next slide, the other four are optional.</p></div>
+<div><p class="note"><b>Write down:</b> the serial, the counts for one HMAC in line P1 (1 is planned), and every hard stop. Hard stops are P1 to P8 with P6b and P8b, P13, P14 and P23 to P29. P28b and P28c only measure.</p></div>
+</div>
+<div class="foot"><p>KEY_N_DOCK bench guide · Finish</p><p class="pn"></p></div>
+<aside>docs/bringup_plan.md section 4.4, E4 steps 8 and 9; every test is explained in docs/security/atecc_try_limit.md section 8.2. In square brackets the log shows how the chip refused: 0f is not allowed, 01 is a wrong key, 03 means it could not read our packet, which is not a pass. P15 compares the hash of the chip with the STM32, that is test E3. At the end the chip has the factory key and 10 tries again. The results go into the row E4 spare chip of the results table in section 9 of the plan. Times and counts are from the simulated chip.</aside>
+</section>

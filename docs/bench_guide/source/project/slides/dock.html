@@ -1,0 +1,19 @@
+<section id="dock">
+<div class="top"><p class="eyebrow">STAGE 2 · DOCK</p><div class="pills"><p class="pill rtc">Marked rows need the RTC</p></div></div>
+<h2>The Pico as the Dock</h2>
+<p class="note">Flash the test image with -Dock pico and open the COM port. The banner shows the self-test. LED_D steady means passed, blinking means failed. <b>With no clock fitted it blinks: 2 FAILED, the two RTC lines.</b> That is expected.</p>
+<table>
+<tr><th style="width:22%">Line or test</th><th style="width:48%">What it checks</th><th style="width:30%">Pass</th></tr>
+<tr><td class="k">qspi_id, qspi_rw</td><td>The Pico's flash chip, and a write and read-back</td><td class="pass">ID reads EF 40 15</td></tr>
+<tr><td class="k">rtc_cfg · RTC</td><td>A clock answers and holds its settings</td><td class="pass">Adapter: RX8900, backup 0x0c. RV-3028: trickle charger OFF</td></tr>
+<tr><td class="k">rtc_tick · RTC</td><td>The seconds counter advances</td><td class="pass">Advances by 1 s</td></tr>
+<tr><td class="k">oled</td><td>Display on J_DOLED</td><td class="pass">Found at 0x3C</td></tr>
+<tr><td class="k">sd</td><td>64 KB write, read and compare. Needs a FAT32 card</td><td class="pass">Data matches</td></tr>
+<tr><td class="k">buttons</td><td>SW_RST and SW_MSC</td><td class="pass">None stuck. btn shows short and 1 s presses</td></tr>
+<tr><td class="k">ir_idle</td><td>The IR comparator rests HIGH</td><td class="pass">No stray bytes</td></tr>
+<tr><td class="k">D3 BOOTSEL</td><td>Hold BOOTSEL while plugging in</td><td class="pass">RPI-RP2 drive appears even with firmware on it</td></tr>
+<tr><td class="k">D7 Storage</td><td>flash erase and flash prog on the staging area</td><td class="pass">Data survives a power cut. Nothing below 0x1EC000 is touched</td></tr>
+</table>
+<div class="foot"><p>KEY_N_DOCK bench guide · Stage 2, chip tests</p><p class="pn"></p></div>
+<aside>docs/bringup_plan.md 4.6 and day_one_checklist.md B4. The Pico is the original 2 MB one; picotool info -a shows the flash size.</aside>
+</section>

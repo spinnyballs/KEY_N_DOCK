@@ -1,0 +1,17 @@
+<section id="roadmap">
+<div class="top"><p class="eyebrow">START · ORDER OF WORK</p><div class="pills"></div></div>
+<h2>From bare boards to a working Key and Dock</h2>
+<table>
+<tr><th style="width:12%">Stage</th><th style="width:54%">What you do</th><th style="width:22%">Time in the plan</th><th style="width:12%">Slides</th></tr>
+<tr><td class="k">Assembly</td><td>Paste, place and reflow each board. Inspect. Then solder sockets and headers, and screw the carrier onto its base plate</td><td>Not timed</td><td>6 to 21</td></tr>
+<tr><td class="k">Stage 0</td><td>No power: shorts, isolation, jumper start positions</td><td>About 1 h</td><td>22 to 26</td></tr>
+<tr><td class="k">Stage 1</td><td>Power the carrier alone: AAA boost, USB path, over-voltage cut-off. Then plug in the STM32 board and the Pico</td><td>About 1 h</td><td>27 to 30</td></tr>
+<tr><td class="k">Stage 2</td><td>Flash and test chip by chip: Key self-test, the clock adapter, OLED, secure element, nRF board, Pico, microSD</td><td>10 min per self-test, 30 min for the first nRF tests</td><td>31 to 46</td></tr>
+<tr><td class="k">Stage 3</td><td>Sleep currents, the boot state of the security pins, and the lock while asleep</td><td>Not timed</td><td>47 to 48</td></tr>
+<tr><td class="k">IR link</td><td>Build and check the printed test rig. Then the IR boards on their cables: levels, error rate, gap, timing</td><td>Not timed</td><td>49 to 58</td></tr>
+<tr><td class="k">Finish</td><td>Product images and the whole flow: setup, pair, backup, restore. Then the PIN limit, on a spare chip first</td><td>Not timed</td><td>59 to 65</td></tr>
+</table>
+<p class="note">Each stage protects the next one: the carrier is powered alone first, so a power fault cannot reach the STM32 or the nRF52840.</p>
+<div class="foot"><p>KEY_N_DOCK bench guide · Start</p><p class="pn"></p></div>
+<aside>Order and times from docs/day_one_checklist.md part B.</aside>
+</section>

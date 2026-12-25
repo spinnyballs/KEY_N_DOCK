@@ -1,0 +1,27 @@
+<section id="rtca-build">
+<div class="top"><p class="eyebrow">STAGE 2 · CLOCK ADAPTER</p><div class="pills"></div></div>
+<h2>The clock adapter: build two</h2>
+<div class="fig">
+<div class="col w5">
+<img src="/_blob/a8d33057d6cdb98c4320f07e0374fb20" style="width:500px; height:399px" alt="Top view of the clock adapter board. The clock chip U1, with ten pads and no legs, is at the left with a yellow ring on its top right pad, pin 1, and a violet block just below that ring. Capacitor C1 is above it and C2 is at the top. The square INT hole in the middle has a blue box. The diodes D2 and D1 stand side by side right of it, each with a pink ring on its upper pad. SJ1, in a green box, is at the top right and R1 is below it. Five wire holes run along the bottom edge, named SCL, SDA, GND, VBK and 3V3 from left to right.">
+<div class="key"><div class="sw ring-y"></div><p><b>Yellow ring</b> = pin 1 of U1, at the white dot</p></div><div class="key"><div class="sw f"></div><p><b>Violet</b> = no flux may stay here, on the side of U1 that faces INT</p></div><div class="key"><div class="sw ring-p"></div><p><b>Pink ring</b> = cathode of D1 and D2</p></div><div class="key"><div class="sw d"></div><p><b>Green box</b> = SJ1, Key adapter only</p></div><div class="key"><div class="sw b"></div><p><b>Blue box</b> = INT hole, only for step 3.6a</p></div>
+</div>
+<div class="txt">
+<p class="note"><b>Why:</b> U11 and U104 stay empty, and the final Key uses this same Epson RX8900 clock. The 14.0 × 11.0 mm board joins the carrier with five wires. Build one for each half. The crystal is inside the chip.</p>
+<table>
+<tr><th style="width:15%">Position</th><th style="width:47%">Part</th><th style="width:38%">Remember</th></tr>
+<tr><td class="k">U1</td><td>RX8900CE:UB3 clock, 3.2 × 2.5 mm, no legs</td><td>Pin 1 mark at the ring. Solder it first</td></tr>
+<tr><td class="k">C1</td><td>100 nF</td><td>Either way round</td></tr>
+<tr><td class="k">C2</td><td>1 µF</td><td>Either way round</td></tr>
+<tr><td class="k">R1</td><td>100 Ω</td><td>Either way round</td></tr>
+<tr><td class="k">D1, D2</td><td>1N4148W diode</td><td>Bar up, at the ringed pad</td></tr>
+<tr><td class="k">SJ1</td><td>0 Ω, or a blob of solder</td><td class="stop">Key adapter only</td></tr>
+</table>
+<p class="note"><b>U1 needs solder paste and hot air,</b> 260 °C at most: its pads are under the body. The other parts can go on with it or with the iron. Then clean with IPA and a brush. <b><span class="warn">No ultrasonic bath:</span></b> it can break the crystal.</p>
+<p class="note"><b><span class="warn">Mark the two boards K and D with the paint pen.</span></b> A closed SJ1 on the Dock charges the coin cell, and a CR2032 is not rechargeable.</p>
+<p class="note"><b>Not ordered yet.</b> Parts first, then the boards. Choose a lead-free finish: the low-temperature paste must not meet leaded solder. Files: clock_adapter/rx8900 in the project files. The ones in the folder above it are the old board.</p>
+</div>
+</div>
+<div class="foot"><p>KEY_N_DOCK bench guide · Stage 2, chip tests</p><p class="pn"></p></div>
+<aside>docs/bringup_plan.md section 4.2a (on main since 22 December, pull request 50). This board replaces the PCF8563 adapter of 19 December, which was never ordered; its old files still lie one folder up in clock_adapter, do not order those. LCSC numbers: U1 C46042255, C1 C14663, C2 C15849, R1 C22775, D1 and D2 C2099, SJ1 C21189. All were in stock at LCSC on 22 December; DigiKey had 56 of the clock chip. Check again at both on the day of the order. The circuit: 3V3 through R1 and D1 to the chip, VBK through D2 to the chip, SJ1 across D2, the same as on the final boards. Two test pads of the crystal sit on the short sides of U1 at pins 1 and 10, and Epson warns about leakage between them, so that side must be clean. Epson prints a pin 1 mark on the chip but its manual does not describe the shape, so look for it under the loupe. The lead-free finish is advice of this guide: the cheapest JLC finish is leaded tin, and with Sn42/Bi58 paste that makes a mix that melts near 96 °C. Marking the boards K and D is also an addition of this guide.</aside>
+</section>

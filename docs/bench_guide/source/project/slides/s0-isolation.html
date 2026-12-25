@@ -1,0 +1,19 @@
+<section id="s0-isolation">
+<div class="top"><p class="eyebrow">STAGE 0 · NO POWER</p><div class="pills"><p class="pill any">Runs without the RTC and the nRF board</p></div></div>
+<h2>Isolation checks</h2>
+<table>
+<tr><th style="width:24%">Check</th><th style="width:50%">Probe between</th><th style="width:26%">Pass</th></tr>
+<tr><td class="k">One-way buffer U9</td><td>U9 pin 1 and pin 3, each to TP_KGND</td><td class="pass">0 Ω on both</td></tr>
+<tr><td class="k">Vault to Comms, supply</td><td>TP_V33 (2) and TP_C33 (15)</td><td class="pass">Open</td></tr>
+<tr><td class="k">Vault to Comms, USB</td><td>USB_5V (5) and TP_CVB (16)</td><td class="pass">Open</td></tr>
+<tr><td class="k">Vault to Comms, data</td><td>J_LA_K pin 1 (V_TX) and J_LA_C pin 3 (RX)</td><td class="pass">Open, not a short</td></tr>
+<tr><td class="k">Shared Key ground</td><td>TP_KGND (3) and TP_CGND (17)</td><td class="pass">0 Ω, as designed</td></tr>
+<tr><td class="k">Key to Dock</td><td>TP_KGND (3) and TP_DGND_IR (Dock 5)</td><td class="pass">Open</td></tr>
+<tr><td class="k">STM32 board</td><td>BOOT0 (J4 pin 1) to GND, J4 open</td><td class="pass">About 10 kΩ</td></tr>
+<tr><td class="k">nRF board</td><td>Pin 18 (5V) and pin 40 (3V3)</td><td class="pass">Open</td></tr>
+<tr><td class="k">Cell holder BT101, no cell in</td><td>The contact that touches the cell face marked +, to the left pad of R_BT1</td><td class="pass">0 Ω. The other contact reads 0 Ω to Dock ground</td></tr>
+</table>
+<p class="note">U9 is a second-source copy of the TI part. Its pin 1 (enable) and pin 3 (ground) must both sit on ground, or the one-way link does not work as designed.</p>
+<div class="foot"><p>KEY_N_DOCK bench guide · Stage 0, unpowered</p><p class="pn"></p></div>
+<aside>docs/bringup_plan.md stage 0 steps 2, 4, 5 and 6. The cell holder row is an addition for hand assembly: a holder soldered the wrong way round would put the cell on the RTC backwards.</aside>
+</section>

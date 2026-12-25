@@ -1,0 +1,16 @@
+<section id="kit">
+<div class="top"><p class="eyebrow">START · WHAT IS ON THE BENCH</p><div class="pills"></div></div>
+<h2>Five boards and a Pico</h2>
+<table>
+<tr><th style="width:24%">Board</th><th style="width:42%">Paste and reflow, top side</th><th style="width:34%">Then solder by hand</th></tr>
+<tr><td class="k">Carrier, 100 × 100 mm</td><td>117 parts, with the two clock chips left off for now. Key half above the isolation gap, Dock half below it</td><td>30 sockets, headers, plugs and test pins</td></tr>
+<tr><td class="k">STM32 board (U1), 21 × 51 mm</td><td>The STM32L431 and 8 small parts</td><td>Two 1×20 headers underneath, SWD header J3, BOOT0 pins J4</td></tr>
+<tr><td class="k">nRF board (U2), 21 × 51 mm</td><td>The MDBT50Q module and 5 capacitors</td><td>Two 1×20 headers underneath, SWD header J4</td></tr>
+<tr><td class="k">Key IR board, 40 × 26 mm</td><td>One LED (D1) and one receiver (Q1), looking out of the board edge</td><td>Side-entry cable plug J_IR</td></tr>
+<tr><td class="k">Dock IR board, 40 × 26 mm</td><td>LED D101 and receiver Q101, looking straight up</td><td>Side-entry cable plug J_IR</td></tr>
+<tr><td class="k">Raspberry Pi Pico</td><td>Nothing, it comes finished</td><td>Two 1×20 headers</td></tr>
+</table>
+<p class="note">No board has surface-mount parts underneath, so every board is one stencil pass and one reflow. The only things that go on a bottom side are the header rows of the two chip boards. This guide assumes you build one set first; the bare boards left over are spares. Two extras come later: the printed base plate (slide 21) and the two clock adapter boards (slides 35 to 39).</p>
+<div class="foot"><p>KEY_N_DOCK bench guide · Start</p><p class="pn"></p></div>
+<aside>Counts come from the placement files and dnp.json in hardware/dev_board_mod. The carrier files list 119 fitted surface-mount parts and 30 through-hole parts; with U11 and U104 left empty (decided 19 December) 117 are placed.</aside>
+</section>

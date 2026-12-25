@@ -1,0 +1,14 @@
+<section id="p-usb">
+<div class="top"><p class="eyebrow">STAGE 1 · CARRIER ALONE</p><div class="pills"><p class="pill any">Runs without the RTC and the nRF board</p></div></div>
+<h2>USB power and the hand-over</h2>
+<table>
+<tr><th style="width:7%">Step</th><th style="width:41%">Do</th><th style="width:19%">Probe</th><th style="width:33%">Pass</th></tr>
+<tr><td class="k">1.6</td><td>Remove the AAA supply. 5 V into J1 through the USB power meter</td><td>2, 15, 16, 4, 8</td><td class="pass">TP_V33 about 3.3 V. TP_C33 and TP_CVB under 10 mV. BOOST_3V3 (4) under 0.1 V. VBUS_SENSE (8) about 2.5 V</td></tr>
+<tr><td class="k">1.7</td><td>AAA supply at 1.2 V and USB together. Pull each one in turn, and try both plug-in orders</td><td>TP_V33 (2) on the scope</td><td class="pass">No dip below 2.9 V on either pull. The source that was connected first keeps the load</td></tr>
+<tr><td class="k">1.7</td><td>With both in: read the AAA input current and the voltage at J_AAA</td><td>J_AAA (1)</td><td class="pass">J_AAA never rises above the supply setting. Write down the AAA current</td></tr>
+</table>
+<p class="note"><b>What 1.6 proves:</b> USB power reaches the vault through U15, U4 and U6, nothing leaks to the Comms side, and U5 stops current flowing back into the boost.</p>
+<p class="note"><b>What 1.7 is for:</b> the boost (3.27 V) and the regulator (3.3 V) are only about 30 mV apart, so the AAA keeps feeding the vault when USB is plugged in second. That is expected. The current you record here decides later whether the final Key needs a fix.</p>
+<div class="foot"><p>KEY_N_DOCK bench guide · Stage 1, power</p><p class="pn"></p></div>
+<aside>docs/bringup_plan.md steps 1.6 and 1.7. Repeat the 1.7 current reading later with the STM32 running (step 3.5).</aside>
+</section>

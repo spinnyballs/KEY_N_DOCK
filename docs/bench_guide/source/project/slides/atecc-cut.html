@@ -1,0 +1,28 @@
+<section id="atecc-cut">
+<div class="top"><p class="eyebrow">FINISH · PIN LIMIT</p><div class="pills"><p class="pill rtc">Needs a spare chip</p></div></div>
+<h2>Cut test, then the real chip</h2>
+<div class="two">
+<div>
+<h3>Step 10: pull the power 30 times, spare chip only</h3>
+<ol class="tight">
+<li>Type <b>atecc cuttest</b>. It checks the chip, prints 8 digits and starts to count. Write the 8 digits down.</li>
+<li>While it counts, cut the supply of the whole Key, not only of the chip. Use one supply, so that nothing else keeps it alive.</li>
+<li>Power on, start the log again, type <b>atecc cuttest</b> and the 8 digits. It repairs the chip and counts again.</li>
+<li>Do this about 30 times. <b>half written</b> in the line found: means you hit a write. If you never see it, cut more often.</li>
+<li>Let the last run end by itself, about 3 minutes.</li>
+</ol>
+<p class="note"><b><span class="ok">Pass:</span></b> every start says OK slot 2 answers with the same 8 digits, the count never goes down, and the last run ends with OK 200 hand-overs.</p>
+<p class="note"><b><span class="warn">slot 2 has CHANGED, or an ERR that comes again without a cut:</span></b> lock no real chip, keep this one, send the log.</p>
+</div>
+<div>
+<h3>Step 11: only if the spare is U12 of a carrier</h3>
+<p class="note">Flash key app and make a test vault. A wrong PIN shows 9 LEFT. The right PIN, then lock: 10 TRIES. Power off for a minute and unlock again. SETTINGS, WIPE ALL must show WIPED without KEEP WORDS.</p>
+<h3>Step 12: the chip of the real Key</h3>
+<p class="note">Only after OK every test passed, a good cut test, and a log that Claude has checked. Then steps 1 to 7 with its own log file. The check number must again be 0x8aa5. <b>No spare test and no cut test on this chip.</b></p>
+<p class="note">Flash key bringup or key app afterwards, so that no board keeps the lock image.</p>
+<p class="note"><b>Until step 6 is done on a chip,</b> key app shows CHIP / NOT SET UP at NEW VAULT and makes no vault. Your first carrier stays unlocked and uses key app-dev, which has no PIN limit from the chip.</p>
+</div>
+</div>
+<div class="foot"><p>KEY_N_DOCK bench guide · Finish</p><p class="pn"></p></div>
+<aside>docs/bringup_plan.md section 4.4, E4 steps 10 to 12. The reason for the cut test: after a cut the firmware repairs a half-written slot with the help of another one, which works only if a cut never damages a second slot, and no data sheet promises that. Cutting only the chip is no real cut, because the I2C pull-ups still feed it. test owner in the line found: means the cut fell between two writes. Wear is small: at most 302 writes to one slot and about 32 counts for each start; the chip is made for 400,000 writes and 2 million counts. The normal image has atecc cuttest too, and it cannot lock anything. The advice to use one supply is from this guide: with USB and the AAA both in, pulling one does not cut the Key.</aside>
+</section>

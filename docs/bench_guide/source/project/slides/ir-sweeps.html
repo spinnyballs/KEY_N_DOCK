@@ -1,0 +1,17 @@
+<section id="ir-sweeps">
+<div class="top"><p class="eyebrow">IR LINK · ERROR RATE</p><div class="pills"><p class="pill any">Runs without the RTC and the nRF board</p></div></div>
+<h2>Link tests and what to vary</h2>
+<table>
+<tr><th style="width:17%">Test</th><th style="width:29%">Key console</th><th style="width:24%">Dock console</th><th style="width:30%">Pass</th></tr>
+<tr><td class="k">Key to Dock</td><td>ir tx prbs 9600 120</td><td>ir rx 9600 120</td><td class="pass">0 bad frames, 0 bit errors in 2 min</td></tr>
+<tr><td class="k">Dock to Key</td><td>ir rx 9600 120</td><td>ir tx prbs 9600 120</td><td class="pass">Same</td></tr>
+<tr><td class="k">Stray light</td><td>Key IR board moved away</td><td>ir idle 60</td><td class="pass">Under 1 junk byte a minute in office light</td></tr>
+<tr><td class="k">Own echo</td><td>ir echo 9600 100</td><td>ir echo 9600 100</td><td class="pass">Note whether any byte comes back</td></tr>
+<tr><td class="k">Cable crosstalk</td><td>ir echo with its receiver covered</td><td>The same</td><td class="pass">0 bytes</td></tr>
+<tr><td class="k">Round trip</td><td>ir ack 9600 120</td><td>ir rtt 9600 1000</td><td class="pass">Worst case 100 ms or less</td></tr>
+</table>
+<p class="note"><b>Then change one thing at a time</b> from the 2 mm setup and repeat the first two rows: gap 0, 1, 2, 3, 5, 8 mm. Sideways offset 0.5, 1, 2 mm. Tilt 5° and 10°. Each light source. AAA supply at 0.90, 1.20 and 1.50 V. Each Key LED you built. Write down the largest gap, offset and tilt that still pass.</p>
+<p class="note">Higher speeds (19200, 38400, 57600) only measure margin. The product stays at 9600. Run one pass with the Key on the AAA and its probe unplugged, to be sure the link does not lean on the PC's shared ground.</p>
+<div class="foot"><p>KEY_N_DOCK bench guide · IR link</p><p class="pn"></p></div>
+<aside>docs/ir_calibration_plan.md 5.2 to 5.5 and day_one_checklist.md B6. Copy the Dock CSV lines into docs/ir_calibration_results.md.</aside>
+</section>

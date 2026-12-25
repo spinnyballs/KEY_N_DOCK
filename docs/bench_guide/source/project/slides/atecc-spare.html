@@ -1,0 +1,19 @@
+<section id="atecc-spare">
+<div class="top"><p class="eyebrow">FINISH · PIN LIMIT</p><div class="pills"><p class="pill rtc">Needs a spare chip</p></div></div>
+<h2>The PIN limit: a spare chip goes first</h2>
+<p class="note">The secure element (ATECC608B) counts the PIN tries itself. After 10 without a right PIN it stops answering. Its settings are <b>locked once and for good</b>, and so far they have only run on a simulated chip. So test E4 uses up a spare first, and the chip of a real Key comes last.</p>
+<div class="fig">
+<img src="/_blob/c00e007a09368717025344af1eb970e7" style="width:836px; height:680px" alt="Wiring of a loose ATECC608B on an adapter to the STM32 board. 3V3 goes to pin 8, GND to pin 4, B7 is SDA and goes to pin 5, B6 is SCL and goes to pin 6. SDA and SCL each have a 4.7 kilo-ohm resistor to 3.3 V, and a 100 nF capacitor sits between 3.3 V and ground at the chip.">
+<div class="txt">
+<h3>Which chip</h3>
+<p class="note"><b>Best: loose chips.</b> 3 to 5 ATECC608B-MAHDA-T (LCSC C17561150) and a UDFN-8 adapter for each. One or two get used up. Not a Trust type (TNGTLS, TFLXTLS): those arrive locked.</p>
+<p class="note"><b>Or U12 of a second carrier.</b> If a test goes wrong, that carrier needs a new U12.</p>
+<p class="note"><b><span class="warn">Never the chip on your first carrier.</span></b></p>
+<h3>Wire a loose chip</h3>
+<p class="note">On a breadboard, not on a carrier that has its own U12: both chips answer at 0x60. Pin 1 is at the dot. Feed 3.3 V from the bench supply, limit 50 mA, never 5 V. The probe goes on J3 as always: SWDIO, SWCLK, GND.</p>
+<p class="note">Use a steady supply for the whole test, the bench supply or USB, not an old AAA.</p>
+</div>
+</div>
+<div class="foot"><p>KEY_N_DOCK bench guide · Finish</p><p class="pn"></p></div>
+<aside>docs/bringup_plan.md section 4.4, on main since 22 December (pull request 53). How the limit works: docs/security/atecc_try_limit.md. Chip pins from the carrier netlist (U12: 4 GND, 5 SDA, 6 SCL, 8 3.3 V, the pad underneath is ground too); 3V3, B7 and B6 are pins 40, 37 and 36 of the STM32 board, GND is pin 19. The adapter in the picture numbers its pins like the chip: check that with the meter on yours. The 50 mA limit is advice of this guide. Nobody has run the STM32 board on a breadboard yet; expect the self-test to fail for the missing OLED, clock and buttons, only the atecc commands matter here. With one carrier built, that is carrier A of the plan, and its chip stays unlocked.</aside>
+</section>

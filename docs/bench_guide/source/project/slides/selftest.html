@@ -1,0 +1,21 @@
+<section id="selftest">
+<div class="top"><p class="eyebrow">STAGE 2 · KEY</p><div class="pills"><p class="pill rtc">Marked rows need the RTC</p></div></div>
+<h2>The Key self-test, line by line</h2>
+<p class="note">Runs at every reset. The OLED shows SELFTEST PASS or the number that FAILED, LED_V on means all passed, and typing selftest runs it again. <b>With no clock fitted it shows 2 FAILED, the two RTC lines, and LED_V stays off.</b> That is expected.</p>
+<table>
+<tr><th style="width:20%">Line</th><th style="width:42%">What it checks</th><th style="width:38%">If it fails, look at</th></tr>
+<tr><td class="k">mcu</td><td>Chip ID reads 0x435</td><td>Wrong part, or the probe wiring</td></tr>
+<tr><td class="k">vdda</td><td>Supply is 3.2 to 3.4 V</td><td>Boost, regulator, U5 and U6: back to stage 1</td></tr>
+<tr><td class="k">aaa</td><td>Battery input reads 800 to 1650 mV</td><td>R_ADC, C_ADC, J_AAA polarity. Skipped on USB power</td></tr>
+<tr><td class="k">trng</td><td>Two random blocks differ</td><td>The 48 MHz clock</td></tr>
+<tr><td class="k">rtc_cfg · RTC</td><td>A clock answers and holds its settings. The line names it: adapter (RX8900) at 0x32 or RV-3028 at 0x52</td><td>Adapter: its five wires, R1, D1. Then R_I2C1, R_I2C2</td></tr>
+<tr><td class="k">rtc_tick · RTC</td><td>The seconds counter advances</td><td>Adapter: flux at U1 on the INT side, then the joints of U1</td></tr>
+<tr><td class="k">atecc</td><td>Secure element wakes, shows serial and lock state</td><td>Which way round U12 sits</td></tr>
+<tr><td class="k">oled</td><td>Display answers at 0x3C; names its bus</td><td>Module pin order, JP_OI2C caps, Q_OLED</td></tr>
+<tr><td class="k">buttons</td><td>No button reads as stuck</td><td>The button, its resistor and capacitor</td></tr>
+<tr><td class="k">comms_off</td><td>COMMS_EN, USB_EN and PA9 are all LOW</td><td>Stop here and find the cause</td></tr>
+<tr><td class="k">hall, flash, flash_ecc</td><td>Docked or not, flash write and verify, no flash errors</td><td>hall is information only</td></tr>
+</table>
+<div class="foot"><p>KEY_N_DOCK bench guide · Stage 2, chip tests</p><p class="pn"></p></div>
+<aside>docs/day_one_checklist.md B3. This image never locks the secure element. The firmware has been tested on a PC only, not yet on the chip. With U11 empty the two RTC lines fail with the message no clock chip at 0x52 (RV-3028) or 0x32 (RX8900 adapter). With the adapter the first self-test after power-up can pause for up to 3.5 s while the crystal starts. With an RV-3028, a failing rtc_tick points at U11 itself.</aside>
+</section>

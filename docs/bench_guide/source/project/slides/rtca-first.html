@@ -1,0 +1,16 @@
+<section id="rtca-first">
+<div class="top"><p class="eyebrow">STAGE 2 · CLOCK ADAPTER</p><div class="pills"><p class="pill rtc">Needs the clock adapter</p></div></div>
+<h2>Clock adapter: first power</h2>
+<p class="note">Every image looks for an RV-3028 at 0x52 and then for this adapter at 0x32, so nothing has to be set. The firmware for this chip is on main since 22 December: pull main, run knd_build.ps1 and flash the test images as on slide 31.</p>
+<table>
+<tr><th style="width:20%">Test</th><th style="width:43%">Do</th><th style="width:37%">Pass</th></tr>
+<tr><td class="k">RA5 Dock cell is not charged</td><td><b>Do this first on the Dock.</b> CR2032 in, SJ1 empty. Meter on millivolts across R_BT1. Plug the Pico's USB in, then unplug it</td><td class="pass">USB in: under 0.5 mV, either sign. USB out: about 0.7 mV, cell side positive</td></tr>
+<tr><td class="k"></td><td>The meter shows volts while USB is in</td><td class="stop">SJ1 is bridged. Unplug at once</td></tr>
+<tr><td class="k">RA1 Supply, address</td><td>Power on, meter from the barred end of D1 to GND. Key: do this before the STM32 board goes in. Then i2c in each console</td><td class="pass">2.6 V or more, about 2.8 V expected. 0x32 is named RX8900, nothing at 0x52</td></tr>
+<tr><td class="k">RA2 Self-test</td><td>Reset, read the self-test, then type rtc</td><td class="pass">rtc_cfg: RX8900, ext 0x02, ctrl 0x40, backup 0x08 on the Key, 0x0c on the Dock. rtc_tick passes. rtc: NOT SET, and a temperature within 5 °C of the room</td></tr>
+<tr><td class="k">RA3 Keeps the time</td><td>rtc set and the unix seconds. Restart the chip with the clock still powered: NRST (J3 pin 4) to GND for a moment on the Key, replug USB on the Dock with the cell in</td><td class="pass">rtc shows the same time running on, and set. rtc_cfg does not say written now</td></tr>
+</table>
+<p class="note"><b>The first self-test can pause for 3 s</b> while the crystal starts. A new clock counts up from 946684800, which is 1 January 2000, and stays NOT SET until you set it. <b>Under 2.6 V, or no 0x32:</b> check R1, D1 and the wires. <b>rtc_tick fails:</b> type rtc fix, then clean the violet spot of slide 35, then reflow U1.</p>
+<div class="foot"><p>KEY_N_DOCK bench guide · Stage 2, chip tests</p><p class="pn"></p></div>
+<aside>docs/bringup_plan.md section 4.2a, tests RA1, RA2, RA3 and RA5; the plan lists RA5 fifth, this guide puts it first because it protects the coin cell. 0.7 mV across the 1 kΩ of R_BT1 is the 0.7 µA the clock draws from the cell. RA1 matters because a new chip ignores I2C below 2.3 to 2.5 V until the firmware has set it up once; 2.8 V is 3.3 V less one diode, an estimate. On the Key the barred end of D1 is the same net as VBACKUP_RTC (9), because SJ1 is fitted; measuring it before the STM32 board goes in is a tip of this guide, the adapter sits under that board. The Dock console adds a reminder to keep SJ1 open. PowerShell gives the unix time with [DateTimeOffset]::UtcNow.ToUnixTimeSeconds(). The RX8900 takes times from 2000 to 2099. The firmware has been tested on a PC only, not yet on the chips. The fix order in the last line is advice of this guide.</aside>
+</section>

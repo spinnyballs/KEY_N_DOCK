@@ -1,0 +1,20 @@
+<section id="atecc-lock">
+<div class="top"><p class="eyebrow">FINISH · PIN LIMIT</p><div class="pills"><p class="pill rtc">Needs a spare chip</p></div></div>
+<h2>Set up and lock the spare chip</h2>
+<table>
+<tr><th style="width:16%">Step</th><th style="width:48%">Do</th><th style="width:36%">Pass</th></tr>
+<tr><td class="k">1 Normal image</td><td>knd_flash.ps1 key bringup, then knd_rtt.ps1 key -Log atecc_spare1.txt</td><td>The log file keeps everything</td></tr>
+<tr><td class="k">2 Look</td><td>atecc</td><td class="pass">Revision ends in 03, SN starts with 0123, LockValue and LockConfig 0x55</td></tr>
+<tr><td class="k">3 Plan</td><td>atecc plan. It changes nothing. Compare the new bytes with section 3 of docs/security/atecc_try_limit.md</td><td class="pass">planned 0x8aa5, and no line that says REFUSE</td></tr>
+<tr><td class="k">4 Lock image</td><td>knd_build.ps1 -Only key -AteccLock, then knd_flash.ps1 key bringup-atecclock and type ATECCLOCK. Start the log again, type atecc</td><td class="pass">The whole answer shows. No warning about another commit</td></tr>
+<tr><td class="k">5 Lock settings</td><td>atecc setup config &lt;serial&gt; 8aa5</td><td class="pass">OK the config zone is LOCKED, as planned</td></tr>
+<tr><td class="k">6 Lock contents</td><td>atecc setup data &lt;serial&gt;. Takes about 11 s</td><td class="pass">OK chip is set up: both zones LOCKED, factory key, 10 tries</td></tr>
+</table>
+<p class="note"><b><span class="warn">Steps 5 and 6 are permanent.</span></b> The serial is the 18 characters after SN. You type it so that you cannot lock the wrong chip. 8aa5 is the check number of the plan from step 3: without it, or with another one, nothing is written.</p>
+<div class="two">
+<div><p class="note"><b>Stop and send the log to Claude</b> if the lock values are not 0x55, the plan says REFUSE, or the planned number is not 0x8aa5. In that last case the image is older or newer than this guide.</p></div>
+<div><p class="note"><b>Step 7, only if the power fails in 5 or 6:</b> run the same command again. <b>It says This firmware does not fit this chip yet?</b> Lock no other chip, run the spare test on the next slide and send the log.</p></div>
+</div>
+<div class="foot"><p>KEY_N_DOCK bench guide · Finish</p><p class="pn"></p></div>
+<aside>docs/bringup_plan.md section 4.4, E4 steps 1 to 7, with the same step numbers. The scripts are in firmware\tools. The normal image cannot lock a chip; the lock commands are only in the image built with -AteccLock, and the next normal build deletes it. knd_flash.ps1 warns when the images come from another commit than the one checked out; that warning can miss an old image, so the check number in step 5 is the real check. knd_flash.ps1 and knd_rtt.ps1 were changed on 22 December and have not been run on Windows since: step 4 types atecc first to see that the last lines of an answer show up. Step 6 also tests the chip: 10 answers, the 11th refused, and one hand-over to a test owner and back. It uses 54 counts on the simulated chip.</aside>
+</section>

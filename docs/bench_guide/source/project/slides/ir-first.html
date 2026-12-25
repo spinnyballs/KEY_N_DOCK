@@ -1,0 +1,15 @@
+<section id="ir-first">
+<div class="top"><p class="eyebrow">IR LINK · EACH END ALONE</p><div class="pills"><p class="pill any">Runs without the RTC and the nRF board</p></div></div>
+<h2>First checks, one end at a time</h2>
+<table>
+<tr><th style="width:17%">Check</th><th style="width:48%">Do</th><th style="width:35%">Pass</th></tr>
+<tr><td class="k">1 Hall interlock</td><td>No magnet, then magnet on U13, from both faces and with both poles. Meter on IR_PWR (10)</td><td class="pass">Under 10 mV with no magnet, about 3.3 V with it. Note the distance where it trips and where it lets go</td></tr>
+<tr><td class="k">2 Receiver power</td><td>Magnet on. Run a receive mode on the Key, for example ir rx 9600 60. Meter on IR_RX_PWR (11)</td><td class="pass">About 3.3 V while it runs, under 10 mV after</td></tr>
+<tr><td class="k">3 LEDs</td><td>ir tx square 9600 30 on each side. Look at the LED with a phone camera. Scope across R_KIR and R_DIR</td><td class="pass">LED glows on the camera. Voltage across the 100 Ω gives about 20 mA</td></tr>
+<tr><td class="k">4 Receivers</td><td>Point a TV remote at each receiver. Scope TP_KIRA (13) and TP_DIRA (Dock 4)</td><td class="pass">Bursts visible on the scope. Write down the level in the dark and in room light</td></tr>
+<tr><td class="k">5 Stray magnets</td><td>Phone, laptop lid, bag clasp near U13</td><td class="pass">Note the distance where each trips it</td></tr>
+</table>
+<p class="note">Without the IR boards only check 1 can be done: the carrier has no optics of its own.</p>
+<div class="foot"><p>KEY_N_DOCK bench guide · IR link</p><p class="pn"></p></div>
+<aside>docs/ir_calibration_plan.md section 3. The Hall sensor reacts to either pole, so any magnet close enough enables the Key IR supply. The exact receive command that powers the Key receiver is an assumption until it is tried.</aside>
+</section>

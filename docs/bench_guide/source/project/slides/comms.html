@@ -1,0 +1,18 @@
+<section id="comms">
+<div class="top"><p class="eyebrow">STAGE 2 · NRF BOARD</p><div class="pills"><p class="pill nrf">Needs the nRF board</p></div></div>
+<h2>The nRF board and the one-way link</h2>
+<p class="note">Power off, plug the nRF board into the U2 sockets with the antenna end at the top, repeat the short-circuit check on 15 and 16. Then, in the Key console:</p>
+<table>
+<tr><th style="width:19%">Test</th><th style="width:47%">Do</th><th style="width:34%">Pass</th></tr>
+<tr><td class="k">C1 Rail on</td><td>comms on</td><td class="pass">TP_C33 (15) 3.2 to 3.35 V. TP_V33 (2) does not dip below 3.0 V</td></tr>
+<tr><td class="k">C2 Rail off</td><td>comms off, scope TP_C33. Same with usb on and usb off on TP_CVB (16)</td><td class="pass">Under 10 mV within 10 ms</td></tr>
+<tr><td class="k">C3 Flash</td><td>Second probe on J4 of the nRF board: knd_flash.ps1 comms bringup -Rtt</td><td class="pass">LED_C blinks 3 times. If protected: comms recover once, then flash again before you cut the Comms power</td></tr>
+<tr><td class="k">C4 No back-feed</td><td>comms off, then pa9 high yes</td><td class="pass">TP_C33 stays under 10 mV</td></tr>
+<tr><td class="k">C5 Link</td><td>comms on, then ping 1000</td><td class="pass">nRF console shows ok=1000 crc=0</td></tr>
+<tr><td class="k">C7 Bluetooth</td><td>pair 0 123456, pair a phone with that code within 3 min, type hello</td><td class="pass">KEY_N_DOCK shows up from 1 m away. hello appears on the phone</td></tr>
+<tr><td class="k">C8 USB keyboard</td><td>Cable in J1. comms on usb, usb, type hello</td><td class="pass">hello appears on the PC. With usb off the PC sees no device</td></tr>
+</table>
+<p class="note">Keep hands and probe leads away from the antenna end during the Bluetooth tests. The next two slides test who can join and what is locked. When all pass, knd_flash.ps1 comms app puts the product image on the nRF board.</p>
+<div class="foot"><p>KEY_N_DOCK bench guide · Stage 2, chip tests</p><p class="pn"></p></div>
+<aside>docs/bringup_plan.md 4.5 and day_one_checklist.md B5. The full C5 run is 100,000 frames with no checksum errors. C3: a newer nRF chip that is empty closes its debug port again at the next power-up, so flash an image right after comms recover. C7: since 22 December the Key is visible only while pairing is open, for 180 s, so the test goes straight to pair; ble 0 on a slot with no phone only gives the fast error blink of LED_C. Note the signal strength at 1 m if you use the nRF Connect app.</aside>
+</section>
