@@ -1,0 +1,17 @@
+<section id="oled-atecc">
+<div class="top"><p class="eyebrow">STAGE 2 · OLED AND SECURE ELEMENT</p><div class="pills"><p class="pill any">Runs without the RTC and the nRF board</p></div></div>
+<h2>OLED modules and the secure element</h2>
+<table>
+<tr><th style="width:20%">Test</th><th style="width:50%">Do</th><th style="width:30%">Pass</th></tr>
+<tr><td class="k">O1 Pin order</td><td>Before plugging a module in: read its pin labels against the socket</td><td class="pass">GND, VCC, SCL, SDA. Many modules swap the first two</td></tr>
+<tr><td class="k">O2 Picture</td><td>oled on the Key, oled test on the Dock</td><td class="pass">Test pattern readable on both</td></tr>
+<tr><td class="k">O3 Sleep current</td><td>µA meter across JP_VAULT (18), stop2. Three readings: module asleep with JP_KOLED closed, JP_KOLED open, no module. Then JP_KOLED open again with the caps on I2C2</td><td class="pass">Write down all four. On I2C2 the open reading should be within 1 µA of no module</td></tr>
+<tr><td class="k">E1 Wake</td><td>atecc, several times</td><td class="pass">Every time a revision that ends in 03, an SN that starts with 0123, both lock values 0x55</td></tr>
+<tr><td class="k">E2 Settings</td><td>atecc plan. It changes nothing</td><td class="pass">planned 0x8aa5, and no line that says REFUSE</td></tr>
+<tr><td class="k">E3 Random</td><td>atecc rand</td><td class="pass">ffff0000 over and over is normal before the lock</td></tr>
+<tr><td class="k">E4 PIN limit</td><td>Later, on a spare chip: slides 60 to 63</td><td class="stop">Never lock the chip on this carrier</td></tr>
+</table>
+<p class="note"><b>What O3 decides:</b> if the sleeping module costs more than 3 to 5 µA, the final Key needs the power switch, and the I2C2 reading shows whether the OLED should get its own bus pins there.</p>
+<div class="foot"><p>KEY_N_DOCK bench guide · Stage 2, chip tests</p><p class="pn"></p></div>
+<aside>docs/bringup_plan.md 4.3 and 4.4. atecc prints the revision, the serial number and the two lock values, and only when the checksum was right. 0x8aa5 is the check number of the planned settings: write down what the image shows, step 5 of the lock needs it. The hash (E3) has no command of its own; test P15 of the spare test compares it. The normal image cannot lock a chip.</aside>
+</section>

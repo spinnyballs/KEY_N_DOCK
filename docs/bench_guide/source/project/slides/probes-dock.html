@@ -1,0 +1,13 @@
+<section id="probes-dock">
+<div class="top"><p class="eyebrow">STAGE 0 · WHERE TO PROBE</p><div class="pills"><p class="pill any">Runs without the RTC and the nRF board</p></div></div>
+<h2>Dock half probe points</h2>
+<div class="map">
+<div class="col">
+<img src="/_blob/530de8f9ed911a696edafc7b85a69fd6" style="width:1170px; height:557px" alt="Dock half of the carrier with 12 numbered yellow markers on the OLED socket, the current jumper, the IR test points, the logic header, the pull-up jumper, the cell resistor, the LED, the two buttons and the Pico socket.">
+<p class="note">Black probe on TP_DGND_IR (5) for every reading on the Dock half. The two halves have separate grounds: never clip the Key ground to the Dock half. J_LA_D from the left: 1 IR_TX, 2 IR_RX, 3 SCK, 4 MOSI, 5 MISO, 6 CS, 7 SCL, 8 GND.</p>
+</div>
+<div class="legend"><div class="plist"><p><b>1</b>&nbsp; J_DOLED pin 2: DOCK_3V3</p><p><b>2</b>&nbsp; JP_DOCK, left pin: PICO_3V3</p><p><b>3</b>&nbsp; JP_DOCK: µA or mA meter, Dock</p><p><b>4</b>&nbsp; TP_DIRA: Dock IR receiver signal</p><p><b>5</b>&nbsp; TP_DGND_IR: Dock ground</p><p><b>6</b>&nbsp; J_LA_D: logic header, Dock</p><p><b>7</b>&nbsp; JP_SDPU: microSD pull-ups</p><p><b>8</b>&nbsp; R_BT1, right pad: DOCK_VBACKUP</p><p><b>9</b>&nbsp; LED_D</p><p><b>10</b>&nbsp; SW_RST: Restore button</p><p><b>11</b>&nbsp; SW_MSC: USB drive button</p><p><b>12</b>&nbsp; Pico socket pin 36: 3V3 out</p></div></div>
+</div>
+<div class="foot"><p>KEY_N_DOCK bench guide · Stage 0, unpowered</p><p class="pn"></p></div>
+<aside>Pico pin 36 is J_PICOR pin 16, the fifth pin from the left in the upper socket row.</aside>
+</section>

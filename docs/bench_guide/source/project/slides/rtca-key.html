@@ -1,0 +1,26 @@
+<section id="rtca-key">
+<div class="top"><p class="eyebrow">STAGE 2 · CLOCK ADAPTER</p><div class="pills"></div></div>
+<h2>Wire the adapter to the Key half</h2>
+<div class="fig">
+<div class="col w6">
+<img src="/_blob/0220ec7d3e27a2cd8f3bf3af7f82410b" style="width:600px; height:582px" alt="The Key half of the carrier between the two socket rows of the STM32 board, seen from the top. The empty clock footprint U11 at the lower left is crossed out. Five coloured tags mark the pads for the wires: VBK on the lower pad of C_VB1 at the top left, SDA on the right pad of R_I2C2, SCL on the right pad of R_I2C1, 3V3 on the left pad of C_U11 and GND on the right pad of C_U11.">
+<p class="note">The Key half from the top, between the socket rows of the STM32 board. Crossed: the empty U11.</p>
+</div>
+<div class="txt">
+<table>
+<tr><th style="width:14%">Hole</th><th style="width:38%">Solder the wire to</th><th style="width:48%">Then check with the meter</th></tr>
+<tr><td class="k">3V3</td><td>C_U11, left pad</td><td>0 Ω to TP_V33 (2)</td></tr>
+<tr><td class="k">VBK</td><td>C_VB1, lower pad</td><td>0 Ω to C_VB4, lower pad (9)</td></tr>
+<tr><td class="k">GND</td><td>C_U11, right pad</td><td>0 Ω to TP_KGND (3)</td></tr>
+<tr><td class="k">SDA</td><td>R_I2C2, right pad</td><td>0 Ω to J_LA_K pin 5 (20)</td></tr>
+<tr><td class="k">SCL</td><td>R_I2C1, right pad</td><td>0 Ω to J_LA_K pin 4 (20)</td></tr>
+</table>
+<p class="note">The holes are listed as they read from the right, seen from the part side. Numbers in brackets are the probe points of slides 22 and 23. Also check that the 3V3 hole is not shorted to the GND hole.</p>
+<p class="note"><b><span class="ok">SJ1 is fitted on this adapter.</span></b> The backup capacitors C_VB1 to C_VB4 then charge through it and carry the clock through an AAA swap.</p>
+<p class="note"><b>Wire:</b> thin enamelled or wire-wrap wire, 20 to 30 mm. Power off, AAA out, STM32 board unplugged. Solder the carrier end first. A sixth wire, from INT, is only for step 3.6a: add it now if you want that test, the hole is hard to reach later.</p>
+<p class="note"><b>Where it sits:</b> U11 is under the STM32 board. There are 15 mm between the socket rows and 8.5 mm of height, and the adapter is 14 mm wide: lay it flat on Kapton tape, parts up, or put it beside the sockets on longer wires.</p>
+</div>
+</div>
+<div class="foot"><p>KEY_N_DOCK bench guide · Stage 2, chip tests</p><p class="pn"></p></div>
+<aside>Landing pads from docs/bringup_plan.md section 4.2a, checked against the carrier netlist and placement file: C_U11 pad 1 is VAULT_3V3 and pad 2 is GND, R_I2C1 pad 2 is K_I2C_SCL, R_I2C2 pad 2 is K_I2C_SDA, C_VB1 pad 1 is VBACKUP_RTC. They are the same nets as U11 pads 7, 5, 3, 4 and 6, and they did not change with the new chip. The plan checks each wire against the U11 pad; the meter points in the table are on the same nets and are easier to touch, which is a choice of this guide. The wire length and the tip to add the INT wire early are suggestions. The far end of the INT wire goes to PC13, see the last adapter slide.</aside>
+</section>

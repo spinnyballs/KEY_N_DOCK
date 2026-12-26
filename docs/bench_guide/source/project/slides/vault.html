@@ -1,0 +1,19 @@
+<section id="vault">
+<div class="top"><p class="eyebrow">STAGE 2 · KEY</p><div class="pills"><p class="pill any">Runs without the RTC and the nRF board</p></div></div>
+<h2>Key checks by hand</h2>
+<table>
+<tr><th style="width:21%">Test</th><th style="width:47%">Type in the Key console, or do</th><th style="width:32%">Pass</th></tr>
+<tr><td class="k">V3 Buttons</td><td>btn, then press each button, long-press each, and Up with Down together</td><td class="pass">One event per press, none repeated</td></tr>
+<tr><td class="k">V4 Battery reading</td><td>adc with the supply at 0.90, 1.05, 1.20 and 1.50 V</td><td class="pass">Within 20 mV of the meter at J_AAA</td></tr>
+<tr><td class="k">V5 USB detect</td><td>Plug and unplug a cable in J1</td><td class="pass">One event each time. Reads LOW on the AAA alone</td></tr>
+<tr><td class="k">V6 I2C bus</td><td>i2c</td><td class="pass">0x60 (secure element), and 0x3C with the OLED in. With a clock also 0x32 (adapter) or 0x52 (RV-3028)</td></tr>
+<tr><td class="k">V7, V8 Random, flash</td><td>trng, then flash erase, flash prog, flash time</td><td class="pass">No errors. Write down the times</td></tr>
+<tr><td class="k">V10 PIN stretching</td><td>pbkdf2 16384</td><td class="pass">Write down the ms. Target about 1 s or less</td></tr>
+<tr><td class="k">V11 Link held off</td><td>Logic analyzer on J_LA_K pins 1 and 2 while you reset and power-cycle</td><td class="pass">V_TX is LOW whenever C_EN is LOW</td></tr>
+<tr><td class="k">V12 OLED power</td><td>oled pwr 0, then oled pwr 1, with JP_KOLED open</td><td class="pass">KOLED_VCC (12) under 10 mV off, about 3.3 V on</td></tr>
+<tr><td class="k">V12 OLED bus</td><td>Power off, move both JP_OI2C caps to the I2C2 end, then oled bus</td><td class="pass">Prints I2C2. No rebuild needed</td></tr>
+</table>
+<p class="note">Nothing on this slide needs a clock.</p>
+<div class="foot"><p>KEY_N_DOCK bench guide · Stage 2, chip tests</p><p class="pn"></p></div>
+<aside>docs/bringup_plan.md 4.1. V9, the torn flash write test (cut power during a write at least 20 times, no crash after reboot), is worth doing once the rest passes.</aside>
+</section>

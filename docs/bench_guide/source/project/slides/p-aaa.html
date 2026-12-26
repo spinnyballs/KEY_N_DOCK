@@ -1,0 +1,17 @@
+<section id="p-aaa">
+<div class="top"><p class="eyebrow">STAGE 1 · CARRIER ALONE</p><div class="pills"><p class="pill any">Runs without the RTC and the nRF board</p></div></div>
+<h2>First power: the AAA boost</h2>
+<p class="note">Carrier alone: no chip boards, no Pico, no OLED, no IR boards. With the STM32 socket empty, every switch on the board is off.</p>
+<table>
+<tr><th style="width:7%">Step</th><th style="width:44%">Do</th><th style="width:18%">Probe</th><th style="width:31%">Pass</th></tr>
+<tr><td class="k">1.1</td><td>Supply 1.2 V, limit 100 mA, into J_AAA (+ on the right pin). Watch the current while it starts</td><td>TP_V33 (2)</td><td class="pass">3.19 to 3.40 V, 3.27 nominal. Current settles well under 1 mA</td></tr>
+<tr><td class="k">1.2</td><td>Scope the rail while you switch the supply on</td><td>TP_V33 (2)</td><td class="pass">Rises once, no restart loop. Note the ripple</td></tr>
+<tr><td class="k">1.3</td><td>Still on the AAA supply alone: meter on each switched rail</td><td>15, 16, 10, 11, 12, then 5 and 8</td><td class="pass">Under 10 mV each. USB_5V (5) and VBUS_SENSE (8) under 0.1 V</td></tr>
+<tr><td class="k">1.4</td><td>Start again from 0.90 V. Then lower the supply slowly</td><td>TP_V33 (2)</td><td class="pass">Starts cleanly. Note where the rail drops out</td></tr>
+<tr><td class="k">1.5</td><td>Load TP_V33 with about 550 Ω, cut the supply, scope the rail</td><td>TP_V33 (2)</td><td class="pass">Stays at 1.8 V or more for at least 15 ms</td></tr>
+</table>
+<p><b><span class="warn">Above 3.6 V at step 1.1: stop.</span></b> That is the limit of both chips. Check R_FB1, R_FB2, R_FB5 and pin 1 of U3 before any chip board goes in.</p>
+<p class="note">About 2.8 V on USB_5V at step 1.3 means U6 is not blocking: check which way round it sits.</p>
+<div class="foot"><p>KEY_N_DOCK bench guide · Stage 1, power</p><p class="pn"></p></div>
+<aside>docs/bringup_plan.md stage 1, steps 1.1 to 1.5. The 3.27 V comes from the 1.0 V reference of the TPS61099 and the 500 kΩ over 220 kΩ divider.</aside>
+</section>

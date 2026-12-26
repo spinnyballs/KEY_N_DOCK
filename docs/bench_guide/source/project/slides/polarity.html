@@ -1,0 +1,18 @@
+<section id="polarity">
+<div class="top"><p class="eyebrow">ASSEMBLY · WHICH WAY ROUND</p><div class="pills"></div></div>
+<h2>How to read pin 1 and polarity</h2>
+<table>
+<tr><th style="width:34%">Part</th><th style="width:48%">Mark on the part</th><th style="width:18%">On the maps</th></tr>
+<tr><td class="k">Resistors, capacitors, coil L1</td><td>No polarity. Either way round. Every capacitor here is ceramic</td><td>Letter = value</td></tr>
+<tr><td class="k">3-leg SOT-23 and 5-leg SC-70: Q2 to Q5, Q_OLED, Q102, U4, U13, U14, U105</td><td>Fit one way only: the legs are not the same on both sides</td><td>Yellow ring = pin 1</td></tr>
+<tr><td class="k">6-leg SOT-23 and SC-70: D2, U15, U5, U6, U7, U8</td><td>Dot or dimple at pin 1. No dot: turn the part until its print reads normally, pin 1 is then bottom left</td><td>Yellow ring = pin 1</td></tr>
+<tr><td class="k">Leadless chips: U3, U9, U10, U12</td><td>Dot on top at the pin 1 corner</td><td>Yellow ring = pin 1</td></tr>
+<tr><td class="k">RTC: U11, U104. Left empty for now</td><td>Pin 1 mark on the metal lid. Check it under the loupe</td><td>Ring at the bottom left</td></tr>
+<tr><td class="k">STM32 and nRF module</td><td>STM32: small round dimple at pin 1. Module: the end without the metal can is the antenna</td><td>Chip board slides</td></tr>
+<tr><td class="k">Red LEDs: LED_V, LED_C, LED_D</td><td>Green mark on top = cathode end. Underneath, the arrow points to the cathode</td><td>Pink ring = cathode pad</td></tr>
+<tr><td class="k">Cell holder BT101</td><td>The end marked + goes to the right-hand pad</td><td>Ring on the + pad</td></tr>
+</table>
+<p class="note">Not sure about an LED? Use the meter's diode test: a red LED glows faintly with the red probe on its anode. An IR LED reads about 1.2 V that way and shows as a faint glow on a phone camera.</p>
+<div class="foot"><p>KEY_N_DOCK bench guide · Assembly</p><p class="pn"></p></div>
+<aside>LED marks checked against the Kento KT-0603R drawing; the pin 1 rings come from the placement files. The print-reads-normally rule is the usual convention for SOT and SC-70 parts; the datasheet top view is the final word.</aside>
+</section>

@@ -1,0 +1,18 @@
+<section id="comms-lock">
+<div class="top"><p class="eyebrow">STAGE 2 · NRF BOARD</p><div class="pills"><p class="pill nrf">Needs the nRF board</p></div></div>
+<h2>nRF board: flash lock, saved pairings, release image</h2>
+<table>
+<tr><th style="width:20%">Test</th><th style="width:45%">Do</th><th style="width:35%">Pass</th></tr>
+<tr><td class="k">C14 Program is read-only</td><td>Flash the special test image (see below). comms off, comms on, then read the nRF window: knd_rtt.ps1 comms</td><td class="pass">flash test: write ignored, PASS. Or it stops right after writing, also a pass. WROTE CODE FLASH is a fail</td></tr>
+<tr><td class="k">C15 Pairings stay</td><td>key app-dev on the Key. Pair a phone with PAIR HOST, power off for a minute, type a password to it</td><td class="pass">Reconnects without pairing again</td></tr>
+<tr><td class="k">C15 A wipe clears them</td><td>SETTINGS, WIPE ALL. Set up again and use the slot. Do it once more and pull the battery while the screen still hangs on YES</td><td class="pass">The slot is empty: LED_C blinks fast. Also after the pulled battery: the next start finishes the wipe</td></tr>
+<tr><td class="k">C16 Release image, once</td><td>Key test image back on, comms on. Flash comms bringup, then comms app-release. comms off, comms on, and try to connect the probe</td><td class="pass">Works like the app image. The probe cannot read the chip</td></tr>
+<tr><td class="k">C16 And back</td><td>comms recover, then comms bringup at once, without cutting the Comms power. Then comms off, comms on</td><td class="pass">The probe connects again. Write down the build code of the chip (INFO.VARIANT)</td></tr>
+</table>
+<div class="two">
+<div><p class="note"><b>The C14 image</b> is the test image built with CONFIG_KND_FLASH_TEST=y. The build script does not make it: ask Claude for the file, copy it over firmware/out/comms/knd_comms_bringup.hex and flash comms bringup. Put the normal file back afterwards.</p></div>
+<div><p class="note"><b><span class="warn">C16 is the one planned exception to rule 7 of slide 3.</span></b> The release image closes the debug port of the nRF. comms recover opens it, but erases the program and all pairings. Only on a chip you may erase, never on the STM32.</p></div>
+</div>
+<div class="foot"><p>KEY_N_DOCK bench guide · Stage 2, chip tests</p><p class="pn"></p></div>
+<aside>docs/bringup_plan.md tests C14 to C16, added 22 December. comms app-release is short for .\firmware\tools\knd_flash.ps1 comms app-release, and so on. The nRF must be powered while you flash it: comms on in the Key test image. C14 build, in an nRF Connect SDK shell: west build --no-sysbuild -b knd_comms_reva firmware/comms/zephyr -d firmware/build-comms-flashtest -- -DEXTRA_CONF_FILE=bringup.conf -DCONFIG_KND_FLASH_TEST=y. Afterwards the normal image must still flash as usual. C16 starts from comms bringup on purpose, so the lock has to work from the open setting: UICR.APPROTECT at 0x10001208 reads 0xFFFFFF5A on a newer chip, 0xFFFFFFFF on an older one. FICR INFO.VARIANT matters because older and newer chips are locked in different ways. An empty newer chip closes its port at the next power-up, so flash an image right after comms recover. The STM32 lock (RDP 2) is different: that one is permanent.</aside>
+</section>

@@ -1,0 +1,20 @@
+<section id="u1">
+<div class="top"><p class="eyebrow">ASSEMBLY · STM32 BOARD</p><div class="pills"></div></div>
+<h2>The STM32 board (U1)</h2>
+<div class="fig">
+<img src="/_blob/005cc2b678acef04927086cfc083083f" style="width:336px; height:740px" alt="Top view of the STM32 board. The STM32 sits in the middle with a yellow ring at its top left corner for pin 1. Lettered boxes mark the capacitors and the resistor, and white crosses mark the parts left empty: C8, C9, Y1, D1, R2 and the reset button SW1.">
+<div class="txt">
+<div class="key"><div class="sw ring-y"></div><p><b>Pin 1 of the STM32 is top left</b> when the SWD header J3 is at the top. Find the small round dimple on the chip</p></div>
+<div class="key"><div class="sw a"></div><p><b>A = 100 nF:</b> C1, C2, C3, C4, C7</p></div>
+<div class="key"><div class="sw b"></div><p><b>B = 10 kΩ:</b> R1</p></div>
+<div class="key"><div class="sw c"></div><p><b>C = 10 µF:</b> C6</p></div>
+<div class="key"><div class="sw d"></div><p><b>D = 1 µF:</b> C5</p></div>
+<div class="key"><div class="sw x"></div><p><b>Crossed = leave empty:</b> C8, C9, crystal Y1, D1, R2, button SW1</p></div>
+<p class="note"><b>By hand:</b> the two 1×20 headers underneath, SWD header J3 on top. J4 (BOOT0) can stay unfitted; if you fit it, never put a cap on it.</p>
+<p class="note"><b>The STM32 has 48 legs at 0.5 mm.</b> Bridges after reflow: flux, then drag a clean iron tip outwards along the legs, or lift the extra solder with wick.</p>
+<p class="note"><b>Check before plugging in:</b> BOOT0 (J4 pin 1) to GND reads about 10 kΩ. 3V3 (pin 40, top right) to GND (pin 19) is not a short.</p>
+</div>
+</div>
+<div class="foot"><p>KEY_N_DOCK bench guide · Assembly</p><p class="pn"></p></div>
+<aside>Left row runs 1 to 20 from the top (C13 at the top), right row 21 to 40 from the bottom, so 3V3 on pin 40 is at the top right.</aside>
+</section>

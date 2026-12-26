@@ -1,0 +1,16 @@
+<section id="rtc">
+<div class="top"><p class="eyebrow">STAGE 2 · RV-3028</p><div class="pills"><p class="pill rtc">Needs an RV-3028</p></div></div>
+<h2>If an RV-3028 is fitted later</h2>
+<p class="note"><b>U11 and U104 are empty for now, so this slide waits.</b> With the clock adapter, use the two slides before this one. The final Key takes only the RX8900, the final Dock takes either chip. From the factory the RV-3028 has its backup supply switched off. The self-test writes the settings once: on the Key (U11) the trickle charger is ON so the backup capacitors charge. <b><span class="warn">On the Dock (U104) it must stay OFF:</span></b> the CR2032 is not rechargeable.</p>
+<table>
+<tr><th style="width:22%">Test</th><th style="width:50%">Do</th><th style="width:28%">Pass</th></tr>
+<tr><td class="k">R1 Settings</td><td>rtc set, rtc fix, then power off and on and type rtc</td><td class="pass">Time and settings survive. Clock output shows 0x40 (off)</td></tr>
+<tr><td class="k">R2 Clock output</td><td>lse</td><td class="pass">Prints LSE ready</td></tr>
+<tr><td class="k">R3 Key battery swap</td><td>Charge 10 min or more. Pull the AAA with USB unplugged, wait 65 min, put it back. Note VBACKUP_RTC (9) at start and end</td><td class="pass">Time still valid. Fail below 60 min</td></tr>
+<tr><td class="k">R4 Dock coin cell</td><td>CR2032 in, Pico unplugged for 24 h</td><td class="pass">Time kept, drift a few seconds a day at most</td></tr>
+<tr><td class="k">R5 Dock clock from the PC</td><td>On the Dock COM port: TIME followed by the unix seconds, then TIME?</td><td class="pass">Time set and read back</td></tr>
+</table>
+<p class="note">R3 may fall short: the December review expects 20 to 45 minutes from these capacitors, not 65. Record what you measure; it is a design question, not a soldering fault.</p>
+<div class="foot"><p>KEY_N_DOCK bench guide · Stage 2, chip tests</p><p class="pn"></p></div>
+<aside>docs/bringup_plan.md 4.2. With the clock adapter, R2 is skipped (its clock output is tied off, and lse prints SKIP), RA4 takes the place of R3 and RA6 the place of R4; R5 works with either clock in the product image. PowerShell gives the unix time with [DateTimeOffset]::UtcNow.ToUnixTimeSeconds().</aside>
+</section>

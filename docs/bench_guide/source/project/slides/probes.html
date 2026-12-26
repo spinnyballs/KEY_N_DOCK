@@ -1,0 +1,13 @@
+<section id="probes">
+<div class="top"><p class="eyebrow">STAGE 0 · WHERE TO PROBE</p><div class="pills"><p class="pill any">Runs without the RTC and the nRF board</p></div></div>
+<h2>Key half probe points, 1 to 13</h2>
+<div class="map">
+<div class="col">
+<img src="/_blob/d52db81fbbb33821390f3bae8ff27dc4" style="width:1170px; height:603px" alt="Key half of the carrier with 25 numbered yellow markers on the test points, capacitor pads, jumpers and headers named in the list beside it.">
+<p class="note">Black probe on TP_KGND (3) for every reading on the Key half. The back of the carrier names every socket and header pin, so you can also probe from below with the boards plugged in.</p>
+</div>
+<div class="legend"><div class="plist"><p><b>1</b>&nbsp; J_AAA, right pin: AAA_VIN (+)</p><p><b>2</b>&nbsp; TP_V33: VAULT_3V3</p><p><b>3</b>&nbsp; TP_KGND: Key ground</p><p><b>4</b>&nbsp; C_BOUT, top pad: BOOST_3V3</p><p><b>5</b>&nbsp; C_LDO_IN, left pad: USB_5V</p><p><b>6</b>&nbsp; C_LDO1, left pad: USB_LDO_3V3</p><p><b>7</b>&nbsp; C_OVP1, left pad: USB_VBUS_RAW</p><p><b>8</b>&nbsp; Socket J_U1L pin 12: VBUS_SENSE</p><p><b>9</b>&nbsp; C_VB4, lower pad: VBACKUP_RTC</p><p><b>10</b>&nbsp; Q4, single-leg side: IR_PWR</p><p><b>11</b>&nbsp; C_U14, left pad: IR_RX_PWR</p><p><b>12</b>&nbsp; J_KOLED pin 2: KOLED_VCC</p><p><b>13</b>&nbsp; TP_KIRA: Key IR receiver signal</p></div></div>
+</div>
+<div class="foot"><p>KEY_N_DOCK bench guide · Stage 0, unpowered</p><p class="pn"></p></div>
+<aside>Probe points and nets from carrier.json; positions from the placement file. Socket pin 12 is the pin marked A5 on the STM32 board.</aside>
+</section>

@@ -1,0 +1,29 @@
+<section id="rtca-dock">
+<div class="top"><p class="eyebrow">STAGE 2 · CLOCK ADAPTER</p><div class="pills"></div></div>
+<h2>Wire the adapter to the Dock half</h2>
+<div class="fig">
+<div class="col w6">
+<img src="/_blob/d8e8048b7ad71e368ad1c3a4102e32d6" style="width:600px; height:400px" alt="The Dock half of the carrier around the empty clock footprint U104, seen from the top. U104 at the top left is crossed out. Five coloured tags mark the pads for the wires: 3V3 on the left pad of C_U104 and GND on its right pad, SCL on the right pad of R_DI2C1, SDA on the right pad of R_DI2C2 and VBK on the right pad of R_BT1.">
+<div class="row">
+<img src="/_blob/7a315e6c7fa8cece3c64e81fdb2273d0" style="width:290px; height:231px" alt="Back of the clock adapter board. It is printed with KND RTC ADAPTER, RX8900 I2C 0x32, SJ1: KEY = 0R, DOCK = OPEN, INT, v2 2026-12, and the hole names 3V3, VBK, GND, SDA and SCL from left to right.">
+<p class="note">The back of the adapter repeats the rule for SJ1. From the back the holes read from the left: 3V3, VBK, GND, SDA, SCL.</p>
+</div>
+</div>
+<div class="txt">
+<table>
+<tr><th style="width:12%">Hole</th><th style="width:34%">Solder the wire to</th><th style="width:54%">Then check with the meter</th></tr>
+<tr><td class="k">3V3</td><td>C_U104, left pad</td><td>0 Ω to J_DOLED pin 2, marked VCC (1)</td></tr>
+<tr><td class="k">VBK</td><td>R_BT1, right pad (8)</td><td class="stop">1 kΩ to the + contact of the cell holder. 0 Ω means the wrong pad</td></tr>
+<tr><td class="k">GND</td><td>C_U104, right pad</td><td>0 Ω to TP_DGND_IR (5)</td></tr>
+<tr><td class="k">SDA</td><td>R_DI2C2, right pad</td><td>0 Ω to J_DOLED pin 4, marked SDA</td></tr>
+<tr><td class="k">SCL</td><td>R_DI2C1, right pad</td><td>0 Ω to J_DOLED pin 3, marked SCL</td></tr>
+</table>
+<p class="note">Numbers in brackets are the Dock probe points of slide 24. Also check that the 3V3 hole is not shorted to the GND hole. The INT hole stays empty.</p>
+<p class="note"><b><span class="warn">SJ1 stays empty on this adapter.</span></b> The CR2032 then feeds the clock only while the 3.3 V supply is off, and nothing flows back into the cell. The first test on the next slide proves it.</p>
+<p class="note"><b>Before soldering:</b> Pico unplugged from USB and the coin cell out of its holder.</p>
+<p class="note"><b>Where it sits:</b> U104 is in the open, below the OLED socket. Fix the adapter beside it with tape, parts up.</p>
+</div>
+</div>
+<div class="foot"><p>KEY_N_DOCK bench guide · Stage 2, chip tests</p><p class="pn"></p></div>
+<aside>Landing pads from docs/bringup_plan.md section 4.2a, checked against the carrier netlist and placement file: C_U104 pad 1 is DOCK_3V3 and pad 2 is DOCK_GND, R_DI2C1 pad 2 is D_I2C_SCL, R_DI2C2 pad 2 is D_I2C_SDA, R_BT1 pad 2 is DOCK_VBACKUP and its pad 1 goes to the cell. They are the same nets as U104 pads 7, 5, 3, 4 and 6, and they did not change with the new chip. The meter points are a choice of this guide, on the same nets. With SJ1 open the cell reaches the clock through D2 only.</aside>
+</section>

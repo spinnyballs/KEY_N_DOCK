@@ -1,0 +1,23 @@
+<section id="rig-settings">
+<div class="top"><p class="eyebrow">IR LINK · TEST RIG</p><div class="pills"></div></div>
+<h2>Set gap, offset and tilt</h2>
+<div class="fig">
+<div class="col">
+<img src="/_blob/b26594d238043c5ccac66cf513caf57b" style="width:500px; height:346px" alt="The rig from above with six numbered points. The Dock holder is at the top, the Key holder in the middle and the clamp bar at the bottom. 1 marks the gap bar between the two holders, 2 and 3 the side strips right and left of the Key holder, 4 the clamp bar, 5 the right pair of optics and 6 the left pair.">
+<img src="/_blob/6629a259d8867398effc10b180f2bb7e" style="width:500px; height:346px" alt="The rig from above with a tilt bar in place of the gap bar. The Key holder sits turned by 10 degrees in front of the Dock holder, with no side strips.">
+</div>
+<div class="txt">
+<p class="note"><b>Top picture:</b> 1 gap bar · 2 and 3 side strips · 4 clamp bar · 5 Key LED D1 into Dock receiver Q101 · 6 Dock LED D101 into Key receiver Q1. <b>Lower picture:</b> tilt_bar_10 in place of the gap bar.</p>
+<table>
+<tr><th style="width:18%">Setting</th><th style="width:46%">How</th><th style="width:36%">Values</th></tr>
+<tr><td class="k">Gap</td><td>Loosen the clamp bar. Stand the gap bar on its edge against the stop, push the Key holder against it, tighten</td><td>0, 1, 2, 3, 5, 8 mm</td></tr>
+<tr><td class="k">Sideways offset</td><td>Change the two side strips. A pair always adds up to 14. The Key moves toward the thinner strip</td><td>7 + 7 centred · 6.5 + 7.5 is 0.5&nbsp;mm · 6 + 8 is 1&nbsp;mm · 5 + 9 is 2&nbsp;mm</td></tr>
+<tr><td class="k">Tilt</td><td>tilt_bar_5 or tilt_bar_10 in place of the gap bar, no side strips. Turn the bar over to tilt the other way</td><td>5° or 10°, at a 5 mm gap in the middle</td></tr>
+</table>
+<p class="note"><b>What the gap means:</b> from the edge of the Key board to the tips of the Dock domes. The lenses of the surface-mount Key parts sit about 0.4 mm behind that edge, so the lens to lens distance is the gap plus 0.4 mm.</p>
+<p class="note"><b>Write down with every run:</b> bar number, strips, tilt, and the zero reading from the check slide.</p>
+</div>
+</div>
+<div class="foot"><p>KEY_N_DOCK bench guide · IR link</p><p class="pn"></p></div>
+<aside>mechanical/printed/README.md. Each gap bar is its number plus 1.5 mm thick. The side strips are 0.1 mm thinner than their number so the Key holder slides; the pair marked 7 is 6.9 mm. The collision check in tools/gen_ir_frame.py passes for all 23 set-ups: every gap, offset, tilt and LED type.</aside>
+</section>

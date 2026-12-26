@@ -1,0 +1,23 @@
+<section id="rules" class="dark">
+<div class="top"><p class="eyebrow">START · BEFORE YOU TOUCH ANYTHING</p><div class="pills"></div></div>
+<h2>Ten rules that protect the boards</h2>
+<div class="two">
+<div><ol>
+<li><b>Power off before you plug or unplug a board.</b> That means the AAA supply, USB on J1, the Pico's USB and the probes.</li>
+<li><b>Mark pin 1 with a paint pen</b> on every board and socket. The sockets are not keyed.</li>
+<li><b>Never put a Pico into the U1 or U2 socket.</b> With its USB in, it puts 5 V on the 3.3 V rail.</li>
+<li><b>First power is always current-limited.</b> Note the current at every step. A jump is the first sign of a fault.</li>
+<li><b>Never bridge the isolation gap</b> between the Key half and the Dock half. Key IR board to J_KIR, Dock IR board to J_DIR, never crossed.</li>
+</ol></div>
+<div><ol start="6">
+<li><b>Debug probe: SWDIO, SWCLK and GND only.</b> Never connect its 3V3 pin.</li>
+<li><b>Never set STM32 RDP Level 2. Never write nRF APPROTECT.</b> The first locks the chip for good, the second until a full erase.</li>
+<li><b>The secure element lock is permanent.</b> The normal test image cannot do it. A spare chip goes first, and the chip on your first carrier is never locked.</li>
+<li><b>BOOT0 pins J4 on the STM32 board stay open.</b> A jumper there starts the chip in its bootloader.</li>
+<li><b>Write every reading down.</b> A step has passed only when its number is recorded.</li>
+</ol></div>
+</div>
+<p class="note">One more for later: if you remove the 0 Ω link R_JMP_D to measure the Dock current, keep the meter or a jumper across JP_DOCK whenever the Pico runs.</p>
+<div class="foot"><p>KEY_N_DOCK bench guide · Start</p><p class="pn"></p></div>
+<aside>From the ground rules in docs/bringup_plan.md. Test E4 locks a spare secure element with a separate image, on the PIN limit slides near the end. The plan names a loose chip or the one on a second carrier as the spare.</aside>
+</section>

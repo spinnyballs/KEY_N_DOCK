@@ -1,0 +1,5 @@
+# Local preview written by tools/build.py and the picture scripts
+preview/
+# Drawn by maps.py, not used on a slide
+img/u1_bottom.png
+img/u2_bottom.png

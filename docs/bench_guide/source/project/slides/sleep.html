@@ -1,0 +1,21 @@
+<section id="sleep">
+<div class="top"><p class="eyebrow">STAGE 3 · SLEEP</p><div class="pills"><p class="pill any">Runs without them, except the marked rows</p></div></div>
+<h2>Sleep currents and boot state</h2>
+<p class="note">Take the 0 Ω link R_JMP_V off with the iron and put the µA meter across JP_VAULT (18). For 3.3, do the same with R_JMP_C and JP_COMMS (19). Type stop2 in the Key console to send the Key to sleep.</p>
+<table>
+<tr><th style="width:11%">Step</th><th style="width:52%">Measure</th><th style="width:37%">Pass</th></tr>
+<tr><td class="k">3.1</td><td>Vault asleep, OLED unplugged, Comms off, across JP_VAULT</td><td class="pass">Under 6 µA. About 4 µA expected</td></tr>
+<tr><td class="k">3.3 · nRF</td><td>Comms off with the nRF board in, across JP_COMMS</td><td class="pass">At the floor of the meter, under 0.1 µA</td></tr>
+<tr><td class="k">3.4</td><td>Whole Key half from the AAA side at 1.2 V, asleep</td><td class="pass">About 30 to 40 µA. A fault above about 60 µA</td></tr>
+<tr><td class="k">3.5</td><td>Awake: display on, flash write, Comms with Bluetooth, IR sending</td><td class="pass">Write them all down</td></tr>
+<tr><td class="k">3.6</td><td>Wake from sleep, one at a time: Up, Enter, Down, magnet on U13, USB plug</td><td class="pass">Each one wakes the Key and the console names it, such as woke: Down. No wake by itself in 1 h</td></tr>
+<tr><td class="k">3.6a · clock</td><td>Clock alarm wake, with one extra wire: rtc alarm 10, then stop2, and touch nothing</td><td class="pass">After about 10 s: woke: RTC alarm</td></tr>
+<tr><td class="k">3.7</td><td>20 power cycles with the logic analyzer on J_LA_K, meter on 10 and 11</td><td class="pass">C_EN and U_EN never pulse high. IR_PWR and IR_RX_PWR under 10 mV with no magnet</td></tr>
+</table>
+<div class="two">
+<div><p class="note"><b>Reading about 33 µA too high in 3.1?</b> The OLED enable pin is LOW. <b>About 1.6 µA too high with an RV-3028?</b> Its clock output is on: rtc should show 0x40.</p></div>
+<div><p class="note"><b>No clock fitted:</b> 3.1 reads a hair lower. <b>Clock adapter:</b> about 0.7 µA more, 1.4 µA at most. <b>Without the nRF board:</b> only 3.3 waits. <b>3.6a</b> waits for a clock and a wire from the INT hole of the adapter to PC13, the top pin of the left header row of the STM32 board.</p></div>
+</div>
+<div class="foot"><p>KEY_N_DOCK bench guide · Stage 3, sleep</p><p class="pn"></p></div>
+<aside>docs/bringup_plan.md stage 3. The 4 µA estimate: sleep 1.3 µA, Hall sensor 1.6 µA, USB switch about 1 µA, RTC 0.05 µA. The boost and its divider sit before JP_VAULT and show up only in 3.4. Rows 3.6 and 3.6a follow the firmware on main after PR 46 (merged 20 December NZ time): every button wakes the Key, Down (PA4) too, and the console prints woke: Up, Enter, Down, Hall or VBUS. In the product image a button wake also needs the 0.8 s hold. The clock alarm wake is in the firmware but switched off (board::kRtcAlarmWake = false); the bring-up console switches it on for one sleep with rtc alarm. It listens on PC13, which is pin 1 of the left header of the STM32 board: the top pin of the left row with the SWD header at the top, next to PC14. The carrier does not use that pin. The carrier does not connect the INT pin of a clock, so it takes one hand wire. The RX8900 adapter has a hole for it, the square one in the middle; on an RV-3028 it is pad 2 of U11, under the STM32 board and hard to reach. No resistor is needed: the STM32 switches its own pull-up on while it sleeps and while an alarm is set with rtc alarm. Both chips pull INT LOW for only 7.8 ms, too short for rtc alarm to show. The easiest place for the STM32 end of the wire is the solder joint of that header pin on top of the STM32 board; that is a suggestion of this guide, the plan only names the pin. What the product will use an alarm wake for is not decided.</aside>
+</section>

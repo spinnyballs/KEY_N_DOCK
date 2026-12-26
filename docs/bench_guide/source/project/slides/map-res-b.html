@@ -1,0 +1,20 @@
+<section id="map-res-b">
+<div class="top"><p class="eyebrow">ASSEMBLY · KEY HALF</p><div class="pills"></div></div>
+<h2>Resistors on the Key half, part 2</h2>
+<div class="map">
+<img src="/_blob/28bde844a04bfc5748b8525874f09b05" style="width:1280px; height:685px" alt="Key half of the carrier with the remaining resistor values covered by coloured lettered boxes, and a white crossed box on R_KHYS, which stays empty.">
+<div class="legend">
+<div class="key"><div class="sw a"></div><p><b>A = 470 kΩ</b> (1): R_FB1</p></div>
+<div class="key"><div class="sw b"></div><p><b>B = 30 kΩ</b> (1): R_FB2</p></div>
+<div class="key"><div class="sw c"></div><p><b>C = 220 kΩ</b> (1): R_FB5</p></div>
+<div class="key"><div class="sw d"></div><p><b>D = 5.1 kΩ</b> (3): R_CC1, R_CC2, R_OVP1A</p></div>
+<div class="key"><div class="sw e"></div><p><b>E = 2 kΩ</b> (3): R_KLD, R_OVP1B, R_OVP1C</p></div>
+<div class="key"><div class="sw f"></div><p><b>F = 68 kΩ</b> (1): R_OVP1D</p></div>
+<div class="key"><div class="sw g"></div><p><b>G = 100 Ω</b> (2): R_KIR, R_VTX</p></div>
+<div class="key"><div class="sw x"></div><p><b>Crossed box = leave empty:</b> R_KHYS</p></div>
+<p class="note"><b><span class="warn">R_FB1, R_FB2 and R_FB5 set the 3.27 V rail.</span></b> A wrong value there can put more than 3.6 V on both chips, so check these three twice.</p>
+</div>
+</div>
+<div class="foot"><p>KEY_N_DOCK bench guide · Assembly</p><p class="pn"></p></div>
+<aside>Boost output = 1.0 V × (1 + 500 kΩ / 220 kΩ) = 3.27 V with R_FB1 470 kΩ, R_FB2 30 kΩ and R_FB5 220 kΩ.</aside>
+</section>

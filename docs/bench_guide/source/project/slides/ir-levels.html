@@ -1,0 +1,16 @@
+<section id="ir-levels">
+<div class="top"><p class="eyebrow">IR LINK · LEVELS</p><div class="pills"><p class="pill any">Runs without the RTC and the nRF board</p></div></div>
+<h2>Signal levels at 2 mm</h2>
+<p class="note">Boards aligned, 2 mm apart, nothing in between. One side sends ir tx square 9600 30, the scope sits on the receiver test point of the other side. The comparator switches at 1.65 V.</p>
+<table>
+<tr><th style="width:20%">Reading</th><th style="width:50%">Condition</th><th style="width:30%">Pass</th></tr>
+<tr><td class="k">Level with the LED off</td><td>In a dark box, then under each light: office light, halogen lamp at 30 cm, sun through a window, phone torch</td><td class="pass">2.05 V or higher in every light</td></tr>
+<tr><td class="k">Level with the LED on</td><td>Dark, then the worst light</td><td class="pass">1.25 V or lower</td></tr>
+<tr><td class="k">Edge times</td><td>Fall and rise time of the receiver signal</td><td class="pass">Write them down</td></tr>
+<tr><td class="k">Width of one bit</td><td>One 0 bit at the comparator output, J_LA_K pin 7 or J_LA_D pin 2, against 104.2 µs</td><td class="pass">Within 15 %, and no extra edges</td></tr>
+<tr><td class="k">Noise</td><td>Peak to peak on the receiver signal, LED off</td><td class="pass">Write it down. On the Dock, note the Pico supply ripple next to it</td></tr>
+</table>
+<p class="note"><b>Why these numbers:</b> both levels must stay 0.4 V clear of the 1.65 V threshold. Do it in both directions: Key sends and Dock receives, then the other way round.</p>
+<div class="foot"><p>KEY_N_DOCK bench guide · IR link</p><p class="pn"></p></div>
+<aside>docs/ir_calibration_plan.md section 5.1. The threshold is 0.83 mA of receiver current through the 2 kΩ load resistor.</aside>
+</section>

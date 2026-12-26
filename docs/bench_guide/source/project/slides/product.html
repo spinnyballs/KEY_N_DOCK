@@ -1,0 +1,24 @@
+<section id="product">
+<div class="top"><p class="eyebrow">FINISH · THE REAL IMAGES</p><div class="pills"><p class="pill rtc">Needs the RTC</p><p class="pill nrf">Needs the nRF board</p></div></div>
+<h2>Product images and the whole flow</h2>
+<div class="two">
+<div>
+<p class="cmd">.\firmware\tools\knd_flash.ps1 key app-dev</p><p class="cmd">.\firmware\tools\knd_flash.ps1 dock app -Dock pico</p><p class="cmd">.\firmware\tools\knd_flash.ps1 comms app</p>
+<p class="note"><b><span class="warn">key app-dev is for testing only.</span></b> It works with an unlocked secure element and must never hold a real vault. The real key app image comes only after the PIN limit is set up in the secure element, slides 60 to 63. Until then NEW VAULT shows CHIP / NOT SET UP.</p>
+<p class="note">The product Dock image cannot be restarted into BOOTSEL over USB: hold the BOOTSEL button to flash it again.</p>
+</div>
+<div>
+<ol class="tight">
+<li><b>Set the Dock clock</b> from the PC: TIME and the unix seconds on its COM port, then confirm on the Dock.</li>
+<li><b>Key first start:</b> choose the PIN, write down the 24 words, pass the quiz.</li>
+<li><b>Pair:</b> magnet on, IR boards facing. On the Key: menu Dock, then Pair.</li>
+<li><b>Check-in,</b> then <b>backup</b> to the microSD card.</li>
+<li><b>Restore</b> from the card.</li>
+<li><b>Type a password</b> to a PC over USB and to a phone over Bluetooth.</li>
+</ol>
+</div>
+</div>
+<p class="note">Steps 1 to 5 need a clock on both halves: the adapters or RV-3028s. With no clock the Key locks at every wake and the Dock answers a check-in with CLOCK NOT SET. Step 6 needs the nRF board. The Key and Dock talk to each other without the nRF board.</p>
+<div class="foot"><p>KEY_N_DOCK bench guide · Finish</p><p class="pn"></p></div>
+<aside>docs/day_one_checklist.md B7. The plan restores onto the Key of a second set; with one set, restore onto the same Key.</aside>
+</section>
